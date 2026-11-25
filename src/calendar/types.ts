@@ -13,7 +13,53 @@ export type CalendarEventSource =
   | 'chronicle'
   | 'parallel-extract'
   | 'parallel-search'
+  | 'instagram'
+  | 'facebook'
   | 'manual';
+
+export type FollowedFeedType = 'website' | 'instagram' | 'facebook' | 'chronicle';
+
+export interface FollowedFeedRecord {
+  id: string;
+  name: string;
+  type: FollowedFeedType;
+  handleOrUrl: string;
+  url: string;
+  town: string;
+  category: CalendarEventCategory;
+  enabled: boolean;
+  autoApprove: boolean;
+  notes?: string;
+  lastCheckedAt?: string | null;
+  lastFoundCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateFollowedFeedInput {
+  id?: string;
+  name: string;
+  type: FollowedFeedType;
+  handleOrUrl: string;
+  url?: string;
+  town?: string;
+  category?: CalendarEventCategory;
+  enabled?: boolean;
+  autoApprove?: boolean;
+  notes?: string;
+}
+
+export interface UpdateFollowedFeedInput {
+  name?: string;
+  type?: FollowedFeedType;
+  handleOrUrl?: string;
+  url?: string;
+  town?: string;
+  category?: CalendarEventCategory;
+  enabled?: boolean;
+  autoApprove?: boolean;
+  notes?: string | null;
+}
 
 export interface CalendarEventRecord {
   id: string;

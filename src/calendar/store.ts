@@ -2,18 +2,24 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { get as blobGet, put as blobPut } from '@vercel/blob';
+import { createDefaultFollowedFeeds } from './default-sources.js';
 import type {
   CalendarEventCategory,
   CalendarEventRecord,
   CalendarEventStatus,
   CalendarIngestMeta,
   CreateCalendarEventInput,
+  CreateFollowedFeedInput,
+  FollowedFeedRecord,
+  FollowedFeedType,
   UpdateCalendarEventInput,
+  UpdateFollowedFeedInput,
   WeeklyNewsletterDraft,
 } from './types.js';
 
 export const REDIS_CALENDAR_EVENTS_KEY = 'cornwall:calendar:events:v1';
 export const REDIS_CALENDAR_META_KEY = 'cornwall:calendar:meta:v1';
+export const REDIS_CALENDAR_SOURCES_KEY = 'cornwall:calendar:sources:v1';
 export const REDIS_NEWSLETTER_KEY_PREFIX = 'cornwall:newsletter:';
 export const BLOB_CALENDAR_STATE_PATH = 'cornwall-dispatch/calendar-state.json';
 
@@ -21,6 +27,7 @@ interface PersistedCalendarBundle {
   events: CalendarEventRecord[];
   meta: CalendarIngestMeta;
   newsletters: Record<string, WeeklyNewsletterDraft>;
+  sources?: FollowedFeedRecord[];
 }
 
 const DEFAULT_META: CalendarIngestMeta = {
@@ -38,12 +45,14 @@ const DEFAULT_META: CalendarIngestMeta = {
 let memoryEvents: CalendarEventRecord[] | null = null;
 let memoryMeta: CalendarIngestMeta | null = null;
 let memoryNewsletters: Record<string, WeeklyNewsletterDraft> = {};
+let memorySources: FollowedFeedRecord[] | null = null;
 let detectedBlobAccess: 'private' | 'public' = 'private';
 
 export function _resetCalendarMemoryCacheForTests(): void {
   memoryEvents = null;
   memoryMeta = null;
   memoryNewsletters = {};
+  memorySources = null;
 }
 
 export function newsletterRedisKey(weekId: string): string {
@@ -167,6 +176,10 @@ async function writeBlobBundle(bundle: PersistedCalendarBundle): Promise<boolean
 }
 
 function getLocalCalendarPaths(): string[] {
+  const custom = process.env.CORNWALL_CALENDAR_STATE_PATH?.trim();
+  if (custom) {
+    return [custom];
+  }
   if (process.env.VERCEL) {
     return ['/tmp/cornwall-calendar-state.json'];
   }
@@ -209,6 +222,7 @@ async function readBundleFallback(): Promise<PersistedCalendarBundle> {
         events: Array.isArray(blob.events) ? blob.events : [],
         meta: blob.meta ?? { ...DEFAULT_META },
         newsletters: blob.newsletters ?? {},
+        ...(Array.isArray(blob.sources) ? { sources: blob.sources } : {}),
       };
     }
   }
@@ -218,12 +232,14 @@ async function readBundleFallback(): Promise<PersistedCalendarBundle> {
       events: Array.isArray(local.events) ? local.events : [],
       meta: local.meta ?? { ...DEFAULT_META },
       newsletters: local.newsletters ?? {},
+      ...(Array.isArray(local.sources) ? { sources: local.sources } : {}),
     };
   }
   return {
     events: memoryEvents ?? [],
     meta: memoryMeta ?? { ...DEFAULT_META },
     newsletters: { ...memoryNewsletters },
+    ...(memorySources ? { sources: memorySources } : {}),
   };
 }
 
@@ -315,6 +331,9 @@ export async function saveCalendarEvents(events: CalendarEventRecord[]): Promise
     events: sorted,
     meta: memoryMeta ?? existing.meta,
     newsletters: { ...existing.newsletters, ...memoryNewsletters },
+    ...(memorySources ?? existing.sources
+      ? { sources: memorySources ?? existing.sources }
+      : {}),
   });
 }
 
@@ -472,6 +491,9 @@ export async function saveCalendarIngestMeta(meta: CalendarIngestMeta): Promise<
     events: memoryEvents ?? existing.events,
     meta,
     newsletters: { ...existing.newsletters, ...memoryNewsletters },
+    ...(memorySources ?? existing.sources
+      ? { sources: memorySources ?? existing.sources }
+      : {}),
   });
 }
 
@@ -521,7 +543,205 @@ export async function saveNewsletterDraft(draft: WeeklyNewsletterDraft): Promise
       ...memoryNewsletters,
       [draft.weekId]: draft,
     },
+    ...(memorySources ?? existing.sources
+      ? { sources: memorySources ?? existing.sources }
+      : {}),
   });
+}
+
+// --- Followed Feeds Store ---
+
+function normalizeFeedUrl(type: FollowedFeedType, handleOrUrl: string, explicitUrl?: string): string {
+  if (explicitUrl?.trim()) return explicitUrl.trim();
+  const raw = handleOrUrl.trim();
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (type === 'instagram') {
+    const cleanHandle = raw.replace(/^@+/, '').replace(/\/+$/, '');
+    return `https://www.instagram.com/${cleanHandle}/`;
+  }
+  if (type === 'facebook') {
+    const cleanPage = raw.replace(/^@+/, '').replace(/^\/+/, '');
+    return `https://www.facebook.com/${cleanPage}`;
+  }
+  return `https://${raw.replace(/^\/+/, '')}`;
+}
+
+function computeFeedId(type: FollowedFeedType, handleOrUrl: string): string {
+  return `feed-${createHash('sha256')
+    .update(`${type}:${handleOrUrl.trim().toLowerCase()}`)
+    .digest('hex')
+    .slice(0, 10)}`;
+}
+
+function sortFeeds(feeds: FollowedFeedRecord[]): FollowedFeedRecord[] {
+  const order: Record<FollowedFeedType, number> = {
+    chronicle: 0,
+    website: 1,
+    instagram: 2,
+    facebook: 3,
+  };
+  return [...feeds].sort((a, b) => {
+    if (order[a.type] !== order[b.type]) return order[a.type] - order[b.type];
+    return a.name.localeCompare(b.name);
+  });
+}
+
+export async function saveFollowedFeeds(feeds: FollowedFeedRecord[]): Promise<void> {
+  const sorted = sortFeeds(feeds);
+  memorySources = sorted;
+
+  const upstash = getUpstashCredentials();
+  if (upstash) {
+    const ok = await upstashPipeline(upstash, [
+      ['SET', REDIS_CALENDAR_SOURCES_KEY, JSON.stringify(sorted)],
+    ]);
+    if (ok) return;
+  }
+
+  const existing = await readBundleFallback();
+  await writeBundleFallback({
+    events: memoryEvents ?? existing.events,
+    meta: memoryMeta ?? existing.meta,
+    newsletters: { ...existing.newsletters, ...memoryNewsletters },
+    sources: sorted,
+  });
+}
+
+export async function listFollowedFeeds(filter?: {
+  type?: FollowedFeedType;
+  enabled?: boolean;
+}): Promise<FollowedFeedRecord[]> {
+  let feeds: FollowedFeedRecord[] | null = null;
+
+  const upstash = getUpstashCredentials();
+  if (upstash) {
+    const res = await upstashPipeline(upstash, [['GET', REDIS_CALENDAR_SOURCES_KEY]]);
+    const raw = res?.[0]?.result;
+    if (typeof raw === 'string' && raw.trim()) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          feeds = parsed as FollowedFeedRecord[];
+          memorySources = feeds;
+        }
+      } catch {
+        // Ignore parse error
+      }
+    }
+  }
+
+  if (feeds === null) {
+    const bundle = await readBundleFallback();
+    if (Array.isArray(bundle.sources)) {
+      feeds = bundle.sources;
+      memorySources = feeds;
+    } else if (memorySources !== null) {
+      feeds = memorySources;
+    }
+  }
+
+  if (feeds === null) {
+    feeds = createDefaultFollowedFeeds();
+    await saveFollowedFeeds(feeds);
+  }
+
+  const sorted = sortFeeds(feeds);
+  if (!filter) return sorted;
+
+  return sorted.filter((feed) => {
+    if (filter.type && feed.type !== filter.type) return false;
+    if (typeof filter.enabled === 'boolean' && feed.enabled !== filter.enabled) return false;
+    return true;
+  });
+}
+
+export async function upsertFollowedFeed(
+  input: CreateFollowedFeedInput,
+): Promise<FollowedFeedRecord> {
+  const feeds = await listFollowedFeeds();
+  const nowIso = new Date().toISOString();
+  const handleOrUrl = input.handleOrUrl.trim();
+  const id = input.id?.trim() || computeFeedId(input.type, handleOrUrl);
+  const existingIdx = feeds.findIndex((f) => f.id === id);
+  const existing = existingIdx >= 0 ? feeds[existingIdx] : null;
+
+  const record: FollowedFeedRecord = {
+    id,
+    name: input.name.trim(),
+    type: input.type,
+    handleOrUrl,
+    url: normalizeFeedUrl(input.type, handleOrUrl, input.url),
+    town: (input.town ?? existing?.town ?? 'Cornwall').trim() || 'Cornwall',
+    category: input.category ?? existing?.category ?? 'community',
+    enabled: input.enabled ?? existing?.enabled ?? true,
+    autoApprove: input.autoApprove ?? existing?.autoApprove ?? false,
+    ...(input.notes !== undefined
+      ? { notes: input.notes.trim() }
+      : existing?.notes
+        ? { notes: existing.notes }
+        : {}),
+    lastCheckedAt: existing?.lastCheckedAt ?? null,
+    lastFoundCount: existing?.lastFoundCount ?? 0,
+    createdAt: existing?.createdAt ?? nowIso,
+    updatedAt: nowIso,
+  };
+
+  const next =
+    existingIdx >= 0
+      ? feeds.map((f, i) => (i === existingIdx ? record : f))
+      : [...feeds, record];
+  await saveFollowedFeeds(next);
+  return record;
+}
+
+export async function updateFollowedFeed(
+  id: string,
+  patch: UpdateFollowedFeedInput,
+): Promise<FollowedFeedRecord | null> {
+  const feeds = await listFollowedFeeds();
+  const idx = feeds.findIndex((f) => f.id === id);
+  if (idx < 0) return null;
+
+  const current = feeds[idx];
+  const nextType = patch.type ?? current.type;
+  const nextHandle =
+    patch.handleOrUrl !== undefined ? patch.handleOrUrl.trim() : current.handleOrUrl;
+
+  const updated: FollowedFeedRecord = {
+    ...current,
+    ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+    type: nextType,
+    handleOrUrl: nextHandle,
+    url:
+      patch.url !== undefined
+        ? patch.url.trim()
+        : patch.handleOrUrl !== undefined || patch.type !== undefined
+          ? normalizeFeedUrl(nextType, nextHandle)
+          : current.url,
+    ...(patch.town !== undefined ? { town: patch.town.trim() } : {}),
+    ...(patch.category !== undefined ? { category: patch.category } : {}),
+    ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+    ...(patch.autoApprove !== undefined ? { autoApprove: patch.autoApprove } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (patch.notes === null) {
+    delete updated.notes;
+  } else if (patch.notes !== undefined) {
+    updated.notes = patch.notes.trim();
+  }
+
+  const next = feeds.map((f, i) => (i === idx ? updated : f));
+  await saveFollowedFeeds(next);
+  return updated;
+}
+
+export async function deleteFollowedFeed(id: string): Promise<boolean> {
+  const feeds = await listFollowedFeeds();
+  const next = feeds.filter((f) => f.id !== id);
+  if (next.length === feeds.length) return false;
+  await saveFollowedFeeds(next);
+  return true;
 }
 
 // --- ICS Feed Generation (RFC 5545) ---

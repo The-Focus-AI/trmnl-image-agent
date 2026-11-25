@@ -1,11 +1,32 @@
 import 'dotenv/config';
 import { createServer } from 'node:http';
 import { GET as handleAdminGet, POST as handleAdminPost } from '../api/admin.js';
+import {
+  DELETE as handleCalendarDelete,
+  GET as handleCalendarGet,
+  PATCH as handleCalendarPatch,
+  POST as handleCalendarPost,
+} from '../api/calendar.js';
+import {
+  GET as handleCalendarIngestGet,
+  POST as handleCalendarIngestPost,
+} from '../api/calendar-ingest.js';
 import { GET as handleChronicle } from '../api/chronicle.js';
 import { GET as handleCron } from '../api/cron.js';
 import { GET as handleHealth } from '../api/health.js';
 import { GET as handleIndex } from '../api/index.js';
+import {
+  GET as handleNewsletterGet,
+  POST as handleNewsletterPost,
+} from '../api/newsletter.js';
+import {
+  DELETE as handleSourcesDelete,
+  GET as handleSourcesGet,
+  PATCH as handleSourcesPatch,
+  POST as handleSourcesPost,
+} from '../api/sources.js';
 import { GET as handleState } from '../api/state.js';
+import { GET as handleWhatsOn } from '../api/whats-on.js';
 
 const port = Number(process.env.PORT ?? 3000);
 
@@ -42,6 +63,34 @@ const server = createServer(async (req, res) => {
       case '/api/admin':
         webRes =
           method === 'POST' ? await handleAdminPost(webReq) : await handleAdminGet(webReq);
+        break;
+      case '/whats-on':
+      case '/api/whats-on':
+        webRes = await handleWhatsOn(webReq);
+        break;
+      case '/api/calendar':
+        if (method === 'POST') webRes = await handleCalendarPost(webReq);
+        else if (method === 'PATCH') webRes = await handleCalendarPatch(webReq);
+        else if (method === 'DELETE') webRes = await handleCalendarDelete(webReq);
+        else webRes = await handleCalendarGet(webReq);
+        break;
+      case '/api/calendar-ingest':
+        webRes =
+          method === 'POST'
+            ? await handleCalendarIngestPost(webReq)
+            : await handleCalendarIngestGet(webReq);
+        break;
+      case '/api/newsletter':
+        webRes =
+          method === 'POST'
+            ? await handleNewsletterPost(webReq)
+            : await handleNewsletterGet(webReq);
+        break;
+      case '/api/sources':
+        if (method === 'POST') webRes = await handleSourcesPost(webReq);
+        else if (method === 'PATCH') webRes = await handleSourcesPatch(webReq);
+        else if (method === 'DELETE') webRes = await handleSourcesDelete(webReq);
+        else webRes = await handleSourcesGet(webReq);
         break;
       case '/api/chronicle':
         webRes = await handleChronicle();
@@ -83,6 +132,7 @@ server.listen(port, () => {
   console.log(`\n📰 THE CORNWALL DISPATCH local server listening:`);
   console.log(`   • Raw 800×480 (TRMNL Screenshot target): http://localhost:${port}/`);
   console.log(`   • Interactive Archetype Preview Frame:   http://localhost:${port}/?frame=1`);
+  console.log(`   • What's Happening (Public Calendar):    http://localhost:${port}/whats-on`);
   console.log(`   • Pressroom Admin & Full Data View:      http://localhost:${port}/admin`);
   console.log(`   • Synthesized JSON State:                http://localhost:${port}/api/state`);
   console.log(`   • Cornwall Chronicle PDF Digest:         http://localhost:${port}/api/chronicle\n`);

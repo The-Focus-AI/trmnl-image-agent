@@ -24,6 +24,12 @@ import { GET as handleCalendarGet, POST as handleCalendarPost, PATCH as handleCa
 import { POST as handleCalendarIngestPost } from '../../api/calendar-ingest.js';
 import { GET as handleNewsletterGet, POST as handleNewsletterPost } from '../../api/newsletter.js';
 import {
+  DELETE as handleSourcesDelete,
+  GET as handleSourcesGet,
+  PATCH as handleSourcesPatch,
+  POST as handleSourcesPost,
+} from '../../api/sources.js';
+import {
   ADMIN_SESSION_COOKIE,
   createSessionToken,
   handleAdminLogin,
@@ -46,19 +52,22 @@ import {
   generateIcsFeed,
   getCalendarEvent,
   listCalendarEvents,
+  listFollowedFeeds,
+  saveFollowedFeeds,
   updateCalendarEvent,
   upsertCalendarEvent,
 } from '../calendar/store.js';
 
-const TMP_STATE_PATH = '/tmp/cornwall-calendar-state.json';
+const TMP_STATE_PATH = '/tmp/cornwall-calendar-test-state.json';
 
 describe('Calendar backend, auth, ingest, newsletter, and API routes', () => {
   const originalEnv = { ...process.env };
 
   beforeEach(async () => {
     process.env = { ...originalEnv };
-    // Force /tmp state path so tests never touch repo logs/
+    // Force isolated temp state path so tests never touch repo logs/
     process.env.VERCEL = '1';
+    process.env.CORNWALL_CALENDAR_STATE_PATH = TMP_STATE_PATH;
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
     delete process.env.KV_REST_API_URL;
@@ -489,6 +498,189 @@ describe('Calendar backend, auth, ingest, newsletter, and API routes', () => {
       expect(getNews.status).toBe(200);
       const getNewsJson = (await getNews.json()) as { draft: { weekId: string } | null };
       expect(getNewsJson.draft?.weekId).toBe('2026-W48');
+    });
+  });
+
+  describe('Followed feeds registry, /api/sources, and feed-driven ingestion', () => {
+    it('auto-seeds default Websites, Instagram handles, Facebook pages, and Chronicle', async () => {
+      const feeds = await listFollowedFeeds();
+      expect(feeds.length).toBeGreaterThanOrEqual(30);
+      expect(feeds.some((f) => f.type === 'chronicle')).toBe(true);
+      expect(feeds.some((f) => f.type === 'website' && f.url.includes('cornwalllibrary.org'))).toBe(true);
+      expect(feeds.some((f) => f.type === 'instagram' && f.handleOrUrl === '@cornwallmarket')).toBe(true);
+      expect(feeds.some((f) => f.type === 'facebook' && f.url.includes('facebook.com'))).toBe(true);
+    });
+
+    it('supports GET, POST, PATCH (suppress/enable), and DELETE on /api/sources', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.ADMIN_SECRET = 'adm-secret';
+
+      const unauth = await handleSourcesGet(new Request('http://localhost/api/sources'));
+      expect(unauth.status).toBe(401);
+
+      const listRes = await handleSourcesGet(
+        new Request('http://localhost/api/sources', {
+          headers: { Authorization: 'Bearer adm-secret' },
+        }),
+      );
+      expect(listRes.status).toBe(200);
+      const listJson = (await listRes.json()) as {
+        ok: boolean;
+        feeds: Array<{ id: string }>;
+        counts: { instagram: number; facebook: number; website: number };
+      };
+      expect(listJson.ok).toBe(true);
+      expect(listJson.counts.instagram).toBeGreaterThanOrEqual(10);
+      expect(listJson.counts.facebook).toBeGreaterThanOrEqual(5);
+
+      const postRes = await handleSourcesPost(
+        new Request('http://localhost/api/sources', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer adm-secret',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            name: 'Cornwall Farmstand',
+            type: 'instagram',
+            handleOrUrl: '@cornwallfarmstand',
+            town: 'West Cornwall',
+            category: 'business',
+          }),
+        }),
+      );
+      expect(postRes.status).toBe(201);
+      const created = (await postRes.json()) as {
+        feed: { id: string; url: string; enabled: boolean };
+      };
+      expect(created.feed.url).toBe('https://www.instagram.com/cornwallfarmstand/');
+      expect(created.feed.enabled).toBe(true);
+
+      const patchRes = await handleSourcesPatch(
+        new Request(`http://localhost/api/sources?id=${created.feed.id}`, {
+          method: 'PATCH',
+          headers: {
+            Authorization: 'Bearer adm-secret',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ enabled: false }),
+        }),
+      );
+      expect(patchRes.status).toBe(200);
+      const patched = (await patchRes.json()) as { feed: { enabled: boolean } };
+      expect(patched.feed.enabled).toBe(false);
+
+      const delRes = await handleSourcesDelete(
+        new Request(`http://localhost/api/sources?id=${created.feed.id}`, {
+          method: 'DELETE',
+          headers: { Authorization: 'Bearer adm-secret' },
+        }),
+      );
+      expect(delRes.status).toBe(200);
+    });
+
+    it('excludes suppressed feeds from ingestWeeklyCalendar and respects autoApprove trust', async () => {
+      process.env.PARALLEL_API_KEY = 'test-key';
+      const feeds = await listFollowedFeeds();
+      const suppressedUrl = 'https://www.sharonplayhouse.org/';
+      await saveFollowedFeeds(
+        feeds.map((f) => (f.url === suppressedUrl ? { ...f, enabled: false } : f)),
+      );
+
+      mockGetChronicleDigestWithMeta.mockResolvedValue({
+        fromCache: true,
+        elapsedMs: 1,
+        discoveredMainPdfUrl: 'https://cornwallchronicle.org/nov.pdf',
+        discoveredInsertPdfUrls: [],
+        sourcePdfs: [],
+        combinedChars: 100,
+        chunkCount: 1,
+        digest: {
+          issueLabel: 'NOVEMBER 2026',
+          pdfUrl: 'https://cornwallchronicle.org/nov.pdf',
+          fetchedAt: '2026-11-25T12:00:00.000Z',
+          events: [
+            {
+              date: '2026-11-28',
+              time: '6:00 PM',
+              title: 'Cornwall Chronicle Town Gathering',
+              location: 'Town Hall',
+              summary: 'Monthly community gathering.',
+              isMajor: true,
+            },
+          ],
+          briefs: [],
+          natureAndLore: [],
+        },
+      });
+
+      const extractUrlsSeen: string[] = [];
+      mockPostParallelJson.mockImplementation(async (path: string, body: { urls?: string[] }) => {
+        if (path === '/v1/extract') {
+          extractUrlsSeen.push(...(body.urls ?? []));
+          return {
+            results: [
+              {
+                url: 'https://cornwalllibrary.org/events/',
+                title: 'Cornwall Library Events',
+                excerpts: ['Author Reading on 2026-11-29 at 4:00 PM'],
+              },
+            ],
+          };
+        }
+        return {
+          results: [
+            {
+              url: 'https://www.instagram.com/cornwallmarket/',
+              title: 'Cornwall Market',
+              excerpts: ['Weekend Acoustic Night 2026-11-29 at 5:30 PM'],
+            },
+          ],
+        };
+      });
+
+      mockParallelChatJson.mockResolvedValue({
+        events: [
+          {
+            date: '2026-11-29',
+            time: '4:00 PM',
+            title: 'Library Author Reading',
+            location: 'Cornwall Library',
+            summary: 'Talk with local author.',
+            url: 'https://cornwalllibrary.org/events/',
+            category: 'library',
+            sourceType: 'parallel-extract',
+            sourceLabel: 'Cornwall Library Events',
+            isMajor: false,
+          },
+          {
+            date: '2026-11-29',
+            time: '5:30 PM',
+            title: 'Market Acoustic Night',
+            location: 'Cornwall Market',
+            summary: 'Live music and pastries.',
+            url: 'https://www.instagram.com/cornwallmarket/',
+            category: 'business',
+            sourceType: 'instagram',
+            sourceLabel: '@cornwallmarket',
+            isMajor: false,
+          },
+        ],
+      });
+
+      const result = await ingestWeeklyCalendar({
+        now: new Date('2026-11-25T15:00:00Z'),
+      });
+
+      expect(extractUrlsSeen).not.toContain(suppressedUrl);
+      const chronicleEv = result.events.find((e) => e.title === 'Cornwall Chronicle Town Gathering');
+      const libraryEv = result.events.find((e) => e.title === 'Library Author Reading');
+      const igEv = result.events.find((e) => e.title === 'Market Acoustic Night');
+
+      expect(chronicleEv?.status).toBe('approved');
+      expect(libraryEv?.status).toBe('approved');
+      expect(igEv?.source).toBe('instagram');
+      expect(igEv?.status).toBe('pending');
     });
   });
 });

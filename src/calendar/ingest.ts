@@ -1,11 +1,13 @@
-import { getCornwallClock, isMohawkWindowOpen } from '../seasonal.js';
+import { getCornwallClock } from '../seasonal.js';
 import { getChronicleDigestWithMeta } from '../sources/chronicle.js';
 import { parallelChatJson, postParallelJson } from '../sources/parallel.js';
 import {
   computeEventId,
   listCalendarEvents,
+  listFollowedFeeds,
   saveCalendarEvents,
   saveCalendarIngestMeta,
+  saveFollowedFeeds,
 } from './store.js';
 import type {
   CalendarEventCategory,
@@ -13,6 +15,7 @@ import type {
   CalendarEventSource,
   CalendarIngestMeta,
   CalendarIngestResult,
+  FollowedFeedRecord,
 } from './types.js';
 
 export const CORNWALL_CORE_URLS = [
@@ -24,8 +27,6 @@ export const CORNWALL_CORE_URLS = [
   'https://hughesmemorialunion.com/',
   'https://region1schools.org/',
 ];
-
-const MOHAWK_URL = 'https://www.mohawkmtn.com/snow-report/';
 
 const VALID_CATEGORIES: ReadonlySet<CalendarEventCategory> = new Set([
   'community',
@@ -49,16 +50,24 @@ interface ExtractedEventCandidate {
   source: CalendarEventSource;
   sourceLabel: string;
   isMajor: boolean;
+  autoApprove: boolean;
+  feedId?: string;
 }
 
 function inferCategory(text: string): CalendarEventCategory {
   const lower = text.toLowerCase();
   if (/library|book|author|storytime|cornwall library/.test(lower)) return 'library';
-  if (/selectmen|planning|zoning|town hall|budget|hearing|board of/.test(lower)) return 'town';
+  if (/selectmen|planning|zoning|town hall|budget|hearing|board of|fire dept/.test(lower)) {
+    return 'town';
+  }
   if (/school|region 1|housatonic valley|ccs|pto/.test(lower)) return 'school';
-  if (/trail|hike|conservation|river|ski|mohawk|bird|walk|outdoor/.test(lower)) return 'outdoors';
-  if (/art|gallery|concert|music|theater|film|exhibit|craft/.test(lower)) return 'arts';
-  if (/market|shop|farm|store|business|cafe/.test(lower)) return 'business';
+  if (/trail|hike|conservation|river|ski|mohawk|bird|walk|outdoor|ebike/.test(lower)) {
+    return 'outdoors';
+  }
+  if (/art|gallery|concert|music|theater|film|exhibit|craft|pottery|playhouse/.test(lower)) {
+    return 'arts';
+  }
+  if (/market|shop|farm|store|business|cafe|chocolate|inn|brunch/.test(lower)) return 'business';
   return 'community';
 }
 
@@ -73,9 +82,89 @@ function sanitizeCategory(raw: unknown, fallbackText: string): CalendarEventCate
   return inferCategory(fallbackText);
 }
 
+function chunkArray<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
+function normalizeHost(urlStr: string): string {
+  try {
+    return new URL(urlStr).hostname.replace(/^www\./, '').toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+function matchFeedForCandidate(
+  ev: { url?: string; sourceLabel?: string; title?: string; sourceType?: string },
+  feeds: FollowedFeedRecord[],
+): FollowedFeedRecord | undefined {
+  const evUrl = (ev.url ?? '').trim().toLowerCase();
+  const evHost = evUrl ? normalizeHost(evUrl) : '';
+  const evLabel = (ev.sourceLabel ?? '').toLowerCase();
+  const evTitle = (ev.title ?? '').toLowerCase();
+
+  for (const feed of feeds) {
+    const feedHost = normalizeHost(feed.url);
+    if (evUrl && evHost && feedHost && evHost === feedHost) {
+      if (feed.type === 'instagram' || feed.type === 'facebook') {
+        const cleanHandle = feed.handleOrUrl.replace(/^@+/, '').toLowerCase();
+        if (cleanHandle && (evUrl.includes(cleanHandle) || evLabel.includes(cleanHandle))) {
+          return feed;
+        }
+      } else {
+        return feed;
+      }
+    }
+    const cleanHandle = feed.handleOrUrl.replace(/^@+/, '').toLowerCase();
+    if (
+      feed.type === 'instagram' &&
+      cleanHandle &&
+      (evLabel.includes(cleanHandle) || evTitle.includes(cleanHandle) || evUrl.includes(cleanHandle))
+    ) {
+      return feed;
+    }
+    if (feed.name && evLabel && evLabel.includes(feed.name.toLowerCase())) {
+      return feed;
+    }
+  }
+  return undefined;
+}
+
+function buildSocialSearchQueries(
+  igFeeds: FollowedFeedRecord[],
+  fbFeeds: FollowedFeedRecord[],
+): string[] {
+  const queries = [
+    'Cornwall CT upcoming events calendar town library',
+    'West Cornwall Cornwall Bridge CT market events gallery live music',
+  ];
+
+  if (igFeeds.length > 0) {
+    const igTerms = igFeeds
+      .slice(0, 6)
+      .map((f) => f.name)
+      .join(' OR ');
+    queries.push(`(${igTerms}) Cornwall CT upcoming events OR hours OR special`);
+  }
+
+  if (fbFeeds.length > 0) {
+    const fbTerms = fbFeeds
+      .slice(0, 5)
+      .map((f) => f.name.replace(/\s*\(Facebook\)\s*/i, ''))
+      .join(' OR ');
+    queries.push(`(${fbTerms}) Cornwall CT event schedule`);
+  }
+
+  return queries.slice(0, 4);
+}
+
 async function gatherParallelCalendarCandidates(
   dateIso: string,
-  urls: string[],
+  enabledFeeds: FollowedFeedRecord[],
 ): Promise<{
   candidates: ExtractedEventCandidate[];
   sourcesUsed: string[];
@@ -86,67 +175,84 @@ async function gatherParallelCalendarCandidates(
     return { candidates: [], sourcesUsed: [], errors: [] };
   }
 
+  const websiteFeeds = enabledFeeds.filter((f) => f.type === 'website');
+  const igFeeds = enabledFeeds.filter((f) => f.type === 'instagram');
+  const fbFeeds = enabledFeeds.filter((f) => f.type === 'facebook');
+
+  const urls = websiteFeeds.map((f) => f.url).filter(Boolean);
+  const urlBatches = chunkArray(urls, 8);
+
   const sourcesUsed: string[] = [];
   const errors: string[] = [];
+  const evidenceBlocks: string[] = [];
 
-  const extractObjective = `Extract upcoming dated community events, meetings, library programs, school dates, and local happenings in Cornwall, CT on or after ${dateIso}.`;
-  const searchObjective = `Find upcoming dated events, town meetings, library programs, and community gatherings in Cornwall, Connecticut and Region 1 Schools on or after ${dateIso}.`;
+  const extractObjective = `Extract upcoming dated community events, meetings, library programs, school dates, gallery openings, farmstand hours, and local happenings in Cornwall, West Cornwall, Cornwall Bridge, and Region 1 CT on or after ${dateIso}.`;
+  const searchObjective = `Find upcoming dated events, town meetings, library programs, local shop specials, gallery openings, and community gatherings in Cornwall, Connecticut and nearby Region 1 towns on or after ${dateIso}.`;
+  const searchQueries = buildSocialSearchQueries(igFeeds, fbFeeds);
 
-  const [extractRes, searchRes] = await Promise.all([
+  const extractPromises = urlBatches.map((batch) =>
     postParallelJson<{
       results?: Array<{ url?: string; title?: string; excerpts?: unknown[] }>;
     }>(
       '/v1/extract',
       {
-        urls,
+        urls: batch,
         objective: extractObjective,
         search_queries: [
           'upcoming events calendar schedule dates Cornwall CT',
-          'library programs town meetings public hearings',
+          'library programs town meetings gallery openings hours specials',
         ],
         advanced_settings: {
           excerpt_settings: { max_chars_per_result: 3500 },
-          fetch_policy: { max_age_seconds: 3600, timeout_seconds: 8 },
+          fetch_policy: { max_age_seconds: 3600, timeout_seconds: 10 },
           full_content: false,
         },
       },
       parallelKey,
-      12_000,
+      14_000,
     ),
-    postParallelJson<{
-      results?: Array<{ url?: string; title?: string; excerpts?: unknown[] }>;
-    }>(
-      '/v1/search',
-      {
-        objective: searchObjective,
-        search_queries: [
-          'Cornwall CT upcoming events calendar',
-          'Cornwall Library CT events',
-          'Town of Cornwall CT meetings calendar',
-        ],
-        mode: 'fast',
-        advanced_settings: { max_results: 6 },
-      },
-      parallelKey,
-      9_000,
-    ),
+  );
+
+  const searchPromise =
+    searchQueries.length > 0
+      ? postParallelJson<{
+          results?: Array<{ url?: string; title?: string; excerpts?: unknown[] }>;
+        }>(
+          '/v1/search',
+          {
+            objective: searchObjective,
+            search_queries: searchQueries,
+            mode: 'fast',
+            advanced_settings: { max_results: 8 },
+          },
+          parallelKey,
+          10_000,
+        )
+      : Promise.resolve(null);
+
+  const [extractResponses, searchRes] = await Promise.all([
+    Promise.all(extractPromises),
+    searchPromise,
   ]);
 
-  const evidenceBlocks: string[] = [];
-
-  if (extractRes?.results?.length) {
-    sourcesUsed.push('parallel-extract');
+  let extractHitCount = 0;
+  for (const extractRes of extractResponses) {
+    if (!extractRes?.results?.length) continue;
     for (const item of extractRes.results) {
       const excerpts = Array.isArray(item.excerpts)
         ? item.excerpts.map((e) => String(e ?? '').trim()).filter(Boolean)
         : [];
       if (excerpts.length > 0) {
+        extractHitCount += 1;
         evidenceBlocks.push(
           `[EXTRACT] ${item.title ?? item.url ?? 'Local Page'} (${item.url ?? ''})\n${excerpts.join('\n')}`,
         );
       }
     }
-  } else {
+  }
+  if (extractHitCount > 0) {
+    sourcesUsed.push('parallel-extract');
+  } else if (urlBatches.length > 0) {
     errors.push('parallel-extract returned no results');
   }
 
@@ -162,13 +268,18 @@ async function gatherParallelCalendarCandidates(
         );
       }
     }
-  } else {
+  } else if (searchQueries.length > 0) {
     errors.push('parallel-search returned no results');
   }
 
   if (evidenceBlocks.length === 0) {
     return { candidates: [], sourcesUsed, errors };
   }
+
+  const followedSummary = enabledFeeds
+    .filter((f) => f.type === 'instagram' || f.type === 'facebook')
+    .map((f) => `${f.name} (${f.type}: ${f.handleOrUrl})`)
+    .join(', ');
 
   const structured = await parallelChatJson<{
     events: Array<{
@@ -180,16 +291,16 @@ async function gatherParallelCalendarCandidates(
       summary: string;
       url?: string;
       category: CalendarEventCategory;
-      sourceType: 'parallel-extract' | 'parallel-search';
+      sourceType: 'parallel-extract' | 'parallel-search' | 'instagram' | 'facebook';
       sourceLabel: string;
       isMajor: boolean;
     }>;
   }>({
     systemPrompt:
-      'You extract verified upcoming local events for Cornwall, Connecticut. Only include events with a concrete YYYY-MM-DD date on or after the reference date. Do not invent dates or events.',
-    userPrompt: `Reference date: ${dateIso}\n\nExtract upcoming Cornwall, CT events from the evidence below:\n\n${evidenceBlocks.join('\n\n---\n\n').slice(0, 14_000)}`,
+      'You extract verified upcoming local events for Cornwall, Connecticut and nearby Region 1 towns. Only include events with a concrete YYYY-MM-DD date on or after the reference date. Do not invent dates or events. Tag sourceType as instagram or facebook when the evidence comes from an Instagram account or Facebook page.',
+    userPrompt: `Reference date: ${dateIso}\nFollowed social feeds: ${followedSummary || 'none'}\n\nExtract upcoming Cornwall-area events from the evidence below:\n\n${evidenceBlocks.join('\n\n---\n\n').slice(0, 14_000)}`,
     schemaName: 'cornwall_calendar_events',
-    model: 'lite',
+    model: 'speed',
     timeoutMs: 18_000,
     schema: {
       type: 'object',
@@ -226,7 +337,7 @@ async function gatherParallelCalendarCandidates(
               },
               sourceType: {
                 type: 'string',
-                enum: ['parallel-extract', 'parallel-search'],
+                enum: ['parallel-extract', 'parallel-search', 'instagram', 'facebook'],
               },
               sourceLabel: { type: 'string' },
               isMajor: { type: 'boolean' },
@@ -245,18 +356,37 @@ async function gatherParallelCalendarCandidates(
   const candidates: ExtractedEventCandidate[] = [];
   for (const ev of structured.events) {
     if (!isIsoDate(ev.date) || !ev.title?.trim()) continue;
+    const trimmedDate = ev.date.trim();
+    if (trimmedDate < dateIso) continue;
+
+    const matchedFeed = matchFeedForCandidate(ev, enabledFeeds);
+    let source: CalendarEventSource = 'parallel-extract';
+    if (ev.sourceType === 'instagram' || matchedFeed?.type === 'instagram') {
+      source = 'instagram';
+    } else if (ev.sourceType === 'facebook' || matchedFeed?.type === 'facebook') {
+      source = 'facebook';
+    } else if (ev.sourceType === 'parallel-search') {
+      source = 'parallel-search';
+    }
+
     candidates.push({
-      date: ev.date.trim(),
+      date: trimmedDate,
       ...(ev.endDate && isIsoDate(ev.endDate) ? { endDate: ev.endDate.trim() } : {}),
       time: ev.time?.trim() || 'TBA',
       title: ev.title.trim(),
       location: ev.location?.trim() || 'Cornwall, CT',
       summary: ev.summary?.trim() || '',
-      ...(ev.url?.trim() ? { url: ev.url.trim() } : {}),
+      ...(ev.url?.trim()
+        ? { url: ev.url.trim() }
+        : matchedFeed?.url
+          ? { url: matchedFeed.url }
+          : {}),
       category: sanitizeCategory(ev.category, `${ev.title} ${ev.location} ${ev.summary}`),
-      source: ev.sourceType === 'parallel-search' ? 'parallel-search' : 'parallel-extract',
-      sourceLabel: ev.sourceLabel?.trim() || 'Parallel Web',
+      source,
+      sourceLabel: ev.sourceLabel?.trim() || matchedFeed?.name || 'Parallel Web',
       isMajor: Boolean(ev.isMajor),
+      autoApprove: Boolean(matchedFeed?.autoApprove),
+      ...(matchedFeed ? { feedId: matchedFeed.id } : {}),
     });
   }
 
@@ -274,68 +404,79 @@ export async function ingestWeeklyCalendar(options?: {
   const clock = getCornwallClock(now);
   const trigger = options?.trigger ?? 'manual';
 
-  const urls = isMohawkWindowOpen(clock)
-    ? [...CORNWALL_CORE_URLS, MOHAWK_URL]
-    : CORNWALL_CORE_URLS;
-
-  const [chronicleTrace, parallelResult, existingEvents] = await Promise.all([
-    getChronicleDigestWithMeta(options?.requestOrigin, Boolean(options?.forceRefresh)),
-    gatherParallelCalendarCandidates(clock.dateIso, urls),
+  const [allFeeds, existingEvents] = await Promise.all([
+    listFollowedFeeds(),
     listCalendarEvents(),
+  ]);
+  const enabledFeeds = allFeeds.filter((f) => f.enabled);
+  const chronicleFeed = enabledFeeds.find((f) => f.type === 'chronicle');
+
+  const [chronicleTrace, parallelResult] = await Promise.all([
+    chronicleFeed
+      ? getChronicleDigestWithMeta(options?.requestOrigin, Boolean(options?.forceRefresh))
+      : Promise.resolve(null),
+    gatherParallelCalendarCandidates(clock.dateIso, enabledFeeds),
   ]);
 
   const sourcesUsed = new Set<string>(parallelResult.sourcesUsed);
   const errors = [...parallelResult.errors];
   const candidates: ExtractedEventCandidate[] = [];
 
-  const digest = chronicleTrace.digest;
-  if (digest) {
+  const digest = chronicleTrace?.digest ?? null;
+  if (chronicleFeed && digest) {
     sourcesUsed.add('chronicle');
     const issueLabel = digest.issueLabel || 'Cornwall Chronicle';
 
     for (const ev of digest.events ?? []) {
       if (!isIsoDate(ev.date) || !ev.title?.trim()) continue;
+      if (ev.date.trim() < clock.dateIso) continue;
       candidates.push({
         date: ev.date.trim(),
         time: ev.time?.trim() || 'TBA',
         title: ev.title.trim(),
         location: ev.location?.trim() || 'Cornwall, CT',
         summary: ev.summary?.trim() || '',
-        url: digest.pdfUrl || undefined,
+        url: digest.pdfUrl || chronicleFeed.url,
         category: inferCategory(`${ev.title} ${ev.location} ${ev.summary}`),
         source: 'chronicle',
         sourceLabel: issueLabel,
         isMajor: Boolean(ev.isMajor),
+        autoApprove: chronicleFeed.autoApprove,
+        feedId: chronicleFeed.id,
       });
     }
 
     for (const brief of digest.briefs ?? []) {
       if (brief.isRetrospective || !brief.eventDate || !isIsoDate(brief.eventDate)) continue;
-      if (!brief.headline?.trim()) continue;
+      if (brief.eventDate.trim() < clock.dateIso || !brief.headline?.trim()) continue;
       candidates.push({
         date: brief.eventDate.trim(),
         time: 'TBA',
         title: brief.headline.trim(),
         location: 'Cornwall, CT',
         summary: brief.detail?.trim() || '',
-        url: digest.pdfUrl || undefined,
+        url: digest.pdfUrl || chronicleFeed.url,
         category: inferCategory(`${brief.headline} ${brief.detail}`),
         source: 'chronicle',
         sourceLabel: issueLabel,
         isMajor: false,
+        autoApprove: chronicleFeed.autoApprove,
+        feedId: chronicleFeed.id,
       });
     }
-  } else {
+  } else if (chronicleFeed) {
     errors.push('chronicle digest unavailable');
   }
 
   candidates.push(...parallelResult.candidates);
 
-  // Deduplicate candidates by deterministic id, preferring chronicle > parallel-extract > parallel-search
+  // Deduplicate candidates by deterministic id, preferring manual > chronicle > parallel-extract > instagram/facebook > parallel-search
   const sourceRank: Record<CalendarEventSource, number> = {
-    manual: 4,
-    chronicle: 3,
-    'parallel-extract': 2,
+    manual: 5,
+    chronicle: 4,
+    'parallel-extract': 3,
+    instagram: 2,
+    facebook: 2,
     'parallel-search': 1,
   };
   const deduped = new Map<string, ExtractedEventCandidate>();
@@ -354,8 +495,13 @@ export async function ingestWeeklyCalendar(options?: {
   let addedCount = 0;
   let updatedCount = 0;
   let preservedHumanEdits = 0;
+  const feedHitCounts = new Map<string, number>();
 
   for (const [id, cand] of deduped.entries()) {
+    if (cand.feedId) {
+      feedHitCounts.set(cand.feedId, (feedHitCounts.get(cand.feedId) ?? 0) + 1);
+    }
+
     const existing = byId.get(id);
     if (!existing) {
       byId.set(id, {
@@ -370,7 +516,7 @@ export async function ingestWeeklyCalendar(options?: {
         category: cand.category,
         source: cand.source,
         sourceLabel: cand.sourceLabel,
-        status: 'pending',
+        status: cand.autoApprove ? 'approved' : 'pending',
         pinToTrmnl: false,
         excludeFromTrmnl: false,
         isMajor: cand.isMajor,
@@ -384,7 +530,6 @@ export async function ingestWeeklyCalendar(options?: {
     }
 
     if (existing.editedByHuman) {
-      // Preserve all human-edited fields; only refresh lastSeenAt
       byId.set(id, {
         ...existing,
         lastSeenAt: nowIso,
@@ -412,6 +557,18 @@ export async function ingestWeeklyCalendar(options?: {
 
   const mergedEvents = Array.from(byId.values());
   await saveCalendarEvents(mergedEvents);
+
+  const updatedFeeds = allFeeds.map((feed) => {
+    if (!feed.enabled) return feed;
+    const found = feedHitCounts.get(feed.id) ?? 0;
+    return {
+      ...feed,
+      lastCheckedAt: nowIso,
+      lastFoundCount: found,
+      updatedAt: nowIso,
+    };
+  });
+  await saveFollowedFeeds(updatedFeeds);
 
   const meta: CalendarIngestMeta = {
     lastIngestedAt: nowIso,

@@ -388,7 +388,7 @@ export function renderAdminHtml(
     }
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 14px;
       margin-bottom: 22px;
     }
@@ -760,6 +760,14 @@ export function renderAdminHtml(
       border: 1.5px solid var(--border);
       background: #fff;
     }
+    .form-field label:has(input[type="checkbox"]) {
+      justify-content: flex-start;
+    }
+    .form-field input[type="checkbox"] {
+      width: auto;
+      padding: 0;
+      flex-shrink: 0;
+    }
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -840,6 +848,7 @@ export function renderAdminHtml(
     <nav class="admin-tabs" role="tablist" aria-label="Admin sections">
       <button type="button" class="admin-tab-btn active" data-tab="pressroom" role="tab" aria-selected="true">Pressroom</button>
       <button type="button" class="admin-tab-btn" data-tab="calendar" role="tab" aria-selected="false">Community Calendar</button>
+      <button type="button" class="admin-tab-btn" data-tab="sources" role="tab" aria-selected="false">Followed Feeds</button>
       <button type="button" class="admin-tab-btn" data-tab="newsletter" role="tab" aria-selected="false">Weekly Newsletter</button>
     </nav>
 
@@ -1637,12 +1646,16 @@ export function renderAdminHtml(
           </div>
         </div>
         <div class="section-body">
+          <div id="cal-sources-summary" class="notice-bar" style="background:#f7f4ec;border-color:var(--border);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px;">
+            <span id="cal-sources-summary-text">Loading followed feeds summary…</span>
+            <button type="button" id="btn-jump-sources" class="btn-sm">Manage Followed Feeds &rarr;</button>
+          </div>
           <div class="toolbar-row">
             <div style="display:flex;flex-wrap:wrap;gap:6px;" id="cal-filter-pills">
               <button type="button" class="pill-btn active" data-cal-filter="all">All</button>
               <button type="button" class="pill-btn" data-cal-filter="pending">Pending</button>
               <button type="button" class="pill-btn" data-cal-filter="approved">Approved</button>
-              <button type="button" class="pill-btn" data-cal-filter="hidden">Hidden</button>
+              <button type="button" class="pill-btn" data-cal-filter="hidden">Suppressed</button>
               <button type="button" class="pill-btn" data-cal-filter="pinned">Pinned to TRMNL</button>
             </div>
             <input id="cal-search" class="filter-input" style="max-width:300px;" type="search" placeholder="Filter events by title, venue, source…" />
@@ -1668,7 +1681,54 @@ export function renderAdminHtml(
       </section>
     </div><!-- /#tab-calendar -->
 
-    <!-- TAB 3: WEEKLY NEWSLETTER -->
+    <!-- TAB 3: FOLLOWED FEEDS -->
+    <div id="tab-sources" class="tab-panel">
+      <div id="src-toast" class="status-toast"></div>
+      <section class="section">
+        <div class="section-header">
+          <h2 class="section-title">
+            Followed Feeds &amp; Social Accounts
+            <span id="src-total-badge" class="badge badge-muted">0 FEEDS</span>
+          </h2>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <button type="button" id="btn-src-run-ingest" class="btn btn-dark">&#x21bb; Ingest Enabled Feeds</button>
+            <button type="button" id="btn-open-add-feed" class="btn btn-primary" style="border-color:var(--ink);">+ Add Feed</button>
+          </div>
+        </div>
+        <div class="section-body">
+          <div class="toolbar-row">
+            <div style="display:flex;flex-wrap:wrap;gap:6px;" id="src-filter-pills">
+              <button type="button" class="pill-btn active" data-src-filter="all">All</button>
+              <button type="button" class="pill-btn" data-src-filter="website">Websites</button>
+              <button type="button" class="pill-btn" data-src-filter="instagram">Instagram</button>
+              <button type="button" class="pill-btn" data-src-filter="facebook">Facebook</button>
+              <button type="button" class="pill-btn" data-src-filter="chronicle">Chronicle</button>
+              <button type="button" class="pill-btn" data-src-filter="suppressed">Suppressed</button>
+            </div>
+            <input id="src-search" class="filter-input" style="max-width:300px;" type="search" placeholder="Filter feeds by name, @handle, town…" />
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Feed / Town</th>
+                  <th>Type</th>
+                  <th>Handle / URL</th>
+                  <th>Curation</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="src-table-body">
+                <tr><td colspan="6" style="color:var(--muted);font-family:var(--mono);font-size:12px;">Click "Followed Feeds" to load sources…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div><!-- /#tab-sources -->
+
+    <!-- TAB 4: WEEKLY NEWSLETTER -->
     <div id="tab-newsletter" class="tab-panel">
       <div id="nl-toast" class="status-toast"></div>
       <section class="section">
@@ -1873,6 +1933,64 @@ export function renderAdminHtml(
     </div>
   </div>
 
+  <!-- ADD FOLLOWED FEED MODAL -->
+  <div id="modal-add-feed" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="add-feed-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="add-feed-title">+ Add Followed Feed</h3>
+        <button type="button" class="btn-sm" data-close-modal="modal-add-feed">Close</button>
+      </div>
+      <form id="form-add-feed" class="form-grid">
+        <div class="form-field">
+          <label for="feed-name">Organization / Business Name</label>
+          <input id="feed-name" name="name" type="text" required placeholder="e.g. The Local" />
+        </div>
+        <div class="form-field">
+          <label for="feed-type">Feed Type</label>
+          <select id="feed-type" name="type">
+            <option value="instagram">Instagram</option>
+            <option value="facebook">Facebook Page</option>
+            <option value="website">Website</option>
+            <option value="chronicle">Chronicle PDF</option>
+          </select>
+        </div>
+        <div class="form-field full">
+          <label for="feed-handle">Instagram @handle or Page/Website URL</label>
+          <input id="feed-handle" name="handleOrUrl" type="text" required placeholder="@thelocaltheunion or https://..." />
+        </div>
+        <div class="form-field">
+          <label for="feed-town">Town / Village</label>
+          <input id="feed-town" name="town" type="text" value="Cornwall" placeholder="West Cornwall" />
+        </div>
+        <div class="form-field">
+          <label for="feed-category">Category</label>
+          <select id="feed-category" name="category">
+            <option value="community">Community</option>
+            <option value="business">Business</option>
+            <option value="town">Town</option>
+            <option value="library">Library</option>
+            <option value="arts">Arts</option>
+            <option value="outdoors">Outdoors</option>
+            <option value="school">School</option>
+          </select>
+        </div>
+        <div class="form-field full">
+          <label for="feed-notes">Notes (what they post)</label>
+          <input id="feed-notes" name="notes" type="text" placeholder="Seasonal hours, pop-ups, live music…" />
+        </div>
+        <div class="form-field full">
+          <label style="display:flex;gap:8px;align-items:center;cursor:pointer;text-transform:none;color:var(--ink);">
+            <input id="feed-auto-approve" name="autoApprove" type="checkbox" /> Auto-Approve events from this feed directly to What's Happening
+          </label>
+        </div>
+        <div class="form-field full" style="flex-direction:row;justify-content:flex-end;gap:8px;margin-top:6px;">
+          <button type="button" class="btn-sm" data-close-modal="modal-add-feed">Cancel</button>
+          <button type="submit" class="btn btn-dark">Save Feed</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     (function () {
       function esc(s) {
@@ -1889,10 +2007,15 @@ export function renderAdminHtml(
       var tabPanels = {
         pressroom: document.getElementById('tab-pressroom'),
         calendar: document.getElementById('tab-calendar'),
+        sources: document.getElementById('tab-sources'),
         newsletter: document.getElementById('tab-newsletter')
       };
       var calLoaded = false;
+      var srcLoaded = false;
       var nlLoaded = false;
+      var followedFeeds = [];
+      var calEvents = [];
+      var calMeta = null;
 
       function switchTab(tabId) {
         if (!tabPanels[tabId]) tabId = 'pressroom';
@@ -1907,7 +2030,11 @@ export function renderAdminHtml(
         if (window.location.hash !== '#' + tabId) {
           try { history.replaceState(null, '', '#' + tabId); } catch (e) {}
         }
-        if (tabId === 'calendar' && !calLoaded) loadCalendarEvents();
+        if (tabId === 'calendar') {
+          if (!calLoaded) loadCalendarEvents();
+          if (!srcLoaded) loadFollowedFeeds();
+        }
+        if (tabId === 'sources' && !srcLoaded) loadFollowedFeeds();
         if (tabId === 'newsletter' && !nlLoaded) {
           if (!calLoaded) loadCalendarEvents();
           loadNewsletterDraft();
@@ -1961,12 +2088,54 @@ export function renderAdminHtml(
       });
 
       // 4. Community Calendar State & Actions
-      var calEvents = [];
       var calFilter = 'all';
       var calQuery = '';
       var calToast = document.getElementById('cal-toast');
       var calBody = document.getElementById('cal-table-body');
       var calTotalBadge = document.getElementById('cal-total-badge');
+      var jumpSourcesBtn = document.getElementById('btn-jump-sources');
+      if (jumpSourcesBtn) {
+        jumpSourcesBtn.addEventListener('click', function () { switchTab('sources'); });
+      }
+
+      function sourceBadgeHtml(ev) {
+        var src = ev.source || 'manual';
+        var labelMap = {
+          chronicle: 'CHRONICLE',
+          'parallel-extract': 'WEBSITE',
+          'parallel-search': 'SEARCH',
+          instagram: 'INSTAGRAM',
+          facebook: 'FACEBOOK',
+          manual: 'MANUAL'
+        };
+        var clsMap = {
+          chronicle: 'badge-ink',
+          'parallel-extract': 'badge-ok',
+          'parallel-search': 'badge-muted',
+          instagram: 'badge-accent',
+          facebook: 'badge-accent',
+          manual: 'badge-muted'
+        };
+        var badge = '<span class="badge ' + (clsMap[src] || 'badge-muted') + '">' + (labelMap[src] || esc(src).toUpperCase()) + '</span>';
+        var label = esc(ev.sourceLabel || src);
+        var link = ev.url
+          ? '<a href="' + esc(ev.url) + '" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:underline;">' + label + '</a>'
+          : label;
+        return badge + '<div style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:3px;">' + link + '</div>';
+      }
+
+      function renderSourcesSummaryBar() {
+        var el = document.getElementById('cal-sources-summary-text');
+        if (!el) return;
+        var active = followedFeeds.filter(function (f) { return f.enabled; });
+        var webC = active.filter(function (f) { return f.type === 'website'; }).length;
+        var igC = active.filter(function (f) { return f.type === 'instagram'; }).length;
+        var fbC = active.filter(function (f) { return f.type === 'facebook'; }).length;
+        var lastAt = calMeta && calMeta.lastIngestedAt
+          ? new Date(calMeta.lastIngestedAt).toLocaleString()
+          : 'Not ingested yet';
+        el.innerHTML = '<strong>Following:</strong> ' + webC + ' Websites &middot; ' + igC + ' Instagram &middot; ' + fbC + ' Facebook &nbsp;|&nbsp; <strong>Last Ingest:</strong> ' + esc(lastAt);
+      }
 
       function showCalToast(msg) {
         if (!calToast) return;
@@ -2000,6 +2169,7 @@ export function renderAdminHtml(
 
         calBody.innerHTML = filtered.map(function (ev) {
           var statusCls = ev.status === 'approved' ? 'badge-ok' : ev.status === 'hidden' ? 'badge-alert' : 'badge-warn';
+          var statusText = ev.status === 'hidden' ? 'suppressed' : ev.status;
           var trmnlTag = ev.pinToTrmnl
             ? '<span class="badge badge-ink">PINNED</span>'
             : ev.excludeFromTrmnl
@@ -2012,13 +2182,13 @@ export function renderAdminHtml(
           return '<tr data-ev-id="' + esc(ev.id) + '">' +
             '<td style="font-family:var(--mono);font-size:12px;white-space:nowrap;"><strong>' + esc(ev.date) + '</strong><br/><span style="color:var(--muted);">' + esc(ev.time) + '</span></td>' +
             '<td><strong>' + esc(ev.title) + '</strong><div style="font-size:12px;color:var(--muted);">' + esc(ev.location) + '</div>' + overrideNote + '</td>' +
-            '<td><span class="badge badge-muted">' + esc(ev.category) + '</span><div style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:3px;">' + esc(ev.sourceLabel || ev.source) + '</div></td>' +
-            '<td><span class="badge ' + statusCls + '">' + esc(ev.status) + '</span></td>' +
+            '<td><span class="badge badge-muted">' + esc(ev.category) + '</span> ' + sourceBadgeHtml(ev) + '</td>' +
+            '<td><span class="badge ' + statusCls + '">' + esc(statusText) + '</span></td>' +
             '<td>' + trmnlTag + '</td>' +
             '<td style="white-space:nowrap;">' +
               '<div style="display:flex;flex-wrap:wrap;gap:4px;">' +
                 (ev.status !== 'approved' ? '<button type="button" class="btn-sm btn-approve" data-cal-act="approve" data-id="' + esc(ev.id) + '">Approve</button>' : '') +
-                (ev.status !== 'hidden' ? '<button type="button" class="btn-sm btn-hide" data-cal-act="hide" data-id="' + esc(ev.id) + '">Hide</button>' : '') +
+                (ev.status !== 'hidden' ? '<button type="button" class="btn-sm btn-hide" data-cal-act="hide" data-id="' + esc(ev.id) + '">Suppress</button>' : '') +
                 '<button type="button" class="btn-sm ' + (ev.pinToTrmnl ? 'btn-pin' : '') + '" data-cal-act="toggle-pin" data-id="' + esc(ev.id) + '">' + (ev.pinToTrmnl ? 'Unpin' : 'Pin TRMNL') + '</button>' +
                 '<button type="button" class="btn-sm" data-cal-act="toggle-exclude" data-id="' + esc(ev.id) + '">' + (ev.excludeFromTrmnl ? 'Include TRMNL' : 'Exclude TRMNL') + '</button>' +
                 '<button type="button" class="btn-sm" data-cal-act="edit" data-id="' + esc(ev.id) + '">Edit</button>' +
@@ -2037,6 +2207,8 @@ export function renderAdminHtml(
           })
           .then(function (data) {
             calEvents = Array.isArray(data) ? data : (data.events || []);
+            calMeta = data && data.meta ? data.meta : null;
+            renderSourcesSummaryBar();
             renderCalendarTable();
             renderNewsletterChecklist();
           })
@@ -2103,26 +2275,230 @@ export function renderAdminHtml(
         });
       }
 
+      function runCalendarIngestion(triggerBtn, originalLabel, toastFn) {
+        if (triggerBtn) {
+          triggerBtn.disabled = true;
+          triggerBtn.textContent = 'Ingesting…';
+        }
+        fetch('/api/calendar-ingest', { method: 'POST' })
+          .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          })
+          .then(function (res) {
+            var m = res.meta || {};
+            var added = m.addedCount != null ? m.addedCount : (res.added != null ? res.added : 0);
+            var updated = m.updatedCount != null ? m.updatedCount : (res.updated != null ? res.updated : 0);
+            var warn = m.errors && m.errors.length ? ' (Notes: ' + m.errors.join('; ') + ')' : '';
+            toastFn('Ingestion complete: ' + added + ' added, ' + updated + ' updated.' + warn);
+            loadCalendarEvents();
+            loadFollowedFeeds();
+          })
+          .catch(function (err) {
+            toastFn('Ingestion failed: ' + err.message);
+          })
+          .finally(function () {
+            if (triggerBtn) {
+              triggerBtn.disabled = false;
+              triggerBtn.textContent = originalLabel;
+            }
+          });
+      }
+
       var ingestBtn = document.getElementById('btn-run-ingest');
       if (ingestBtn) {
         ingestBtn.addEventListener('click', function () {
-          ingestBtn.disabled = true;
-          ingestBtn.textContent = 'Ingesting…';
-          fetch('/api/calendar-ingest', { method: 'POST' })
+          runCalendarIngestion(ingestBtn, '↻ Run Weekly Ingestion', showCalToast);
+        });
+      }
+
+      // 4b. Followed Feeds State & Actions
+      var srcFilter = 'all';
+      var srcQuery = '';
+      var srcToast = document.getElementById('src-toast');
+      var srcBody = document.getElementById('src-table-body');
+      var srcTotalBadge = document.getElementById('src-total-badge');
+
+      function showSrcToast(msg) {
+        if (!srcToast) return;
+        srcToast.textContent = msg;
+        srcToast.classList.add('visible');
+        setTimeout(function () { srcToast.classList.remove('visible'); }, 4500);
+      }
+
+      function renderFollowedFeedsTable() {
+        renderSourcesSummaryBar();
+        if (!srcBody) return;
+        var filtered = followedFeeds.filter(function (f) {
+          if (srcFilter === 'suppressed' && f.enabled) return false;
+          if (srcFilter !== 'all' && srcFilter !== 'suppressed' && f.type !== srcFilter) return false;
+          if (srcQuery) {
+            var hay = (f.name + ' ' + f.handleOrUrl + ' ' + f.town + ' ' + (f.notes || '') + ' ' + f.type).toLowerCase();
+            if (hay.indexOf(srcQuery) === -1) return false;
+          }
+          return true;
+        });
+
+        if (srcTotalBadge) {
+          var enabledCount = followedFeeds.filter(function (f) { return f.enabled; }).length;
+          srcTotalBadge.textContent = enabledCount + ' / ' + followedFeeds.length + ' ACTIVE';
+        }
+
+        if (filtered.length === 0) {
+          srcBody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);font-family:var(--mono);font-size:12px;">No followed feeds match this filter.</td></tr>';
+          return;
+        }
+
+        srcBody.innerHTML = filtered.map(function (f) {
+          var typeCls = f.type === 'chronicle' ? 'badge-ink' : f.type === 'website' ? 'badge-ok' : 'badge-accent';
+          var statusBadge = f.enabled
+            ? '<span class="badge badge-ok">ACTIVE</span>'
+            : '<span class="badge badge-alert">SUPPRESSED</span>';
+          var curationBadge = f.autoApprove
+            ? '<span class="badge badge-ink">AUTO-APPROVE</span>'
+            : '<span class="badge badge-muted">REVIEW QUEUE</span>';
+          var lastInfo = f.lastCheckedAt
+            ? '<div style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:3px;">Checked · ' + (f.lastFoundCount || 0) + ' hits</div>'
+            : '';
+
+          return '<tr data-feed-id="' + esc(f.id) + '">' +
+            '<td><strong>' + esc(f.name) + '</strong><div style="font-size:12px;color:var(--muted);">' + esc(f.town) + (f.notes ? ' · ' + esc(f.notes) : '') + '</div></td>' +
+            '<td><span class="badge ' + typeCls + '">' + esc(f.type).toUpperCase() + '</span>' + lastInfo + '</td>' +
+            '<td style="font-family:var(--mono);font-size:12px;"><a href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:underline;">' + esc(f.handleOrUrl) + '</a></td>' +
+            '<td>' + curationBadge + '</td>' +
+            '<td>' + statusBadge + '</td>' +
+            '<td style="white-space:nowrap;">' +
+              '<div style="display:flex;flex-wrap:wrap;gap:4px;">' +
+                '<button type="button" class="btn-sm ' + (f.enabled ? 'btn-hide' : 'btn-approve') + '" data-src-act="toggle-enabled" data-id="' + esc(f.id) + '">' + (f.enabled ? 'Suppress' : 'Enable') + '</button>' +
+                '<button type="button" class="btn-sm" data-src-act="toggle-auto" data-id="' + esc(f.id) + '">' + (f.autoApprove ? 'Require Review' : 'Auto-Approve') + '</button>' +
+                '<button type="button" class="btn-sm btn-hide" data-src-act="delete" data-id="' + esc(f.id) + '">Delete</button>' +
+              '</div>' +
+            '</td>' +
+          '</tr>';
+        }).join('');
+      }
+
+      function loadFollowedFeeds() {
+        srcLoaded = true;
+        fetch('/api/sources', { headers: { Accept: 'application/json' } })
+          .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          })
+          .then(function (data) {
+            followedFeeds = Array.isArray(data) ? data : (data.feeds || []);
+            renderFollowedFeedsTable();
+          })
+          .catch(function (err) {
+            if (srcBody) {
+              srcBody.innerHTML = '<tr><td colspan="6" style="color:var(--alert);font-family:var(--mono);font-size:12px;">Could not load /api/sources (' + esc(err.message) + ').</td></tr>';
+            }
+          });
+      }
+
+      if (srcBody) {
+        srcBody.addEventListener('click', function (e) {
+          var btn = e.target && e.target.closest ? e.target.closest('[data-src-act]') : null;
+          if (!btn) return;
+          var id = btn.getAttribute('data-id');
+          var act = btn.getAttribute('data-src-act');
+          var feed = followedFeeds.find(function (x) { return x.id === id; });
+          if (!feed) return;
+
+          if (act === 'delete') {
+            fetch('/api/sources?id=' + encodeURIComponent(id), { method: 'DELETE' })
+              .then(function (r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                followedFeeds = followedFeeds.filter(function (x) { return x.id !== id; });
+                renderFollowedFeedsTable();
+                showSrcToast('Removed feed.');
+              })
+              .catch(function (err) { showSrcToast('Delete failed: ' + err.message); });
+            return;
+          }
+
+          var patch = act === 'toggle-enabled'
+            ? { enabled: !feed.enabled }
+            : { autoApprove: !feed.autoApprove };
+
+          fetch('/api/sources?id=' + encodeURIComponent(id), {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(patch)
+          })
             .then(function (r) {
               if (!r.ok) throw new Error('HTTP ' + r.status);
               return r.json();
             })
             .then(function (res) {
-              showCalToast('Weekly ingestion complete: ' + (res.added ?? 0) + ' added, ' + (res.updated ?? 0) + ' updated.');
-              loadCalendarEvents();
+              var updated = res.feed || res;
+              followedFeeds = followedFeeds.map(function (x) { return x.id === id ? Object.assign({}, x, updated) : x; });
+              renderFollowedFeedsTable();
+            })
+            .catch(function (err) { showSrcToast('Update failed: ' + err.message); });
+        });
+      }
+
+      document.querySelectorAll('[data-src-filter]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          srcFilter = btn.getAttribute('data-src-filter') || 'all';
+          document.querySelectorAll('[data-src-filter]').forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          renderFollowedFeedsTable();
+        });
+      });
+
+      var srcSearch = document.getElementById('src-search');
+      if (srcSearch) {
+        srcSearch.addEventListener('input', function () {
+          srcQuery = srcSearch.value.trim().toLowerCase();
+          renderFollowedFeedsTable();
+        });
+      }
+
+      var srcIngestBtn = document.getElementById('btn-src-run-ingest');
+      if (srcIngestBtn) {
+        srcIngestBtn.addEventListener('click', function () {
+          runCalendarIngestion(srcIngestBtn, '↻ Ingest Enabled Feeds', showSrcToast);
+        });
+      }
+
+      var openAddFeedBtn = document.getElementById('btn-open-add-feed');
+      var addFeedModal = document.getElementById('modal-add-feed');
+      var addFeedForm = document.getElementById('form-add-feed');
+      if (openAddFeedBtn && addFeedModal) {
+        openAddFeedBtn.addEventListener('click', function () { addFeedModal.classList.add('open'); });
+      }
+      if (addFeedForm) {
+        addFeedForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var body = {
+            name: document.getElementById('feed-name').value.trim(),
+            type: document.getElementById('feed-type').value,
+            handleOrUrl: document.getElementById('feed-handle').value.trim(),
+            town: document.getElementById('feed-town').value.trim() || 'Cornwall',
+            category: document.getElementById('feed-category').value,
+            notes: document.getElementById('feed-notes').value.trim(),
+            autoApprove: document.getElementById('feed-auto-approve').checked
+          };
+          fetch('/api/sources', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          })
+            .then(function (r) {
+              if (!r.ok) throw new Error('HTTP ' + r.status);
+              return r.json();
+            })
+            .then(function () {
+              addFeedForm.reset();
+              if (addFeedModal) addFeedModal.classList.remove('open');
+              showSrcToast('Feed saved.');
+              loadFollowedFeeds();
             })
             .catch(function (err) {
-              showCalToast('Ingestion failed: ' + err.message);
-            })
-            .finally(function () {
-              ingestBtn.disabled = false;
-              ingestBtn.textContent = '↻ Run Weekly Ingestion';
+              showSrcToast('Save failed: ' + err.message);
             });
         });
       }
