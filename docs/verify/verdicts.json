@@ -1,9 +1,9 @@
 {
-  "verifiedAt": "2026-11-15T21:21:00Z",
+  "verifiedAt": "2026-11-15T21:33:30Z",
   "specVersion": 2,
   "mode": "mode-1-passive-plus-live-vercel-production-browser-verification",
   "gitHead": "3b52e0e+dirty",
-  "deployment": "https://trmnl-image-agent-555p0313w-thefocusai.vercel.app",
+  "deployment": "https://trmnl-image-agent-ot3ege66j-thefocusai.vercel.app",
   "productionAlias": "https://trmnl-image-agent.vercel.app",
   "summary": {
     "criteria": {
@@ -31,7 +31,7 @@
       "id": "AC-2",
       "criterion": "POST /api/admin triggers a fresh synthesis pass (clearing and re-parsing the cached Cornwall Chronicle PDF digest when refreshChronicle=1 is submitted), records a run-history entry persisted via Upstash Redis REST (UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN) or Vercel Blob (BLOB_READ_WRITE_TOKEN) when configured or local disk fallback otherwise, and responds with HTTP 303 redirecting to /admin.",
       "verdict": "pass",
-      "evidence": "Verified in api/admin.ts:41-77, src/history.ts:72-180, src/__tests__/admin.test.ts:364-415 (Upstash /pipeline Bearer POST + 303 redirect), and live browser submission of 'Re-Extract & Synthesize' (+PDF checked) on https://trmnl-image-agent.vercel.app/admin redirecting back to /admin and recording an ADMIN REFRESH entry (trigger: 'admin-refresh', status: 'ok', durationMs: 37609) in #history.",
+      "evidence": "Verified in api/admin.ts:41-77, src/history.ts:72-180, src/__tests__/admin.test.ts:364-415 (Upstash /pipeline Bearer POST + 303 redirect), and live https://trmnl-image-agent.vercel.app/admin connected to private Vercel Blob store trmnl-image-agent-blob (store_sOVkM2tPDbr4o3Ox): storage={backend:'vercel-blob',persistentInCloud:true,configured:{upstashRedis:false,vercelBlob:true}}, with live 'Re-Extract & Synthesize' persisting 3 runs across serverless invocations.",
       "proposal": null
     },
     {

@@ -60,3 +60,7 @@ Operational quirks, API limits, and CLI recipes discovered while building and ev
 
 - **Warm Edge caches in dependency order (`/api/chronicle` -> `/`)**:
   - Having [api/cron.ts](../../api/cron.ts) fetch `${origin}/api/chronicle` (`s-maxage=86400`) before `${origin}/` (`s-maxage=900`) ensures `/` hits the warmed Edge CDN digest in `< 50ms` and avoids duplicate cold LLM passes.
+- **Vercel Cron routes must export `GET`**:
+  - Vercel Cron triggers invoke endpoints with HTTP `GET` (not `POST`), so scheduled ingestion handlers like [api/calendar-ingest.ts](../../api/calendar-ingest.ts) must export `GET` alongside `POST`.
+- **Meta oEmbed & Instagram Basic Display limitations**:
+  - Meta's Basic Display API is shut down, and Meta oEmbed strips `author_name`, `author_url`, and `thumbnail_url` from responses. Automated Instagram caption pulls require consenting Business/Creator accounts via the official Instagram Graph API (`instagram_business_basic`), whereas micro-businesses without sites are best served via official-site Parallel `/v1/extract` or an admin check-in queue.

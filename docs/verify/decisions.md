@@ -1,6 +1,6 @@
 # Distilled Decisions — The Cornwall Dispatch
 
-Updated: `2026-11-15T20:52:00Z` · Source transcript: `a2489e95-1df2-4292-a0b5-a3e5b5470dc6` (evolving `f69d1871-e7ff-451e-8833-418278e0f6b8`) · Machine-readable: [decisions.json](./decisions.json)
+Updated: `2026-11-25T20:05:00Z` · Source transcript: `7df20fcb-26a0-4457-81ae-694ac5819264` (evolving `a2489e95-1df2-4292-a0b5-a3e5b5470dc6`, `f69d1871-e7ff-451e-8833-418278e0f6b8`) · Machine-readable: [decisions.json](./decisions.json)
 
 ## D-1 · Replace hourly GitHub Pages PNG commits with a stateless Vercel HTML endpoint
 
@@ -97,3 +97,44 @@ Updated: `2026-11-15T20:52:00Z` · Source transcript: `a2489e95-1df2-4292-a0b5-a
 - **Type / Outcome**: `choice` -> `follow_up` · **Credit**: `coding_agent` (`antigravity`) · **Anchor**: [fnox.toml](../../fnox.toml)
 - **Summary**: Implemented full Upstash Redis REST and Vercel Blob persistence in `src/history.ts` and declared optional env keys in `fnox.toml`, deferring live cloud store provisioning in Vercel Storage until owner-approved production deployment of `/admin`.
 - **Resolution**: Deploying to production and modifying Vercel project infrastructure require explicit owner release approval per `AGENTS.md`, and `/admin` degrades cleanly to `/tmp` with an explicit notice banner until KV or Blob credentials are attached.
+
+## D-12 · Persist the Community Calendar and weekly newsletter drafts in Upstash Redis REST with Vercel Blob/local JSON fallback instead of a relational database
+
+- **Type / Outcome**: `choice` -> `decided` · **Credit**: `coding_agent` (`antigravity`) · **Anchor**: [store.ts](../../src/calendar/store.ts)
+- **Summary**: Reused the existing Upstash Redis REST pipeline (`cornwall:calendar:events:v1`, `cornwall:calendar:meta:v1`, `cornwall:newsletter:<weekId>:v1`) with Vercel Blob and local JSON (`logs/calendar-state.json`) fallback rather than adding Neon Postgres or Git-committed JSON.
+- **Resolution**: Keeps the app zero-DB per ADR 0001 with zero new dependencies and sub-10ms reads for TRMNL while avoiding single-blob read-modify-write races and `.git` bloat.
+- **Thread**:
+  - **coding_agent (`antigravity`)**: Evaluated Upstash Redis, Vercel Blob, Neon Postgres, and GitHub-backed JSON; recommended Upstash Redis as primary mutable store with Blob for published newsletter snapshots and local file fallback.
+
+## D-13 · Gate `/admin`, calendar mutations, and newsletter routes with `ADMIN_SECRET` while keeping `/`, `/whats-on`, and read-only feeds public
+
+- **Type / Outcome**: `choice` -> `decided` · **Credit**: `coding_agent` (`antigravity`) · **Anchor**: [auth.ts](../../src/auth.ts)
+- **Summary**: Added `ADMIN_SECRET` Bearer and `HttpOnly` HMAC cookie (`cornwall_admin_session`) authentication across `/admin`, `/api/calendar` mutations, `/api/calendar-ingest`, and `/api/newsletter` while keeping `/`, `/whats-on`, `/api/calendar` (approved `GET` / `.ics`), `/api/state`, `/api/chronicle`, and `/api/health` public.
+- **Resolution**: Evolving `/admin` from a read-only Pressroom (`D-8`) into a mutable curation and newsletter backend requires write protection in production without gating TRMNL Screenshot or public `/whats-on` readers.
+
+## D-14 · Preserve `editedByHuman` calendar records across automated weekly ingestion runs
+
+- **Type / Outcome**: `choice` -> `decided` · **Credit**: `coding_agent` (`antigravity`) · **Anchor**: [ingest.ts](../../src/calendar/ingest.ts)
+- **Summary**: Assigned ingested events deterministic IDs from date and normalized title and skipped overwriting fields on any record marked `editedByHuman: true` (updating only `lastSeenAt`) during weekly Monday ingestion.
+- **Resolution**: Prevents weekly re-ingestion from clobbering manual title, venue, status, or TRMNL override edits made in `/admin`.
+
+## D-15 · Ingest Cornwall small businesses and Instagram-first venues via official websites, Parallel extract, and `/admin` curation rather than Instagram scraping
+
+- **Type / Outcome**: `choice` -> `decided` · **Credit**: `person` · **Anchor**: [spec.md](./spec.md)
+- **Summary**: Mapped Cornwall and Region 1 small businesses and active Instagram handles (`@cornwallmarket`, `@thepinkhousect`, `@thelocaltheunion`, `@calfandclover`, `@cornwallbridgepottery`, `@mohawkmtn`, etc.) and chose official-website Parallel extraction plus manual `/admin` curation over scraping Instagram or relying on stripped Meta oEmbed responses.
+- **Resolution**: Avoids brittle, ToS-violating Instagram scraping while giving micro-businesses a reliable path into the weekly calendar and newsletter; consenting Business/Creator Graph API integration is deferred as a follow-up.
+- **Thread**:
+  - **person**: Asked to research local area Instagram accounts and small businesses to surface what is happening around town.
+  - **coding_agent (`antigravity`)**: Compiled the Cornwall and Region 1 directory and recommended official-website Parallel extraction plus a lightweight admin check-in queue rather than Instagram DOM scraping or Meta oEmbed.
+
+## D-16 · Default pure-synthesis `parallelChatJson` calls to model `'speed'` (pending live `json_schema` verification)
+
+- **Type / Outcome**: `risk` -> `accepted_risk` · **Credit**: `coding_agent` (`antigravity`) · **Anchor**: [parallel.ts](../../src/sources/parallel.ts)
+- **Summary**: Switched pure JSON synthesis calls in `parallelChatJson`, `chronicle.ts`, and `synthesize.ts` from `'lite'` to `'speed'` to cut synthesis latency and avoid Vercel 60s timeouts on cold Chronicle misses, and wired `hasSchoolDisruption >= 0.7` into `hasUrgentBanner`.
+- **Resolution**: Unit tests mock Parallel, and prior live notes in `learnings.md` flagged that `/v1beta/chat/completions` `json_schema` previously required `'lite'`/`'base'`/`'core'`, so live Parallel verification is tracked in Open Callouts before production deploy.
+
+## D-17 · Defer public self-serve Local Spotlight submission form and optional Instagram Graph API connector to follow-up
+
+- **Type / Outcome**: `choice` -> `follow_up` · **Credit**: `person` · **Anchor**: [whats-on.ts](../../src/render/whats-on.ts)
+- **Summary**: Shipped the public `/whats-on` view and 3-tab `/admin` backend (`Pressroom`, `Community Calendar`, `Weekly Newsletter`) first, leaving a public magic-link business check-in form and optional consenting Instagram Graph API pull for a subsequent pass.
+- **Resolution**: Keeps initial scope focused on weekly calendar curation, `/whats-on` visibility, and newsletter generation while preserving a clean extension point in `/admin`.

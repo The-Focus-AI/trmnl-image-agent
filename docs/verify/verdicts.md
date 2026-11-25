@@ -1,7 +1,7 @@
 # Verification Report — The Cornwall Dispatch (`specVersion: 2`)
 
-- **Verified At**: `2026-11-15T21:21:00Z`
-- **Production Deployment**: `https://trmnl-image-agent.vercel.app` (`trmnl-image-agent-555p0313w-thefocusai.vercel.app`)
+- **Verified At**: `2026-11-15T21:33:30Z`
+- **Production Deployment**: `https://trmnl-image-agent.vercel.app` (`trmnl-image-agent-ot3ege66j-thefocusai.vercel.app`, private Vercel Blob `store_sOVkM2tPDbr4o3Ox`)
 - **Git State**: `3b52e0e+dirty` (`main` working tree deployed to Vercel production)
 - **Mode**: `mode-1-passive-plus-live-vercel-production-browser-verification`
 - **Machine-Readable Report**: [verdicts.json](./verdicts.json)
@@ -21,7 +21,7 @@
 | ID | Verdict | Summary Evidence |
 | --- | --- | --- |
 | **AC-1** | `pass` | `GET /admin` (`200`, `text/html`, `Cache-Control: private, no-store`) and `GET /admin?format=json` (`200`, `application/json`) verified via `src/__tests__/admin.test.ts` (4/4), in-process XSS/secret-redaction drill, and host-verified live browser audit on `https://trmnl-image-agent.vercel.app/admin` and `/admin?format=json` confirming all 8 sections, `POSTER BODY ONLY (hidden on Broadsheet card)` badge, and zero exposed tokens. |
-| **AC-2** | `pass` | `POST /api/admin` verified in [admin.ts](../../api/admin.ts), [history.ts](../../src/history.ts), `src/__tests__/admin.test.ts` (Upstash `/pipeline` Bearer POST + `303` redirect), and live browser click on `↻ Re-Extract & Synthesize` (`+PDF` checked) at `https://trmnl-image-agent.vercel.app/admin` redirecting back to `/admin` and recording `ADMIN REFRESH` (`status: "ok"`, `durationMs: 37609`) in `#history`. |
+| **AC-2** | `pass` | `POST /api/admin` verified in [admin.ts](../../api/admin.ts), [history.ts](../../src/history.ts), `src/__tests__/admin.test.ts` (Upstash `/pipeline` Bearer POST + `303` redirect), and live `https://trmnl-image-agent.vercel.app/admin` backed by private Vercel Blob (`trmnl-image-agent-blob` / `store_sOVkM2tPDbr4o3Ox`, `backend: "vercel-blob"`, `persistentInCloud: true`, `3` persisted runs across refreshes). |
 | **AC-3** | `pass` | [chronicle.ts](../../src/sources/chronicle.ts) verified via `src/__tests__/seasonal.test.ts`, mocked `POST /v1/extract` payload check, and live production `/admin` refresh discovering `November_2026.pdf` + `InsertCCFINAL.pdf` (`unpdf (29,790 chars) • parallel-extract (271 chars)`) and extracting `36` upcoming events (`60` total) and `16` town briefs. |
 | **AC-4** | `pass` | [synthesize.ts](../../src/synthesize.ts) (`filterCurrentChronicleBriefs` + `ensureVisibleYearAttribution`), `src/__tests__/seasonal.test.ts` (proving `2024` appears in Broadsheet headline + deck whenever a `2024` brief leads), and live `https://trmnl-image-agent.vercel.app/?archetype=broadsheet` prioritizing current November civic news (`"Town Meeting Sets Cornwall's Next Moves"`) ahead of retrospective `2024` lookbacks. |
 | **AC-5** | `pass` | Live browser audit at `800×480` on `https://trmnl-image-agent.vercel.app` confirmed `scrollWidth = 800`, `scrollHeight = 480`, and `0` bezel/toolbar nodes across `/` and all 5 `?archetype=` values; in-process HTTP drill verified `Cache-Control` headers and `GET /api/cron` (`401`/`200`, `trigger: "cron"`); `fnox --non-interactive --profile runtime check` exited `0` with zero warnings. |
