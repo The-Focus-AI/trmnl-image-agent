@@ -40,9 +40,153 @@ function renderTriggerBadge(trigger: DispatchHistoryEntry['trigger']): string {
   }
 }
 
+export function renderAdminLoginHtml(options?: {
+  error?: string;
+  secretMissingInProd?: boolean;
+}): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign In — The Cornwall Dispatch Admin</title>
+  <style>
+    :root {
+      --paper: #f6f3eb;
+      --card: #ffffff;
+      --ink: #141413;
+      --muted: #57554f;
+      --border: #141413;
+      --alert: #8c1d18;
+      --alert-bg: #fde8e7;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --serif: Georgia, "Times New Roman", serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--sans);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 2.5px solid var(--border);
+      padding: 28px 26px;
+    }
+    .login-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1.5px solid #d5cfc2;
+    }
+    h1 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 21px;
+      line-height: 1.2;
+    }
+    .sub {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .err-box {
+      background: var(--alert-bg);
+      color: var(--alert);
+      border: 1px solid #e29d9a;
+      padding: 9px 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    input[type="password"] {
+      width: 100%;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 14px;
+      border: 2px solid var(--border);
+      margin-bottom: 14px;
+    }
+    button {
+      width: 100%;
+      padding: 10px 14px;
+      background: var(--ink);
+      color: #fff;
+      border: 2px solid var(--ink);
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: #2d2d2b; }
+    .back-link {
+      display: block;
+      text-align: center;
+      margin-top: 14px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="login-card">
+    <div class="login-brand">
+      ${renderCoveredBridgeEmblemSvg(52, 24)}
+      <div>
+        <h1>The Cornwall Dispatch</h1>
+        <div class="sub">Pressroom &amp; Calendar Admin</div>
+      </div>
+    </div>
+    ${
+      options?.secretMissingInProd
+        ? `<div class="err-box">ADMIN_SECRET is not configured in this production environment. Set ADMIN_SECRET in Vercel / fnox to enable sign-in.</div>`
+        : ''
+    }
+    ${options?.error ? `<div class="err-box">${escapeHtml(options.error)}</div>` : ''}
+    <form method="POST" action="/api/admin">
+      <input type="hidden" name="action" value="login" />
+      <label for="admin-secret-input">Admin Secret</label>
+      <input
+        id="admin-secret-input"
+        name="secret"
+        type="password"
+        autocomplete="current-password"
+        placeholder="Enter ADMIN_SECRET"
+        required
+      />
+      <button type="submit">Sign In to Pressroom</button>
+    </form>
+    <a class="back-link" href="/whats-on">&larr; Back to What's Happening</a>
+  </div>
+</body>
+</html>`;
+}
+
 export function renderAdminHtml(
   payload: AdminDataPayload,
-  options?: { activeDaypartOverride?: string | null },
+  options?: { activeDaypartOverride?: string | null; authEnabled?: boolean },
 ): string {
   const { storage, currentView, history } = payload;
   const { edition, parallel, eligibleWindows, upcomingChronicleEvents } = currentView;
@@ -484,8 +628,175 @@ export function renderAdminHtml(
     .hidden-by-filter {
       display: none !important;
     }
+    /* 3-Tab Backend Navigation */
+    .admin-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0;
+      border-bottom: 2px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .admin-tab-btn {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 10px 18px;
+      background: #e9e4d7;
+      color: var(--ink);
+      border: 2px solid var(--border);
+      border-bottom: none;
+      margin-right: 6px;
+      cursor: pointer;
+    }
+    .admin-tab-btn.active {
+      background: var(--card);
+      position: relative;
+      top: 2px;
+      padding-bottom: 12px;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    /* Source Health Strip */
+    .health-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .health-item {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .health-check {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .health-ok { background: var(--accent-bg); color: var(--accent); border: 1px solid #9ec5b5; }
+    .health-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #e6c677; }
+    .health-err { background: var(--alert-bg); color: var(--alert); border: 1px solid #e29d9a; }
+    /* Calendar & Newsletter Controls */
+    .toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .btn-dark {
+      background: var(--ink);
+      color: #fff;
+      border-color: var(--ink);
+    }
+    .btn-dark:hover { background: #333; }
+    .btn-sm {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      cursor: pointer;
+      border-radius: 2px;
+    }
+    .btn-sm:hover { background: #efebe0; }
+    .btn-sm.btn-approve { border-color: #9ec5b5; background: var(--accent-bg); color: var(--accent); }
+    .btn-sm.btn-hide { border-color: #e29d9a; background: var(--alert-bg); color: var(--alert); }
+    .btn-sm.btn-pin { border-color: var(--ink); background: var(--ink); color: #fff; }
+    .pill-btn {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 5px 11px;
+      border: 1.5px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .pill-btn.active { background: var(--ink); color: #fff; }
+    .status-toast {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 8px 12px;
+      border: 1.5px solid var(--border);
+      background: #efebe0;
+      margin-bottom: 12px;
+      display: none;
+    }
+    .status-toast.visible { display: block; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .form-field { display: flex; flex-direction: column; gap: 4px; }
+    .form-field.full { grid-column: 1 / -1; }
+    .form-field label {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+    }
+    .form-field input, .form-field select, .form-field textarea {
+      font-family: var(--sans);
+      font-size: 13.5px;
+      padding: 7px 10px;
+      border: 1.5px solid var(--border);
+      background: #fff;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(20, 20, 19, 0.62);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 60;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 620px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--card);
+      border: 2.5px solid var(--border);
+      padding: 18px 20px;
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 10px;
+      border-bottom: 1.5px solid var(--border-soft);
+      margin-bottom: 14px;
+    }
+    .modal-head h3 { margin: 0; font-family: var(--serif); font-size: 19px; }
+    .nl-preview-frame {
+      width: 100%;
+      min-height: 460px;
+      border: 1.5px solid var(--border);
+      background: #fff;
+    }
     @media (max-width: 760px) {
-      .two-col, .three-col { grid-template-columns: 1fr; }
+      .two-col, .three-col, .form-grid { grid-template-columns: 1fr; }
       .topbar, .container { padding-left: 14px; padding-right: 14px; }
     }
   </style>
@@ -500,6 +811,7 @@ export function renderAdminHtml(
       </div>
     </div>
     <div class="nav-actions">
+      <a class="nav-link" href="/whats-on">What's Happening</a>
       <a class="nav-link" href="/?frame=1">1-Bit Simulator</a>
       <a class="nav-link" href="/">Raw 800×480</a>
       <a class="nav-link" href="/admin?format=json">Admin JSON</a>
@@ -513,10 +825,25 @@ export function renderAdminHtml(
         </label>
         <button type="submit" class="btn btn-primary">&#x21bb; Re-Extract &amp; Synthesize</button>
       </form>
+      ${
+        options?.authEnabled
+          ? `<form method="POST" action="/api/admin" style="margin:0;">
+              <input type="hidden" name="action" value="logout" />
+              <button type="submit" class="nav-link">Sign Out</button>
+            </form>`
+          : ''
+      }
     </div>
   </header>
 
   <main class="container">
+    <nav class="admin-tabs" role="tablist" aria-label="Admin sections">
+      <button type="button" class="admin-tab-btn active" data-tab="pressroom" role="tab" aria-selected="true">Pressroom</button>
+      <button type="button" class="admin-tab-btn" data-tab="calendar" role="tab" aria-selected="false">Community Calendar</button>
+      <button type="button" class="admin-tab-btn" data-tab="newsletter" role="tab" aria-selected="false">Weekly Newsletter</button>
+    </nav>
+
+    <div id="tab-pressroom" class="tab-panel active">
     ${
       !storage.persistentInCloud
         ? `<div class="notice-bar">
@@ -524,6 +851,38 @@ export function renderAdminHtml(
           </div>`
         : ''
     }
+
+    <!-- Source Health Checkmarks -->
+    <section class="health-strip" aria-label="Upstream Source Health">
+      <div class="health-item">
+        <span class="health-check ${edition.weather.hourly.length > 0 ? 'health-ok' : 'health-warn'}">${edition.weather.hourly.length > 0 ? '&#x2713;' : '!'}</span>
+        <div>
+          <div><strong>NWS Weather</strong></div>
+          <div style="color:var(--muted);font-size:11px;">${edition.weather.currentTempF}°F · ${edition.weather.alerts.length} alerts</div>
+        </div>
+      </div>
+      <div class="health-item">
+        <span class="health-check ${edition.river.dischargeCfs !== null ? 'health-ok' : 'health-warn'}">${edition.river.dischargeCfs !== null ? '&#x2713;' : '!'}</span>
+        <div>
+          <div><strong>USGS River (01199000)</strong></div>
+          <div style="color:var(--muted);font-size:11px;">${edition.river.dischargeCfs !== null ? `${edition.river.dischargeCfs} CFS` : escapeHtml(edition.river.statusLabel)}</div>
+        </div>
+      </div>
+      <div class="health-item">
+        <span class="health-check ${chronicleDigest ? 'health-ok' : 'health-warn'}">${chronicleDigest ? '&#x2713;' : '!'}</span>
+        <div>
+          <div><strong>Chronicle PDF</strong></div>
+          <div style="color:var(--muted);font-size:11px;">${escapeHtml(edition.routingMeta.chronicleIssue)} · ${chronicleDigest?.events.length ?? 0} events</div>
+        </div>
+      </div>
+      <div class="health-item">
+        <span class="health-check ${currentView.parallelConfigured && parallel.extract.ok ? 'health-ok' : currentView.parallelConfigured ? 'health-warn' : 'health-err'}">${currentView.parallelConfigured && parallel.extract.ok ? '&#x2713;' : '!'}</span>
+        <div>
+          <div><strong>Parallel Web Systems</strong></div>
+          <div style="color:var(--muted);font-size:11px;">${parallel.extract.results.length} ext · ${parallel.search.results.length} search · ${escapeHtml(parallel.copySynthesis.provider)}</div>
+        </div>
+      </div>
+    </section>
 
     <div class="subnav">
       <div class="jump-links">
@@ -1261,37 +1620,799 @@ export function renderAdminHtml(
         </details>
       </div>
     </section>
+    </div><!-- /#tab-pressroom -->
+
+    <!-- TAB 2: COMMUNITY CALENDAR -->
+    <div id="tab-calendar" class="tab-panel">
+      <div id="cal-toast" class="status-toast"></div>
+      <section class="section">
+        <div class="section-header">
+          <h2 class="section-title">
+            Community Calendar Curation
+            <span id="cal-total-badge" class="badge badge-muted">0 EVENTS</span>
+          </h2>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <button type="button" id="btn-run-ingest" class="btn btn-dark">&#x21bb; Run Weekly Ingestion</button>
+            <button type="button" id="btn-open-add-event" class="btn btn-primary" style="border-color:var(--ink);">+ Add Event</button>
+          </div>
+        </div>
+        <div class="section-body">
+          <div class="toolbar-row">
+            <div style="display:flex;flex-wrap:wrap;gap:6px;" id="cal-filter-pills">
+              <button type="button" class="pill-btn active" data-cal-filter="all">All</button>
+              <button type="button" class="pill-btn" data-cal-filter="pending">Pending</button>
+              <button type="button" class="pill-btn" data-cal-filter="approved">Approved</button>
+              <button type="button" class="pill-btn" data-cal-filter="hidden">Hidden</button>
+              <button type="button" class="pill-btn" data-cal-filter="pinned">Pinned to TRMNL</button>
+            </div>
+            <input id="cal-search" class="filter-input" style="max-width:300px;" type="search" placeholder="Filter events by title, venue, source…" />
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date &amp; Time</th>
+                  <th>Event</th>
+                  <th>Category &amp; Source</th>
+                  <th>Status</th>
+                  <th>TRMNL</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="cal-table-body">
+                <tr><td colspan="6" style="color:var(--muted);font-family:var(--mono);font-size:12px;">Click "Community Calendar" to load events…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div><!-- /#tab-calendar -->
+
+    <!-- TAB 3: WEEKLY NEWSLETTER -->
+    <div id="tab-newsletter" class="tab-panel">
+      <div id="nl-toast" class="status-toast"></div>
+      <section class="section">
+        <div class="section-header">
+          <h2 class="section-title">
+            Weekly Community Newsletter
+            <span id="nl-status-badge" class="badge badge-muted">DRAFT</span>
+          </h2>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <label style="font-family:var(--mono);font-size:12px;font-weight:700;">
+              Week:
+              <input id="nl-week-input" type="week" style="font-family:var(--mono);font-size:12px;padding:4px 8px;border:1.5px solid var(--border);margin-left:4px;" />
+            </label>
+            <button type="button" id="btn-nl-generate" class="btn btn-dark">&#x2728; Generate Draft</button>
+            <button type="button" id="btn-nl-save" class="btn btn-primary" style="border-color:var(--ink);">Save Edits</button>
+            <button type="button" id="btn-nl-publish" class="btn" style="background:var(--accent);border-color:var(--accent);">Mark Published</button>
+          </div>
+        </div>
+        <div class="section-body">
+          <div class="two-col">
+            <div>
+              <div class="form-field" style="margin-bottom:12px;">
+                <label for="nl-subject">Email Subject</label>
+                <input id="nl-subject" type="text" placeholder="The Cornwall Dispatch — This Week in Cornwall" />
+              </div>
+              <div class="form-field" style="margin-bottom:12px;">
+                <label for="nl-intro">Editorial Intro Note</label>
+                <textarea id="nl-intro" rows="5" placeholder="Warm village opening note…"></textarea>
+              </div>
+              <div class="form-field">
+                <label>Included Events <span id="nl-included-count">0 selected</span></label>
+                <div id="nl-events-checklist" style="max-height:320px;overflow-y:auto;border:1.5px solid var(--border);padding:8px 10px;background:#faf8f3;">
+                  <div style="color:var(--muted);font-family:var(--mono);font-size:12px;">Generate or load a draft to select events.</div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="toolbar-row" style="margin-bottom:8px;">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;" id="nl-preview-tabs">
+                  <button type="button" class="pill-btn active" data-nl-view="preview">HTML Preview</button>
+                  <button type="button" class="pill-btn" data-nl-view="html">HTML Source</button>
+                  <button type="button" class="pill-btn" data-nl-view="md">Markdown</button>
+                  <button type="button" class="pill-btn" data-nl-view="txt">Plain Text</button>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn-sm" id="copy-nl-html">Copy Email HTML</button>
+                  <button type="button" class="btn-sm" id="copy-nl-md">Copy Markdown</button>
+                  <button type="button" class="btn-sm" id="copy-nl-txt">Copy Plain Text</button>
+                </div>
+              </div>
+              <iframe id="nl-preview-iframe" class="nl-preview-frame" sandbox="allow-same-origin" title="Newsletter HTML preview"></iframe>
+              <pre id="nl-source-pre" style="display:none;min-height:460px;"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div><!-- /#tab-newsletter -->
   </main>
+
+  <!-- ADD EVENT MODAL -->
+  <div id="modal-add-event" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="add-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="add-modal-title">+ Add Community Event</h3>
+        <button type="button" class="btn-sm" data-close-modal="modal-add-event">Close</button>
+      </div>
+      <form id="form-add-event" class="form-grid">
+        <div class="form-field full">
+          <label for="add-title">Title</label>
+          <input id="add-title" name="title" type="text" required placeholder="e.g. Cornwall Library Author Talk" />
+        </div>
+        <div class="form-field">
+          <label for="add-date">Date (YYYY-MM-DD or recurring)</label>
+          <input id="add-date" name="date" type="text" required placeholder="2026-11-28" />
+        </div>
+        <div class="form-field">
+          <label for="add-time">Time</label>
+          <input id="add-time" name="time" type="text" required placeholder="5:00 PM" />
+        </div>
+        <div class="form-field">
+          <label for="add-location">Location</label>
+          <input id="add-location" name="location" type="text" required placeholder="Cornwall Library, Pine St" />
+        </div>
+        <div class="form-field">
+          <label for="add-category">Category</label>
+          <select id="add-category" name="category">
+            <option value="community">Community</option>
+            <option value="town">Town</option>
+            <option value="library">Library</option>
+            <option value="arts">Arts</option>
+            <option value="outdoors">Outdoors</option>
+            <option value="business">Business</option>
+            <option value="school">School</option>
+          </select>
+        </div>
+        <div class="form-field full">
+          <label for="add-url">External URL (optional)</label>
+          <input id="add-url" name="url" type="url" placeholder="https://cornwalllibrary.org/..." />
+        </div>
+        <div class="form-field full">
+          <label for="add-summary">Summary</label>
+          <textarea id="add-summary" name="summary" rows="3" placeholder="Brief 1-2 sentence description…"></textarea>
+        </div>
+        <div class="form-field">
+          <label for="add-status">Initial Status</label>
+          <select id="add-status" name="status">
+            <option value="approved">Approved (Public)</option>
+            <option value="pending">Pending Review</option>
+          </select>
+        </div>
+        <div class="form-field" style="justify-content:center;">
+          <label style="display:flex;gap:8px;align-items:center;cursor:pointer;text-transform:none;color:var(--ink);">
+            <input id="add-pin" name="pinToTrmnl" type="checkbox" /> Pin to TRMNL E-Ink Display
+          </label>
+          <label style="display:flex;gap:8px;align-items:center;cursor:pointer;text-transform:none;color:var(--ink);margin-top:6px;">
+            <input id="add-major" name="isMajor" type="checkbox" /> Major Town Event
+          </label>
+        </div>
+        <div class="form-field full" style="flex-direction:row;justify-content:flex-end;gap:8px;margin-top:6px;">
+          <button type="button" class="btn-sm" data-close-modal="modal-add-event">Cancel</button>
+          <button type="submit" class="btn btn-dark">Create Event</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- EDIT EVENT MODAL -->
+  <div id="modal-edit-event" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="edit-modal-title">Edit Event &amp; TRMNL Overrides</h3>
+        <button type="button" class="btn-sm" data-close-modal="modal-edit-event">Close</button>
+      </div>
+      <form id="form-edit-event" class="form-grid">
+        <input id="edit-id" type="hidden" />
+        <div class="form-field full">
+          <label for="edit-title">Title</label>
+          <input id="edit-title" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="edit-date">Date</label>
+          <input id="edit-date" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="edit-time">Time</label>
+          <input id="edit-time" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="edit-location">Location</label>
+          <input id="edit-location" type="text" required />
+        </div>
+        <div class="form-field">
+          <label for="edit-category">Category</label>
+          <select id="edit-category" name="category">
+            <option value="community">Community</option>
+            <option value="town">Town</option>
+            <option value="library">Library</option>
+            <option value="arts">Arts</option>
+            <option value="outdoors">Outdoors</option>
+            <option value="business">Business</option>
+            <option value="school">School</option>
+          </select>
+        </div>
+        <div class="form-field full">
+          <label for="edit-summary">Summary</label>
+          <textarea id="edit-summary" rows="2"></textarea>
+        </div>
+        <div class="form-field">
+          <label for="edit-trmnl-title">
+            <span>TRMNL Title Override</span>
+            <span id="edit-trmnl-title-count">0/32</span>
+          </label>
+          <input id="edit-trmnl-title" type="text" maxlength="32" placeholder="Max 32 chars for e-ink" />
+        </div>
+        <div class="form-field">
+          <label for="edit-trmnl-where">
+            <span>TRMNL Where/Time Override</span>
+            <span id="edit-trmnl-where-count">0/30</span>
+          </label>
+          <input id="edit-trmnl-where" type="text" maxlength="30" placeholder="Max 30 chars (e.g. Library • 4 PM)" />
+        </div>
+        <div class="form-field full" style="flex-direction:row;gap:16px;align-items:center;">
+          <label style="display:flex;gap:6px;align-items:center;cursor:pointer;text-transform:none;color:var(--ink);">
+            <input id="edit-pin" type="checkbox" /> Pin to TRMNL
+          </label>
+          <label style="display:flex;gap:6px;align-items:center;cursor:pointer;text-transform:none;color:var(--ink);">
+            <input id="edit-exclude" type="checkbox" /> Exclude from TRMNL
+          </label>
+          <label style="display:flex;gap:6px;align-items:center;cursor:pointer;text-transform:none;color:var(--ink);">
+            <input id="edit-major" type="checkbox" /> Major Event
+          </label>
+        </div>
+        <div class="form-field full" style="flex-direction:row;justify-content:space-between;align-items:center;margin-top:6px;">
+          <button type="button" id="btn-delete-event" class="btn-sm btn-hide">Delete Event</button>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn-sm" data-close-modal="modal-edit-event">Cancel</button>
+            <button type="submit" class="btn btn-dark">Save Changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <script>
     (function () {
-      const input = document.getElementById('admin-filter');
+      function esc(s) {
+        return String(s == null ? '' : s)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      // 1. Tab Switching
+      var tabBtns = Array.prototype.slice.call(document.querySelectorAll('.admin-tab-btn'));
+      var tabPanels = {
+        pressroom: document.getElementById('tab-pressroom'),
+        calendar: document.getElementById('tab-calendar'),
+        newsletter: document.getElementById('tab-newsletter')
+      };
+      var calLoaded = false;
+      var nlLoaded = false;
+
+      function switchTab(tabId) {
+        if (!tabPanels[tabId]) tabId = 'pressroom';
+        tabBtns.forEach(function (b) {
+          var active = b.getAttribute('data-tab') === tabId;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        Object.keys(tabPanels).forEach(function (k) {
+          if (tabPanels[k]) tabPanels[k].classList.toggle('active', k === tabId);
+        });
+        if (window.location.hash !== '#' + tabId) {
+          try { history.replaceState(null, '', '#' + tabId); } catch (e) {}
+        }
+        if (tabId === 'calendar' && !calLoaded) loadCalendarEvents();
+        if (tabId === 'newsletter' && !nlLoaded) {
+          if (!calLoaded) loadCalendarEvents();
+          loadNewsletterDraft();
+        }
+      }
+
+      tabBtns.forEach(function (b) {
+        b.addEventListener('click', function () {
+          switchTab(b.getAttribute('data-tab') || 'pressroom');
+        });
+      });
+
+      var initialTab = (new URLSearchParams(window.location.search)).get('tab')
+        || (window.location.hash || '').replace('#', '');
+      if (initialTab && tabPanels[initialTab]) {
+        switchTab(initialTab);
+      }
+
+      // 2. Pressroom Filter & JSON Copy
+      var input = document.getElementById('admin-filter');
       if (input) {
         input.addEventListener('input', function () {
-          const q = input.value.trim().toLowerCase();
-          const items = document.querySelectorAll('.filterable-item');
-          items.forEach(function (el) {
-            if (!q) {
-              el.classList.remove('hidden-by-filter');
-              return;
-            }
-            const text = (el.textContent || '').toLowerCase();
-            el.classList.toggle('hidden-by-filter', !text.includes(q));
+          var q = input.value.trim().toLowerCase();
+          document.querySelectorAll('.filterable-item').forEach(function (el) {
+            if (!q) { el.classList.remove('hidden-by-filter'); return; }
+            var text = (el.textContent || '').toLowerCase();
+            el.classList.toggle('hidden-by-filter', text.indexOf(q) === -1);
           });
         });
       }
 
-      const copyBtn = document.getElementById('copy-json-btn');
-      const pre = document.getElementById('raw-json-pre');
+      var copyBtn = document.getElementById('copy-json-btn');
+      var pre = document.getElementById('raw-json-pre');
       if (copyBtn && pre) {
         copyBtn.addEventListener('click', function () {
           navigator.clipboard.writeText(pre.textContent || '').then(function () {
-            const orig = copyBtn.textContent;
+            var orig = copyBtn.textContent;
             copyBtn.textContent = 'Copied!';
             setTimeout(function () { copyBtn.textContent = orig; }, 1600);
           });
         });
       }
+
+      // 3. Modals
+      document.querySelectorAll('[data-close-modal]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var id = btn.getAttribute('data-close-modal');
+          var m = id ? document.getElementById(id) : null;
+          if (m) m.classList.remove('open');
+        });
+      });
+
+      // 4. Community Calendar State & Actions
+      var calEvents = [];
+      var calFilter = 'all';
+      var calQuery = '';
+      var calToast = document.getElementById('cal-toast');
+      var calBody = document.getElementById('cal-table-body');
+      var calTotalBadge = document.getElementById('cal-total-badge');
+
+      function showCalToast(msg) {
+        if (!calToast) return;
+        calToast.textContent = msg;
+        calToast.classList.add('visible');
+        setTimeout(function () { calToast.classList.remove('visible'); }, 4500);
+      }
+
+      function renderCalendarTable() {
+        if (!calBody) return;
+        var filtered = calEvents.filter(function (ev) {
+          if (calFilter === 'pending' && ev.status !== 'pending') return false;
+          if (calFilter === 'approved' && ev.status !== 'approved') return false;
+          if (calFilter === 'hidden' && ev.status !== 'hidden') return false;
+          if (calFilter === 'pinned' && !ev.pinToTrmnl) return false;
+          if (calQuery) {
+            var hay = (ev.title + ' ' + ev.location + ' ' + ev.sourceLabel + ' ' + ev.category).toLowerCase();
+            if (hay.indexOf(calQuery) === -1) return false;
+          }
+          return true;
+        });
+
+        if (calTotalBadge) {
+          calTotalBadge.textContent = calEvents.length + ' EVENTS';
+        }
+
+        if (filtered.length === 0) {
+          calBody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);font-family:var(--mono);font-size:12px;">No events match this filter.</td></tr>';
+          return;
+        }
+
+        calBody.innerHTML = filtered.map(function (ev) {
+          var statusCls = ev.status === 'approved' ? 'badge-ok' : ev.status === 'hidden' ? 'badge-alert' : 'badge-warn';
+          var trmnlTag = ev.pinToTrmnl
+            ? '<span class="badge badge-ink">PINNED</span>'
+            : ev.excludeFromTrmnl
+              ? '<span class="badge badge-muted">EXCLUDED</span>'
+              : '<span class="badge badge-muted">AUTO</span>';
+          var overrideNote = (ev.trmnlTitleOverride || ev.trmnlWhereTimeOverride)
+            ? '<div style="font-family:var(--mono);font-size:11px;color:var(--accent);margin-top:2px;">TRMNL: ' + esc(ev.trmnlTitleOverride || ev.title) + '</div>'
+            : '';
+
+          return '<tr data-ev-id="' + esc(ev.id) + '">' +
+            '<td style="font-family:var(--mono);font-size:12px;white-space:nowrap;"><strong>' + esc(ev.date) + '</strong><br/><span style="color:var(--muted);">' + esc(ev.time) + '</span></td>' +
+            '<td><strong>' + esc(ev.title) + '</strong><div style="font-size:12px;color:var(--muted);">' + esc(ev.location) + '</div>' + overrideNote + '</td>' +
+            '<td><span class="badge badge-muted">' + esc(ev.category) + '</span><div style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:3px;">' + esc(ev.sourceLabel || ev.source) + '</div></td>' +
+            '<td><span class="badge ' + statusCls + '">' + esc(ev.status) + '</span></td>' +
+            '<td>' + trmnlTag + '</td>' +
+            '<td style="white-space:nowrap;">' +
+              '<div style="display:flex;flex-wrap:wrap;gap:4px;">' +
+                (ev.status !== 'approved' ? '<button type="button" class="btn-sm btn-approve" data-cal-act="approve" data-id="' + esc(ev.id) + '">Approve</button>' : '') +
+                (ev.status !== 'hidden' ? '<button type="button" class="btn-sm btn-hide" data-cal-act="hide" data-id="' + esc(ev.id) + '">Hide</button>' : '') +
+                '<button type="button" class="btn-sm ' + (ev.pinToTrmnl ? 'btn-pin' : '') + '" data-cal-act="toggle-pin" data-id="' + esc(ev.id) + '">' + (ev.pinToTrmnl ? 'Unpin' : 'Pin TRMNL') + '</button>' +
+                '<button type="button" class="btn-sm" data-cal-act="toggle-exclude" data-id="' + esc(ev.id) + '">' + (ev.excludeFromTrmnl ? 'Include TRMNL' : 'Exclude TRMNL') + '</button>' +
+                '<button type="button" class="btn-sm" data-cal-act="edit" data-id="' + esc(ev.id) + '">Edit</button>' +
+              '</div>' +
+            '</td>' +
+          '</tr>';
+        }).join('');
+      }
+
+      function loadCalendarEvents() {
+        calLoaded = true;
+        fetch('/api/calendar?all=1', { headers: { Accept: 'application/json' } })
+          .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          })
+          .then(function (data) {
+            calEvents = Array.isArray(data) ? data : (data.events || []);
+            renderCalendarTable();
+            renderNewsletterChecklist();
+          })
+          .catch(function (err) {
+            if (calBody) {
+              calBody.innerHTML = '<tr><td colspan="6" style="color:var(--alert);font-family:var(--mono);font-size:12px;">Could not load /api/calendar (' + esc(err.message) + ').</td></tr>';
+            }
+          });
+      }
+
+      function patchCalendarEvent(id, patch) {
+        return fetch('/api/calendar?id=' + encodeURIComponent(id), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch)
+        })
+          .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          })
+          .then(function (updated) {
+            var item = updated.event || updated;
+            calEvents = calEvents.map(function (e) { return e.id === id ? Object.assign({}, e, item) : e; });
+            renderCalendarTable();
+            renderNewsletterChecklist();
+          })
+          .catch(function (err) {
+            showCalToast('Update failed: ' + err.message);
+          });
+      }
+
+      if (calBody) {
+        calBody.addEventListener('click', function (e) {
+          var btn = e.target && e.target.closest ? e.target.closest('[data-cal-act]') : null;
+          if (!btn) return;
+          var id = btn.getAttribute('data-id');
+          var act = btn.getAttribute('data-cal-act');
+          var ev = calEvents.find(function (x) { return x.id === id; });
+          if (!ev) return;
+
+          if (act === 'approve') patchCalendarEvent(id, { status: 'approved' });
+          else if (act === 'hide') patchCalendarEvent(id, { status: 'hidden' });
+          else if (act === 'toggle-pin') patchCalendarEvent(id, { pinToTrmnl: !ev.pinToTrmnl, excludeFromTrmnl: false });
+          else if (act === 'toggle-exclude') patchCalendarEvent(id, { excludeFromTrmnl: !ev.excludeFromTrmnl, pinToTrmnl: false });
+          else if (act === 'edit') openEditModal(ev);
+        });
+      }
+
+      document.querySelectorAll('[data-cal-filter]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          calFilter = btn.getAttribute('data-cal-filter') || 'all';
+          document.querySelectorAll('[data-cal-filter]').forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          renderCalendarTable();
+        });
+      });
+
+      var calSearch = document.getElementById('cal-search');
+      if (calSearch) {
+        calSearch.addEventListener('input', function () {
+          calQuery = calSearch.value.trim().toLowerCase();
+          renderCalendarTable();
+        });
+      }
+
+      var ingestBtn = document.getElementById('btn-run-ingest');
+      if (ingestBtn) {
+        ingestBtn.addEventListener('click', function () {
+          ingestBtn.disabled = true;
+          ingestBtn.textContent = 'Ingesting…';
+          fetch('/api/calendar-ingest', { method: 'POST' })
+            .then(function (r) {
+              if (!r.ok) throw new Error('HTTP ' + r.status);
+              return r.json();
+            })
+            .then(function (res) {
+              showCalToast('Weekly ingestion complete: ' + (res.added ?? 0) + ' added, ' + (res.updated ?? 0) + ' updated.');
+              loadCalendarEvents();
+            })
+            .catch(function (err) {
+              showCalToast('Ingestion failed: ' + err.message);
+            })
+            .finally(function () {
+              ingestBtn.disabled = false;
+              ingestBtn.textContent = '↻ Run Weekly Ingestion';
+            });
+        });
+      }
+
+      var openAddBtn = document.getElementById('btn-open-add-event');
+      var addModal = document.getElementById('modal-add-event');
+      var addForm = document.getElementById('form-add-event');
+      if (openAddBtn && addModal) {
+        openAddBtn.addEventListener('click', function () { addModal.classList.add('open'); });
+      }
+      if (addForm) {
+        addForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var body = {
+            title: document.getElementById('add-title').value.trim(),
+            date: document.getElementById('add-date').value.trim(),
+            time: document.getElementById('add-time').value.trim(),
+            location: document.getElementById('add-location').value.trim(),
+            category: document.getElementById('add-category').value,
+            url: document.getElementById('add-url').value.trim() || undefined,
+            summary: document.getElementById('add-summary').value.trim(),
+            status: document.getElementById('add-status').value,
+            pinToTrmnl: document.getElementById('add-pin').checked,
+            isMajor: document.getElementById('add-major').checked
+          };
+          fetch('/api/calendar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          })
+            .then(function (r) {
+              if (!r.ok) throw new Error('HTTP ' + r.status);
+              return r.json();
+            })
+            .then(function () {
+              addForm.reset();
+              if (addModal) addModal.classList.remove('open');
+              showCalToast('Event created.');
+              loadCalendarEvents();
+            })
+            .catch(function (err) {
+              showCalToast('Create failed: ' + err.message);
+            });
+        });
+      }
+
+      var editModal = document.getElementById('modal-edit-event');
+      var editForm = document.getElementById('form-edit-event');
+      var editTrmnlTitle = document.getElementById('edit-trmnl-title');
+      var editTrmnlWhere = document.getElementById('edit-trmnl-where');
+
+      function updateCharCounters() {
+        var tc = document.getElementById('edit-trmnl-title-count');
+        var wc = document.getElementById('edit-trmnl-where-count');
+        if (tc && editTrmnlTitle) tc.textContent = editTrmnlTitle.value.length + '/32';
+        if (wc && editTrmnlWhere) wc.textContent = editTrmnlWhere.value.length + '/30';
+      }
+      if (editTrmnlTitle) editTrmnlTitle.addEventListener('input', updateCharCounters);
+      if (editTrmnlWhere) editTrmnlWhere.addEventListener('input', updateCharCounters);
+
+      function openEditModal(ev) {
+        document.getElementById('edit-id').value = ev.id;
+        document.getElementById('edit-title').value = ev.title || '';
+        document.getElementById('edit-date').value = ev.date || '';
+        document.getElementById('edit-time').value = ev.time || '';
+        document.getElementById('edit-location').value = ev.location || '';
+        document.getElementById('edit-category').value = ev.category || 'community';
+        document.getElementById('edit-summary').value = ev.summary || '';
+        if (editTrmnlTitle) editTrmnlTitle.value = ev.trmnlTitleOverride || '';
+        if (editTrmnlWhere) editTrmnlWhere.value = ev.trmnlWhereTimeOverride || '';
+        document.getElementById('edit-pin').checked = Boolean(ev.pinToTrmnl);
+        document.getElementById('edit-exclude').checked = Boolean(ev.excludeFromTrmnl);
+        document.getElementById('edit-major').checked = Boolean(ev.isMajor);
+        updateCharCounters();
+        if (editModal) editModal.classList.add('open');
+      }
+
+      if (editForm) {
+        editForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var id = document.getElementById('edit-id').value;
+          patchCalendarEvent(id, {
+            title: document.getElementById('edit-title').value.trim(),
+            date: document.getElementById('edit-date').value.trim(),
+            time: document.getElementById('edit-time').value.trim(),
+            location: document.getElementById('edit-location').value.trim(),
+            category: document.getElementById('edit-category').value,
+            summary: document.getElementById('edit-summary').value.trim(),
+            trmnlTitleOverride: editTrmnlTitle ? editTrmnlTitle.value.trim().slice(0, 32) : '',
+            trmnlWhereTimeOverride: editTrmnlWhere ? editTrmnlWhere.value.trim().slice(0, 30) : '',
+            pinToTrmnl: document.getElementById('edit-pin').checked,
+            excludeFromTrmnl: document.getElementById('edit-exclude').checked,
+            isMajor: document.getElementById('edit-major').checked
+          }).then(function () {
+            if (editModal) editModal.classList.remove('open');
+            showCalToast('Saved event overrides.');
+          });
+        });
+      }
+
+      var deleteBtn = document.getElementById('btn-delete-event');
+      if (deleteBtn) {
+        deleteBtn.addEventListener('click', function () {
+          var id = document.getElementById('edit-id').value;
+          if (!id) return;
+          fetch('/api/calendar?id=' + encodeURIComponent(id), { method: 'DELETE' })
+            .then(function (r) {
+              if (!r.ok) throw new Error('HTTP ' + r.status);
+              calEvents = calEvents.filter(function (e) { return e.id !== id; });
+              renderCalendarTable();
+              if (editModal) editModal.classList.remove('open');
+              showCalToast('Event deleted.');
+            })
+            .catch(function (err) {
+              showCalToast('Delete failed: ' + err.message);
+            });
+        });
+      }
+
+      // 5. Weekly Newsletter Tab
+      var nlDraft = null;
+      var nlViewMode = 'preview';
+      var nlWeekInput = document.getElementById('nl-week-input');
+      var nlSubject = document.getElementById('nl-subject');
+      var nlIntro = document.getElementById('nl-intro');
+      var nlChecklist = document.getElementById('nl-events-checklist');
+      var nlIframe = document.getElementById('nl-preview-iframe');
+      var nlSourcePre = document.getElementById('nl-source-pre');
+      var nlStatusBadge = document.getElementById('nl-status-badge');
+      var nlToast = document.getElementById('nl-toast');
+
+      function getCurrentIsoWeek() {
+        var now = new Date();
+        var d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+        var dayNum = d.getUTCDay() || 7;
+        d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+        var yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+        var weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+        return d.getUTCFullYear() + '-W' + (weekNo < 10 ? '0' + weekNo : weekNo);
+      }
+
+      if (nlWeekInput && !nlWeekInput.value) {
+        nlWeekInput.value = getCurrentIsoWeek();
+      }
+
+      function showNlToast(msg) {
+        if (!nlToast) return;
+        nlToast.textContent = msg;
+        nlToast.classList.add('visible');
+        setTimeout(function () { nlToast.classList.remove('visible'); }, 4000);
+      }
+
+      function renderNewsletterChecklist() {
+        if (!nlChecklist) return;
+        var approved = calEvents.filter(function (e) { return e.status === 'approved'; });
+        if (approved.length === 0) {
+          nlChecklist.innerHTML = '<div style="color:var(--muted);font-family:var(--mono);font-size:12px;">No approved calendar events loaded yet.</div>';
+          return;
+        }
+        var includedSet = new Set((nlDraft && nlDraft.includedEventIds) || []);
+        nlChecklist.innerHTML = approved.map(function (ev) {
+          var checked = includedSet.size === 0 || includedSet.has(ev.id) ? 'checked' : '';
+          return '<label style="display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid #e5e0d4;cursor:pointer;font-size:13px;">' +
+            '<input type="checkbox" class="nl-ev-cb" value="' + esc(ev.id) + '" ' + checked + ' style="margin-top:3px;" />' +
+            '<span><strong>' + esc(ev.title) + '</strong> <span style="font-family:var(--mono);font-size:11px;color:var(--muted);">(' + esc(ev.date) + ' · ' + esc(ev.location) + ')</span></span>' +
+          '</label>';
+        }).join('');
+        updateIncludedCount();
+      }
+
+      function updateIncludedCount() {
+        var countEl = document.getElementById('nl-included-count');
+        var checked = document.querySelectorAll('.nl-ev-cb:checked').length;
+        if (countEl) countEl.textContent = checked + ' selected';
+      }
+      if (nlChecklist) {
+        nlChecklist.addEventListener('change', updateIncludedCount);
+      }
+
+      function renderNewsletterPreview() {
+        if (!nlDraft) return;
+        if (nlStatusBadge) {
+          nlStatusBadge.textContent = (nlDraft.status || 'draft').toUpperCase();
+          nlStatusBadge.className = 'badge ' + (nlDraft.status === 'published' ? 'badge-ok' : 'badge-warn');
+        }
+        if (nlViewMode === 'preview') {
+          if (nlIframe) {
+            nlIframe.style.display = 'block';
+            nlIframe.srcdoc = nlDraft.html || '<p style="font-family:sans-serif;padding:16px;">No HTML generated yet.</p>';
+          }
+          if (nlSourcePre) nlSourcePre.style.display = 'none';
+        } else {
+          if (nlIframe) nlIframe.style.display = 'none';
+          if (nlSourcePre) {
+            nlSourcePre.style.display = 'block';
+            nlSourcePre.textContent = nlViewMode === 'html'
+              ? (nlDraft.html || '')
+              : nlViewMode === 'md'
+                ? (nlDraft.markdown || '')
+                : (nlDraft.plainText || '');
+          }
+        }
+      }
+
+      function applyNewsletterDraft(draft) {
+        nlDraft = draft;
+        if (nlSubject && draft.subject) nlSubject.value = draft.subject;
+        if (nlIntro && draft.introNote != null) nlIntro.value = draft.introNote;
+        renderNewsletterChecklist();
+        renderNewsletterPreview();
+      }
+
+      function loadNewsletterDraft() {
+        nlLoaded = true;
+        var week = (nlWeekInput && nlWeekInput.value) || getCurrentIsoWeek();
+        fetch('/api/newsletter?week=' + encodeURIComponent(week), { headers: { Accept: 'application/json' } })
+          .then(function (r) {
+            if (r.status === 404) return null;
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          })
+          .then(function (data) {
+            if (data) applyNewsletterDraft(data.draft || data);
+          })
+          .catch(function (err) {
+            showNlToast('Could not load draft: ' + err.message);
+          });
+      }
+
+      function postNewsletter(action) {
+        var weekId = (nlWeekInput && nlWeekInput.value) || getCurrentIsoWeek();
+        var includedIds = Array.prototype.slice.call(document.querySelectorAll('.nl-ev-cb:checked')).map(function (cb) { return cb.value; });
+        return fetch('/api/newsletter', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            weekId: weekId,
+            action: action,
+            subject: nlSubject ? nlSubject.value : undefined,
+            introNote: nlIntro ? nlIntro.value : undefined,
+            includedEventIds: includedIds
+          })
+        })
+          .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          })
+          .then(function (data) {
+            applyNewsletterDraft(data.draft || data);
+            showNlToast(action === 'generate' ? 'Draft generated.' : action === 'publish' ? 'Newsletter marked published.' : 'Draft saved.');
+          })
+          .catch(function (err) {
+            showNlToast('Newsletter action failed: ' + err.message);
+          });
+      }
+
+      var btnGen = document.getElementById('btn-nl-generate');
+      var btnSave = document.getElementById('btn-nl-save');
+      var btnPub = document.getElementById('btn-nl-publish');
+      if (btnGen) btnGen.addEventListener('click', function () { postNewsletter('generate'); });
+      if (btnSave) btnSave.addEventListener('click', function () { postNewsletter('save'); });
+      if (btnPub) btnPub.addEventListener('click', function () { postNewsletter('publish'); });
+      if (nlWeekInput) nlWeekInput.addEventListener('change', loadNewsletterDraft);
+
+      document.querySelectorAll('[data-nl-view]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          nlViewMode = btn.getAttribute('data-nl-view') || 'preview';
+          document.querySelectorAll('[data-nl-view]').forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          renderNewsletterPreview();
+        });
+      });
+
+      function bindCopy(btnId, field) {
+        var b = document.getElementById(btnId);
+        if (!b) return;
+        b.addEventListener('click', function () {
+          var text = (nlDraft && nlDraft[field]) || '';
+          if (!text) { showNlToast('Generate a draft first.'); return; }
+          navigator.clipboard.writeText(text).then(function () {
+            var orig = b.textContent;
+            b.textContent = 'Copied!';
+            setTimeout(function () { b.textContent = orig; }, 1600);
+          });
+        });
+      }
+      bindCopy('copy-nl-html', 'html');
+      bindCopy('copy-nl-md', 'markdown');
+      bindCopy('copy-nl-txt', 'plainText');
     })();
   </script>
 </body>
