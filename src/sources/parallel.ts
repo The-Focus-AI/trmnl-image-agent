@@ -102,7 +102,7 @@ export async function parallelChatJson<T>(params: {
   userPrompt: string;
   schemaName: string;
   schema: Record<string, unknown>;
-  model?: 'lite' | 'base' | 'core';
+  model?: 'speed' | 'lite' | 'base' | 'core';
   timeoutMs?: number;
 }): Promise<T | null> {
   const apiKey = process.env.PARALLEL_API_KEY?.trim();
@@ -113,7 +113,7 @@ export async function parallelChatJson<T>(params: {
     userPrompt,
     schemaName,
     schema,
-    model = 'lite',
+    model = 'speed',
     timeoutMs = 22_000,
   } = params;
 
@@ -495,13 +495,15 @@ export async function routeEditionWithDecisions(params: {
         excerpt: Array.isArray(c.excerpts) ? c.excerpts.join(' ').slice(0, 800) : '',
       }));
 
+      const hasSchoolDisruption = schoolProb >= 0.7;
+
       return {
         provider: 'parallel',
         archetype: validArch,
         spotlightId: validSpot,
-        hasUrgentBanner: weather.alerts.length > 0 || urgentProb >= 0.75,
+        hasUrgentBanner: weather.alerts.length > 0 || urgentProb >= 0.75 || hasSchoolDisruption,
         isMohawkSkiOpen: skiProb >= 0.65,
-        hasSchoolDisruption: schoolProb >= 0.7,
+        hasSchoolDisruption,
         probabilities: {
           urgent: urgentProb,
           skiOpen: skiProb,
