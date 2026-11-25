@@ -1,0 +1,494 @@
+import { rm } from 'node:fs/promises';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const {
+  mockGetChronicleDigestWithMeta,
+  mockPostParallelJson,
+  mockParallelChatJson,
+} = vi.hoisted(() => ({
+  mockGetChronicleDigestWithMeta: vi.fn(),
+  mockPostParallelJson: vi.fn(),
+  mockParallelChatJson: vi.fn(),
+}));
+
+vi.mock('../sources/chronicle.js', () => ({
+  getChronicleDigestWithMeta: mockGetChronicleDigestWithMeta,
+}));
+
+vi.mock('../sources/parallel.js', () => ({
+  postParallelJson: mockPostParallelJson,
+  parallelChatJson: mockParallelChatJson,
+}));
+
+import { GET as handleCalendarGet, POST as handleCalendarPost, PATCH as handleCalendarPatch, DELETE as handleCalendarDelete } from '../../api/calendar.js';
+import { POST as handleCalendarIngestPost } from '../../api/calendar-ingest.js';
+import { GET as handleNewsletterGet, POST as handleNewsletterPost } from '../../api/newsletter.js';
+import {
+  ADMIN_SESSION_COOKIE,
+  createSessionToken,
+  handleAdminLogin,
+  handleAdminLogout,
+  isAdminAuthorized,
+  isCronOrAdminAuthorized,
+  verifySessionToken,
+} from '../auth.js';
+import { ingestWeeklyCalendar } from '../calendar/ingest.js';
+import {
+  generateWeeklyNewsletterDraft,
+  getWeekWindow,
+  parseWeekIdToWindow,
+  updateWeeklyNewsletterDraft,
+} from '../calendar/newsletter.js';
+import {
+  _resetCalendarMemoryCacheForTests,
+  computeEventId,
+  deleteCalendarEvent,
+  generateIcsFeed,
+  getCalendarEvent,
+  listCalendarEvents,
+  updateCalendarEvent,
+  upsertCalendarEvent,
+} from '../calendar/store.js';
+
+const TMP_STATE_PATH = '/tmp/cornwall-calendar-state.json';
+
+describe('Calendar backend, auth, ingest, newsletter, and API routes', () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(async () => {
+    process.env = { ...originalEnv };
+    // Force /tmp state path so tests never touch repo logs/
+    process.env.VERCEL = '1';
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    delete process.env.KV_REST_API_URL;
+    delete process.env.KV_REST_API_TOKEN;
+    delete process.env.BLOB_READ_WRITE_TOKEN;
+    _resetCalendarMemoryCacheForTests();
+    await rm(TMP_STATE_PATH, { force: true });
+    vi.clearAllMocks();
+  });
+
+  afterEach(async () => {
+    process.env = { ...originalEnv };
+    _resetCalendarMemoryCacheForTests();
+    await rm(TMP_STATE_PATH, { force: true });
+  });
+
+  describe('src/auth.ts', () => {
+    it('fails closed in production when ADMIN_SECRET is unset, and allows local dev bypass when non-production', () => {
+      delete process.env.ADMIN_SECRET;
+      process.env.NODE_ENV = 'production';
+      expect(isAdminAuthorized(new Request('http://localhost/api/calendar'))).toBe(false);
+
+      process.env.NODE_ENV = 'test';
+      expect(isAdminAuthorized(new Request('http://localhost/api/calendar'))).toBe(true);
+    });
+
+    it('verifies Bearer token and HMAC-SHA256 HttpOnly session cookie', async () => {
+      process.env.ADMIN_SECRET = 'super-secret-cornwall';
+      process.env.NODE_ENV = 'production';
+
+      const badBearer = new Request('http://localhost/api/calendar', {
+        headers: { Authorization: 'Bearer wrong' },
+      });
+      expect(isAdminAuthorized(badBearer)).toBe(false);
+
+      const goodBearer = new Request('http://localhost/api/calendar', {
+        headers: { Authorization: 'Bearer super-secret-cornwall' },
+      });
+      expect(isAdminAuthorized(goodBearer)).toBe(true);
+
+      // Login sets HttpOnly cookie
+      const loginRes = await handleAdminLogin(
+        new Request('http://localhost/api/calendar?action=login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ secret: 'super-secret-cornwall' }),
+        }),
+      );
+      expect(loginRes.status).toBe(200);
+      const setCookie = loginRes.headers.get('set-cookie') ?? '';
+      expect(setCookie).toContain(`${ADMIN_SESSION_COOKIE}=`);
+      expect(setCookie).toContain('HttpOnly');
+
+      const cookieValue = setCookie.split(';')[0].split('=')[1];
+      const decodedToken = decodeURIComponent(cookieValue);
+      expect(verifySessionToken(decodedToken, 'super-secret-cornwall')).toBe(true);
+      expect(verifySessionToken(`${decodedToken}tamper`, 'super-secret-cornwall')).toBe(false);
+
+      const cookieReq = new Request('http://localhost/api/calendar', {
+        headers: { Cookie: `${ADMIN_SESSION_COOKIE}=${cookieValue}` },
+      });
+      expect(isAdminAuthorized(cookieReq)).toBe(true);
+
+      const expiredToken = createSessionToken('super-secret-cornwall', Date.now() - 10 * 24 * 3600 * 1000);
+      expect(verifySessionToken(expiredToken, 'super-secret-cornwall')).toBe(false);
+
+      const logoutRes = handleAdminLogout();
+      expect(logoutRes.headers.get('set-cookie')).toContain('Max-Age=0');
+    });
+
+    it('authorizes cron or admin via either CRON_SECRET or ADMIN_SECRET', () => {
+      process.env.NODE_ENV = 'production';
+      process.env.ADMIN_SECRET = 'admin-123';
+      process.env.CRON_SECRET = 'cron-456';
+
+      expect(isCronOrAdminAuthorized(new Request('http://localhost/api/calendar-ingest'))).toBe(false);
+      expect(
+        isCronOrAdminAuthorized(
+          new Request('http://localhost/api/calendar-ingest', {
+            headers: { Authorization: 'Bearer cron-456' },
+          }),
+        ),
+      ).toBe(true);
+      expect(
+        isCronOrAdminAuthorized(
+          new Request('http://localhost/api/calendar-ingest', {
+            headers: { Authorization: 'Bearer admin-123' },
+          }),
+        ),
+      ).toBe(true);
+    });
+  });
+
+  describe('src/calendar/store.ts', () => {
+    it('computes deterministic 12-char sha256 IDs and supports CRUD + ICS export', async () => {
+      const id1 = computeEventId('2026-11-28', 'Cornwall Library Book Sale!');
+      const id2 = computeEventId('2026-11-28', '  cornwall library book sale ');
+      expect(id1).toHaveLength(12);
+      expect(id1).toBe(id2);
+
+      const created = await upsertCalendarEvent({
+        date: '2026-11-28',
+        time: '10:00 AM',
+        title: 'Cornwall Library Book Sale',
+        location: 'Cornwall Library, Pine St',
+        summary: 'Annual fall sale, coffee & cider.',
+        category: 'library',
+        status: 'approved',
+      });
+      expect(created.id).toBe(id1);
+
+      const all = await listCalendarEvents();
+      expect(all).toHaveLength(1);
+
+      const updated = await updateCalendarEvent(created.id, {
+        pinToTrmnl: true,
+        trmnlTitleOverride: 'Library Book Sale',
+      });
+      expect(updated?.pinToTrmnl).toBe(true);
+      expect(updated?.trmnlTitleOverride).toBe('Library Book Sale');
+
+      const fetched = await getCalendarEvent(created.id);
+      expect(fetched?.pinToTrmnl).toBe(true);
+
+      const ics = generateIcsFeed([fetched!]);
+      expect(ics).toContain('BEGIN:VCALENDAR');
+      expect(ics).toContain('BEGIN:VEVENT');
+      expect(ics).toContain(`UID:${created.id}@cornwalldispatch.com`);
+      expect(ics).toContain('DTSTART;TZID=America/New_York:20261128T100000');
+      expect(ics).toContain('SUMMARY:Cornwall Library Book Sale');
+      expect(ics).toContain('LOCATION:Cornwall Library\\, Pine St');
+      expect(ics).toContain('END:VCALENDAR');
+
+      const deleted = await deleteCalendarEvent(created.id);
+      expect(deleted).toBe(true);
+      expect(await listCalendarEvents()).toHaveLength(0);
+    });
+  });
+
+  describe('src/calendar/ingest.ts', () => {
+    it('ingests Chronicle + Parallel events and preserves editedByHuman records', async () => {
+      process.env.PARALLEL_API_KEY = 'test-parallel-key';
+
+      // Pre-seed a human-edited event that matches a Chronicle event by deterministic ID
+      const humanId = computeEventId('2026-11-29', 'Selectmen Meeting');
+      await upsertCalendarEvent({
+        id: humanId,
+        date: '2026-11-29',
+        time: '7:30 PM (Zoom)',
+        title: 'Selectmen Meeting',
+        location: 'Town Hall + Zoom',
+        summary: 'Human curated agenda note',
+        category: 'town',
+        status: 'approved',
+        pinToTrmnl: true,
+        editedByHuman: true,
+      });
+
+      mockGetChronicleDigestWithMeta.mockResolvedValue({
+        fromCache: false,
+        elapsedMs: 12,
+        discoveredMainPdfUrl: 'https://cornwallchronicle.org/nov.pdf',
+        discoveredInsertPdfUrls: [],
+        sourcePdfs: [],
+        combinedChars: 1000,
+        chunkCount: 1,
+        digest: {
+          issueLabel: 'NOVEMBER 2026',
+          pdfUrl: 'https://cornwallchronicle.org/nov.pdf',
+          fetchedAt: '2026-11-25T12:00:00Z',
+          events: [
+            {
+              date: '2026-11-29',
+              time: '7:00 PM',
+              title: 'Selectmen Meeting',
+              location: 'Town Hall',
+              summary: 'Original Chronicle summary',
+              isMajor: false,
+            },
+            {
+              date: '2026-11-30',
+              time: '6:00 PM',
+              title: 'Thanksgiving Community Potluck',
+              location: 'UCC Parish House',
+              summary: 'Bring a dish to share.',
+              isMajor: true,
+            },
+          ],
+          briefs: [],
+          natureAndLore: [],
+        },
+      });
+
+      mockPostParallelJson.mockResolvedValue({
+        results: [
+          {
+            url: 'https://cornwalllibrary.org/events/',
+            title: 'Cornwall Library Events',
+            excerpts: ['Author Talk on Dec 1 at 5:00 PM at Cornwall Library.'],
+          },
+        ],
+      });
+
+      mockParallelChatJson.mockResolvedValue({
+        events: [
+          {
+            date: '2026-12-01',
+            time: '5:00 PM',
+            title: 'Local Author Talk',
+            location: 'Cornwall Library',
+            summary: 'Evening reading and Q&A.',
+            url: 'https://cornwalllibrary.org/events/',
+            category: 'library',
+            sourceType: 'parallel-extract',
+            sourceLabel: 'Cornwall Library',
+            isMajor: false,
+          },
+        ],
+      });
+
+      const result = await ingestWeeklyCalendar({
+        now: new Date('2026-11-25T15:00:00Z'),
+        trigger: 'manual',
+      });
+
+      expect(result.meta.addedCount).toBe(2);
+      expect(result.meta.preservedHumanEdits).toBe(1);
+      expect(result.meta.chronicleIssue).toBe('NOVEMBER 2026');
+      expect(result.meta.sourcesUsed).toContain('chronicle');
+      expect(result.meta.sourcesUsed).toContain('parallel-extract');
+
+      const humanRecord = await getCalendarEvent(humanId);
+      expect(humanRecord?.summary).toBe('Human curated agenda note');
+      expect(humanRecord?.status).toBe('approved');
+      expect(humanRecord?.pinToTrmnl).toBe(true);
+    });
+  });
+
+  describe('src/calendar/newsletter.ts', () => {
+    it('generates and updates WeeklyNewsletterDraft with HTML, Markdown, and Plain Text', async () => {
+      const targetNow = new Date('2026-11-25T15:00:00Z');
+      const win = getWeekWindow(targetNow);
+      expect(parseWeekIdToWindow(win.weekId)).toEqual(win);
+
+      await upsertCalendarEvent({
+        date: win.weekStartIso,
+        time: '10:00 AM',
+        title: 'Farmers Market',
+        location: 'Town Green',
+        summary: 'Local produce and bread.',
+        category: 'business',
+        status: 'approved',
+      });
+
+      await upsertCalendarEvent({
+        date: win.weekEndIso,
+        time: '4:00 PM',
+        title: 'Hidden Event',
+        location: 'Somewhere',
+        summary: 'Should not appear',
+        status: 'pending',
+      });
+
+      mockParallelChatJson.mockResolvedValue({
+        subject: 'Cornwall This Week: Market & More',
+        introNote: 'Warm greetings from Cornwall! Here is what is happening around town this week.',
+      });
+
+      const draft = await generateWeeklyNewsletterDraft({ now: targetNow });
+      expect(draft.weekId).toBe(win.weekId);
+      expect(draft.status).toBe('draft');
+      expect(draft.includedEventIds).toHaveLength(1);
+      expect(draft.subject).toBe('Cornwall This Week: Market & More');
+      expect(draft.html).toContain('Farmers Market');
+      expect(draft.html).not.toContain('Hidden Event');
+      expect(draft.markdown).toContain('## ');
+      expect(draft.plainText).toContain('Farmers Market');
+      expect(mockParallelChatJson).toHaveBeenCalledWith(
+        expect.objectContaining({ model: 'speed' }),
+      );
+
+      const published = await updateWeeklyNewsletterDraft(win.weekId, {
+        status: 'published',
+        subject: 'Updated Subject',
+      });
+      expect(published?.status).toBe('published');
+      expect(published?.subject).toBe('Updated Subject');
+      expect(published?.html).toContain('Updated Subject');
+    });
+  });
+
+  describe('API handlers (/api/calendar, /api/calendar-ingest, /api/newsletter)', () => {
+    it('enforces auth on admin endpoints and serves public approved JSON + ICS', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.ADMIN_SECRET = 'adm-secret';
+      process.env.CRON_SECRET = 'crn-secret';
+
+      // Unauthenticated admin GET ?all=1 -> 401
+      const unauthAll = await handleCalendarGet(
+        new Request('http://localhost/api/calendar?all=1'),
+      );
+      expect(unauthAll.status).toBe(401);
+
+      // Admin POST creates event
+      const postRes = await handleCalendarPost(
+        new Request('http://localhost/api/calendar', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer adm-secret',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            date: '2026-12-05',
+            time: '2:00 PM',
+            title: 'Holiday Craft Fair',
+            location: 'Cornwall Consolidated School',
+            status: 'approved',
+          }),
+        }),
+      );
+      expect(postRes.status).toBe(201);
+      const createdBody = (await postRes.json()) as { ok: boolean; event: { id: string } };
+      expect(createdBody.ok).toBe(true);
+
+      // Admin POST creates pending event (should be excluded from public GET)
+      await handleCalendarPost(
+        new Request('http://localhost/api/calendar', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer adm-secret',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            date: '2026-12-06',
+            title: 'Pending Review Item',
+            status: 'pending',
+          }),
+        }),
+      );
+
+      // Public GET returns only approved
+      const pubRes = await handleCalendarGet(new Request('http://localhost/api/calendar'));
+      expect(pubRes.status).toBe(200);
+      const pubJson = (await pubRes.json()) as { count: number; events: Array<{ title: string }> };
+      expect(pubJson.count).toBe(1);
+      expect(pubJson.events[0].title).toBe('Holiday Craft Fair');
+
+      // Public ICS export
+      const icsRes = await handleCalendarGet(
+        new Request('http://localhost/api/calendar?format=ics'),
+      );
+      expect(icsRes.status).toBe(200);
+      expect(icsRes.headers.get('content-type')).toContain('text/calendar');
+      const icsBody = await icsRes.text();
+      expect(icsBody).toContain('Holiday Craft Fair');
+      expect(icsBody).not.toContain('Pending Review Item');
+
+      // Admin PATCH
+      const patchRes = await handleCalendarPatch(
+        new Request(`http://localhost/api/calendar?id=${createdBody.event.id}`, {
+          method: 'PATCH',
+          headers: {
+            Authorization: 'Bearer adm-secret',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ pinToTrmnl: true }),
+        }),
+      );
+      expect(patchRes.status).toBe(200);
+
+      // Admin DELETE
+      const delRes = await handleCalendarDelete(
+        new Request(`http://localhost/api/calendar?id=${createdBody.event.id}`, {
+          method: 'DELETE',
+          headers: { Authorization: 'Bearer adm-secret' },
+        }),
+      );
+      expect(delRes.status).toBe(200);
+
+      // /api/calendar-ingest requires CRON_SECRET or ADMIN_SECRET
+      const unauthIngest = await handleCalendarIngestPost(
+        new Request('http://localhost/api/calendar-ingest', { method: 'POST' }),
+      );
+      expect(unauthIngest.status).toBe(401);
+
+      mockGetChronicleDigestWithMeta.mockResolvedValue({
+        fromCache: true,
+        elapsedMs: 1,
+        discoveredMainPdfUrl: null,
+        discoveredInsertPdfUrls: [],
+        sourcePdfs: [],
+        combinedChars: 0,
+        chunkCount: 0,
+        digest: null,
+      });
+
+      const authIngest = await handleCalendarIngestPost(
+        new Request('http://localhost/api/calendar-ingest', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer crn-secret' },
+        }),
+      );
+      expect(authIngest.status).toBe(200);
+
+      // /api/newsletter requires ADMIN_SECRET
+      const unauthNews = await handleNewsletterGet(
+        new Request('http://localhost/api/newsletter'),
+      );
+      expect(unauthNews.status).toBe(401);
+
+      const postNews = await handleNewsletterPost(
+        new Request('http://localhost/api/newsletter', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer adm-secret',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ weekId: '2026-W48' }),
+        }),
+      );
+      expect(postNews.status).toBe(200);
+
+      const getNews = await handleNewsletterGet(
+        new Request('http://localhost/api/newsletter?weekId=2026-W48', {
+          headers: { Authorization: 'Bearer adm-secret' },
+        }),
+      );
+      expect(getNews.status).toBe(200);
+      const getNewsJson = (await getNews.json()) as { draft: { weekId: string } | null };
+      expect(getNewsJson.draft?.weekId).toBe('2026-W48');
+    });
+  });
+});

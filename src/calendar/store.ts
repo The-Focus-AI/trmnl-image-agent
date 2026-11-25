@@ -1,0 +1,639 @@
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { get as blobGet, put as blobPut } from '@vercel/blob';
+import type {
+  CalendarEventCategory,
+  CalendarEventRecord,
+  CalendarEventStatus,
+  CalendarIngestMeta,
+  CreateCalendarEventInput,
+  UpdateCalendarEventInput,
+  WeeklyNewsletterDraft,
+} from './types.js';
+
+export const REDIS_CALENDAR_EVENTS_KEY = 'cornwall:calendar:events:v1';
+export const REDIS_CALENDAR_META_KEY = 'cornwall:calendar:meta:v1';
+export const REDIS_NEWSLETTER_KEY_PREFIX = 'cornwall:newsletter:';
+export const BLOB_CALENDAR_STATE_PATH = 'cornwall-dispatch/calendar-state.json';
+
+interface PersistedCalendarBundle {
+  events: CalendarEventRecord[];
+  meta: CalendarIngestMeta;
+  newsletters: Record<string, WeeklyNewsletterDraft>;
+}
+
+const DEFAULT_META: CalendarIngestMeta = {
+  lastIngestedAt: null,
+  lastTrigger: null,
+  chronicleIssue: null,
+  totalEvents: 0,
+  addedCount: 0,
+  updatedCount: 0,
+  preservedHumanEdits: 0,
+  sourcesUsed: [],
+  errors: [],
+};
+
+let memoryEvents: CalendarEventRecord[] | null = null;
+let memoryMeta: CalendarIngestMeta | null = null;
+let memoryNewsletters: Record<string, WeeklyNewsletterDraft> = {};
+let detectedBlobAccess: 'private' | 'public' = 'private';
+
+export function _resetCalendarMemoryCacheForTests(): void {
+  memoryEvents = null;
+  memoryMeta = null;
+  memoryNewsletters = {};
+}
+
+export function newsletterRedisKey(weekId: string): string {
+  return `${REDIS_NEWSLETTER_KEY_PREFIX}${weekId}:v1`;
+}
+
+export function normalizeEventTitle(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export function computeEventId(date: string, title: string): string {
+  return createHash('sha256')
+    .update(`${date.trim()}${normalizeEventTitle(title)}`)
+    .digest('hex')
+    .slice(0, 12);
+}
+
+function getUpstashCredentials(): { url: string; token: string } | null {
+  const url = (
+    process.env.UPSTASH_REDIS_REST_URL ??
+    process.env.KV_REST_API_URL ??
+    ''
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  const token = (
+    process.env.UPSTASH_REDIS_REST_TOKEN ??
+    process.env.KV_REST_API_TOKEN ??
+    ''
+  ).trim();
+  if (!url || !token) return null;
+  return { url, token };
+}
+
+function hasVercelBlobToken(): boolean {
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
+}
+
+async function upstashPipeline(
+  creds: { url: string; token: string },
+  commands: string[][],
+): Promise<Array<{ result?: unknown; error?: string }> | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(`${creds.url}/pipeline`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${creds.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(commands),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      console.warn(`[calendar-store] Upstash Redis HTTP ${res.status}`);
+      return null;
+    }
+    return (await res.json()) as Array<{ result?: unknown; error?: string }>;
+  } catch (err) {
+    console.warn('[calendar-store] Upstash Redis error:', err);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readBlobBundle(): Promise<PersistedCalendarBundle | null> {
+  const accessOrder: Array<'private' | 'public'> =
+    detectedBlobAccess === 'private' ? ['private', 'public'] : ['public', 'private'];
+
+  for (const access of accessOrder) {
+    try {
+      const res = await blobGet(BLOB_CALENDAR_STATE_PATH, {
+        access,
+        useCache: false,
+      });
+      if (!res) return null;
+      detectedBlobAccess = access;
+      if (res.statusCode === 200 && res.stream) {
+        const text = await new Response(res.stream).text();
+        return JSON.parse(text) as PersistedCalendarBundle;
+      }
+      return null;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/public|private|access/i.test(msg)) continue;
+      if (/not found|404/i.test(msg)) return null;
+      console.warn(`[calendar-store] Vercel Blob read (${access}) failed:`, msg);
+    }
+  }
+  return null;
+}
+
+async function writeBlobBundle(bundle: PersistedCalendarBundle): Promise<boolean> {
+  const payload = JSON.stringify(bundle);
+  const accessOrder: Array<'private' | 'public'> =
+    detectedBlobAccess === 'private' ? ['private', 'public'] : ['public', 'private'];
+
+  for (const access of accessOrder) {
+    try {
+      await blobPut(BLOB_CALENDAR_STATE_PATH, payload, {
+        access,
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        contentType: 'application/json',
+      });
+      detectedBlobAccess = access;
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/public|private|access/i.test(msg)) continue;
+      console.warn(`[calendar-store] Vercel Blob write (${access}) failed:`, msg);
+      return false;
+    }
+  }
+  return false;
+}
+
+function getLocalCalendarPaths(): string[] {
+  if (process.env.VERCEL) {
+    return ['/tmp/cornwall-calendar-state.json'];
+  }
+  return [
+    resolve(process.cwd(), 'logs/calendar-state.json'),
+    '/tmp/cornwall-calendar-state.json',
+  ];
+}
+
+async function readLocalBundle(): Promise<PersistedCalendarBundle | null> {
+  for (const filePath of getLocalCalendarPaths()) {
+    try {
+      const raw = await readFile(filePath, 'utf8');
+      return JSON.parse(raw) as PersistedCalendarBundle;
+    } catch {
+      // Try next fallback path
+    }
+  }
+  return null;
+}
+
+async function writeLocalBundle(bundle: PersistedCalendarBundle): Promise<void> {
+  const payload = JSON.stringify(bundle, null, 2);
+  for (const filePath of getLocalCalendarPaths()) {
+    try {
+      await mkdir(dirname(filePath), { recursive: true });
+      await writeFile(filePath, payload, 'utf8');
+      return;
+    } catch {
+      // Try next fallback path
+    }
+  }
+}
+
+async function readBundleFallback(): Promise<PersistedCalendarBundle> {
+  if (hasVercelBlobToken()) {
+    const blob = await readBlobBundle();
+    if (blob) {
+      return {
+        events: Array.isArray(blob.events) ? blob.events : [],
+        meta: blob.meta ?? { ...DEFAULT_META },
+        newsletters: blob.newsletters ?? {},
+      };
+    }
+  }
+  const local = await readLocalBundle();
+  if (local) {
+    return {
+      events: Array.isArray(local.events) ? local.events : [],
+      meta: local.meta ?? { ...DEFAULT_META },
+      newsletters: local.newsletters ?? {},
+    };
+  }
+  return {
+    events: memoryEvents ?? [],
+    meta: memoryMeta ?? { ...DEFAULT_META },
+    newsletters: { ...memoryNewsletters },
+  };
+}
+
+async function writeBundleFallback(bundle: PersistedCalendarBundle): Promise<void> {
+  if (hasVercelBlobToken()) {
+    const saved = await writeBlobBundle(bundle);
+    if (saved) return;
+  }
+  await writeLocalBundle(bundle);
+}
+
+function sortEvents(events: CalendarEventRecord[]): CalendarEventRecord[] {
+  return [...events].sort((a, b) => {
+    const dateCmp = a.date.localeCompare(b.date);
+    if (dateCmp !== 0) return dateCmp;
+    const timeCmp = a.time.localeCompare(b.time);
+    if (timeCmp !== 0) return timeCmp;
+    return a.title.localeCompare(b.title);
+  });
+}
+
+export async function listCalendarEvents(filter?: {
+  status?: CalendarEventStatus;
+  category?: CalendarEventCategory;
+  fromDate?: string;
+  toDate?: string;
+}): Promise<CalendarEventRecord[]> {
+  let events: CalendarEventRecord[] | null = null;
+
+  const upstash = getUpstashCredentials();
+  if (upstash) {
+    const res = await upstashPipeline(upstash, [['GET', REDIS_CALENDAR_EVENTS_KEY]]);
+    const raw = res?.[0]?.result;
+    if (typeof raw === 'string' && raw.trim()) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          events = parsed as CalendarEventRecord[];
+          memoryEvents = events;
+        }
+      } catch {
+        // Ignore parse error
+      }
+    } else if (res && res[0] && res[0].result === null) {
+      events = [];
+      memoryEvents = [];
+    }
+  }
+
+  if (events === null) {
+    const bundle = await readBundleFallback();
+    events = bundle.events;
+    memoryEvents = events;
+    if (!memoryMeta) memoryMeta = bundle.meta;
+    memoryNewsletters = { ...bundle.newsletters, ...memoryNewsletters };
+  }
+
+  const sorted = sortEvents(events);
+  if (!filter) return sorted;
+
+  return sorted.filter((ev) => {
+    if (filter.status && ev.status !== filter.status) return false;
+    if (filter.category && ev.category !== filter.category) return false;
+    if (filter.fromDate && ev.date < filter.fromDate) return false;
+    if (filter.toDate && ev.date > filter.toDate) return false;
+    return true;
+  });
+}
+
+export async function getCalendarEvent(id: string): Promise<CalendarEventRecord | null> {
+  const events = await listCalendarEvents();
+  return events.find((ev) => ev.id === id) ?? null;
+}
+
+export async function saveCalendarEvents(events: CalendarEventRecord[]): Promise<void> {
+  const sorted = sortEvents(events);
+  memoryEvents = sorted;
+
+  const upstash = getUpstashCredentials();
+  if (upstash) {
+    const ok = await upstashPipeline(upstash, [
+      ['SET', REDIS_CALENDAR_EVENTS_KEY, JSON.stringify(sorted)],
+    ]);
+    if (ok) return;
+  }
+
+  const existing = await readBundleFallback();
+  await writeBundleFallback({
+    events: sorted,
+    meta: memoryMeta ?? existing.meta,
+    newsletters: { ...existing.newsletters, ...memoryNewsletters },
+  });
+}
+
+export async function upsertCalendarEvent(
+  input: CreateCalendarEventInput,
+): Promise<CalendarEventRecord> {
+  const events = await listCalendarEvents();
+  const nowIso = new Date().toISOString();
+  const date = input.date.trim();
+  const title = input.title.trim();
+  const id = input.id?.trim() || computeEventId(date, title);
+
+  const existingIdx = events.findIndex((ev) => ev.id === id);
+  const existing = existingIdx >= 0 ? events[existingIdx] : null;
+
+  const record: CalendarEventRecord = {
+    id,
+    date,
+    ...(input.endDate ? { endDate: input.endDate.trim() } : {}),
+    time: (input.time ?? existing?.time ?? 'TBA').trim() || 'TBA',
+    title,
+    location: (input.location ?? existing?.location ?? 'Cornwall, CT').trim() || 'Cornwall, CT',
+    summary: (input.summary ?? existing?.summary ?? '').trim(),
+    ...(input.url ? { url: input.url.trim() } : {}),
+    category: input.category ?? existing?.category ?? 'community',
+    source: input.source ?? existing?.source ?? 'manual',
+    sourceLabel: (input.sourceLabel ?? existing?.sourceLabel ?? 'Manual Entry').trim(),
+    status: input.status ?? existing?.status ?? 'approved',
+    pinToTrmnl: input.pinToTrmnl ?? existing?.pinToTrmnl ?? false,
+    excludeFromTrmnl: input.excludeFromTrmnl ?? existing?.excludeFromTrmnl ?? false,
+    ...(input.trmnlTitleOverride
+      ? { trmnlTitleOverride: input.trmnlTitleOverride.trim() }
+      : {}),
+    ...(input.trmnlWhereTimeOverride
+      ? { trmnlWhereTimeOverride: input.trmnlWhereTimeOverride.trim() }
+      : {}),
+    isMajor: input.isMajor ?? existing?.isMajor ?? false,
+    editedByHuman: input.editedByHuman ?? true,
+    createdAt: existing?.createdAt ?? nowIso,
+    updatedAt: nowIso,
+    lastSeenAt: nowIso,
+  };
+
+  const next =
+    existingIdx >= 0
+      ? events.map((ev, i) => (i === existingIdx ? record : ev))
+      : [...events, record];
+
+  await saveCalendarEvents(next);
+  return record;
+}
+
+export async function updateCalendarEvent(
+  id: string,
+  patch: UpdateCalendarEventInput,
+): Promise<CalendarEventRecord | null> {
+  const events = await listCalendarEvents();
+  const idx = events.findIndex((ev) => ev.id === id);
+  if (idx < 0) return null;
+
+  const current = events[idx];
+  const nowIso = new Date().toISOString();
+
+  const updated: CalendarEventRecord = {
+    ...current,
+    ...(patch.date !== undefined ? { date: patch.date.trim() } : {}),
+    ...(patch.time !== undefined ? { time: patch.time.trim() } : {}),
+    ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),
+    ...(patch.location !== undefined ? { location: patch.location.trim() } : {}),
+    ...(patch.summary !== undefined ? { summary: patch.summary.trim() } : {}),
+    ...(patch.category !== undefined ? { category: patch.category } : {}),
+    ...(patch.status !== undefined ? { status: patch.status } : {}),
+    ...(patch.pinToTrmnl !== undefined ? { pinToTrmnl: patch.pinToTrmnl } : {}),
+    ...(patch.excludeFromTrmnl !== undefined
+      ? { excludeFromTrmnl: patch.excludeFromTrmnl }
+      : {}),
+    ...(patch.isMajor !== undefined ? { isMajor: patch.isMajor } : {}),
+    editedByHuman: patch.editedByHuman ?? true,
+    updatedAt: nowIso,
+  };
+
+  if (patch.endDate === null) {
+    delete updated.endDate;
+  } else if (patch.endDate !== undefined) {
+    updated.endDate = patch.endDate.trim();
+  }
+
+  if (patch.url === null) {
+    delete updated.url;
+  } else if (patch.url !== undefined) {
+    updated.url = patch.url.trim();
+  }
+
+  if (patch.trmnlTitleOverride === null) {
+    delete updated.trmnlTitleOverride;
+  } else if (patch.trmnlTitleOverride !== undefined) {
+    updated.trmnlTitleOverride = patch.trmnlTitleOverride.trim();
+  }
+
+  if (patch.trmnlWhereTimeOverride === null) {
+    delete updated.trmnlWhereTimeOverride;
+  } else if (patch.trmnlWhereTimeOverride !== undefined) {
+    updated.trmnlWhereTimeOverride = patch.trmnlWhereTimeOverride.trim();
+  }
+
+  const next = events.map((ev, i) => (i === idx ? updated : ev));
+  await saveCalendarEvents(next);
+  return updated;
+}
+
+export async function deleteCalendarEvent(id: string): Promise<boolean> {
+  const events = await listCalendarEvents();
+  const next = events.filter((ev) => ev.id !== id);
+  if (next.length === events.length) return false;
+  await saveCalendarEvents(next);
+  return true;
+}
+
+export async function getCalendarIngestMeta(): Promise<CalendarIngestMeta> {
+  const upstash = getUpstashCredentials();
+  if (upstash) {
+    const res = await upstashPipeline(upstash, [['GET', REDIS_CALENDAR_META_KEY]]);
+    const raw = res?.[0]?.result;
+    if (typeof raw === 'string' && raw.trim()) {
+      try {
+        const parsed = JSON.parse(raw) as CalendarIngestMeta;
+        memoryMeta = parsed;
+        return parsed;
+      } catch {
+        // Ignore parse error
+      }
+    } else if (res && res[0] && res[0].result === null) {
+      return { ...DEFAULT_META };
+    }
+  }
+
+  const bundle = await readBundleFallback();
+  memoryMeta = bundle.meta;
+  return bundle.meta;
+}
+
+export async function saveCalendarIngestMeta(meta: CalendarIngestMeta): Promise<void> {
+  memoryMeta = meta;
+
+  const upstash = getUpstashCredentials();
+  if (upstash) {
+    const ok = await upstashPipeline(upstash, [
+      ['SET', REDIS_CALENDAR_META_KEY, JSON.stringify(meta)],
+    ]);
+    if (ok) return;
+  }
+
+  const existing = await readBundleFallback();
+  await writeBundleFallback({
+    events: memoryEvents ?? existing.events,
+    meta,
+    newsletters: { ...existing.newsletters, ...memoryNewsletters },
+  });
+}
+
+export async function getNewsletterDraft(
+  weekId: string,
+): Promise<WeeklyNewsletterDraft | null> {
+  const upstash = getUpstashCredentials();
+  if (upstash) {
+    const res = await upstashPipeline(upstash, [['GET', newsletterRedisKey(weekId)]]);
+    const raw = res?.[0]?.result;
+    if (typeof raw === 'string' && raw.trim()) {
+      try {
+        const parsed = JSON.parse(raw) as WeeklyNewsletterDraft;
+        memoryNewsletters[weekId] = parsed;
+        return parsed;
+      } catch {
+        // Ignore parse error
+      }
+    } else if (res && res[0] && res[0].result === null) {
+      return null;
+    }
+  }
+
+  const bundle = await readBundleFallback();
+  const draft = bundle.newsletters[weekId] ?? memoryNewsletters[weekId] ?? null;
+  if (draft) memoryNewsletters[weekId] = draft;
+  return draft;
+}
+
+export async function saveNewsletterDraft(draft: WeeklyNewsletterDraft): Promise<void> {
+  memoryNewsletters[draft.weekId] = draft;
+
+  const upstash = getUpstashCredentials();
+  if (upstash) {
+    const ok = await upstashPipeline(upstash, [
+      ['SET', newsletterRedisKey(draft.weekId), JSON.stringify(draft)],
+    ]);
+    if (ok) return;
+  }
+
+  const existing = await readBundleFallback();
+  await writeBundleFallback({
+    events: memoryEvents ?? existing.events,
+    meta: memoryMeta ?? existing.meta,
+    newsletters: {
+      ...existing.newsletters,
+      ...memoryNewsletters,
+      [draft.weekId]: draft,
+    },
+  });
+}
+
+// --- ICS Feed Generation (RFC 5545) ---
+
+function escapeIcsText(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/\r\n/g, '\\n')
+    .replace(/\n/g, '\\n')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,');
+}
+
+function formatUtcTimestamp(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) {
+    return new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  }
+  return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function addDaysYmd(ymd: string, days: number): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yy}${mm}${dd}`;
+}
+
+function parseStartTime24(timeStr: string): { hour: number; minute: number } | null {
+  const trimmed = timeStr.trim();
+  if (!trimmed || /all[\s-]*day|tba|various/i.test(trimmed)) return null;
+
+  const amPmMatch = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(trimmed);
+  if (amPmMatch) {
+    let hour = Number(amPmMatch[1]);
+    const minute = Number(amPmMatch[2] ?? '0');
+    const meridiem = amPmMatch[3].toLowerCase();
+    if (hour < 1 || hour > 12 || minute < 0 || minute > 59) return null;
+    if (meridiem === 'pm' && hour !== 12) hour += 12;
+    if (meridiem === 'am' && hour === 12) hour = 0;
+    return { hour, minute };
+  }
+
+  const milMatch = /^([01]?\d|2[0-3]):([0-5]\d)\b/.exec(trimmed);
+  if (milMatch) {
+    return { hour: Number(milMatch[1]), minute: Number(milMatch[2]) };
+  }
+
+  return null;
+}
+
+export function generateIcsFeed(
+  events: CalendarEventRecord[],
+  calendarName = 'The Cornwall Dispatch — Community Calendar',
+): string {
+  const lines: string[] = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//The Cornwall Dispatch//Community Calendar//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
+    'X-WR-TIMEZONE:America/New_York',
+  ];
+
+  const validDateRe = /^\d{4}-\d{2}-\d{2}$/;
+
+  for (const ev of sortEvents(events)) {
+    if (!validDateRe.test(ev.date)) continue;
+
+    const ymdCompact = ev.date.replace(/-/g, '');
+    const parsedTime = parseStartTime24(ev.time);
+    const descriptionParts = [ev.summary, ev.sourceLabel ? `Source: ${ev.sourceLabel}` : '']
+      .filter(Boolean)
+      .join('\n\n');
+
+    lines.push('BEGIN:VEVENT');
+    lines.push(`UID:${ev.id}@cornwalldispatch.com`);
+    lines.push(`DTSTAMP:${formatUtcTimestamp(ev.updatedAt || ev.createdAt)}`);
+
+    if (parsedTime) {
+      const hh = String(parsedTime.hour).padStart(2, '0');
+      const mm = String(parsedTime.minute).padStart(2, '0');
+      const endHour = (parsedTime.hour + 1) % 24;
+      const endYmd =
+        parsedTime.hour === 23 ? addDaysYmd(ev.date, 1) : ymdCompact;
+      const endHh = String(endHour).padStart(2, '0');
+      lines.push(`DTSTART;TZID=America/New_York:${ymdCompact}T${hh}${mm}00`);
+      lines.push(`DTEND;TZID=America/New_York:${endYmd}T${endHh}${mm}00`);
+    } else {
+      const endDate =
+        ev.endDate && validDateRe.test(ev.endDate) ? ev.endDate : ev.date;
+      lines.push(`DTSTART;VALUE=DATE:${ymdCompact}`);
+      lines.push(`DTEND;VALUE=DATE:${addDaysYmd(endDate, 1)}`);
+    }
+
+    lines.push(`SUMMARY:${escapeIcsText(ev.title)}`);
+    if (ev.location) {
+      lines.push(`LOCATION:${escapeIcsText(ev.location)}`);
+    }
+    if (descriptionParts) {
+      lines.push(`DESCRIPTION:${escapeIcsText(descriptionParts)}`);
+    }
+    if (ev.url) {
+      lines.push(`URL:${ev.url}`);
+    }
+    lines.push(`CATEGORIES:${ev.category.toUpperCase()}`);
+    lines.push('END:VEVENT');
+  }
+
+  lines.push('END:VCALENDAR');
+  return `${lines.join('\r\n')}\r\n`;
+}
