@@ -4,6 +4,10 @@ import { ingestWeeklyCalendar } from '../src/calendar/ingest.js';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
+export async function GET(request: Request): Promise<Response> {
+  return POST(request);
+}
+
 export async function POST(request: Request): Promise<Response> {
   if (!isCronOrAdminAuthorized(request)) {
     return unauthorizedJsonResponse();

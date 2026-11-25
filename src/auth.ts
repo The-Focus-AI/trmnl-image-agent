@@ -150,11 +150,7 @@ export function isCronOrAdminAuthorized(request: Request): boolean {
     return true;
   }
 
-  if (adminSecret) {
-    return isAdminAuthorized(request);
-  }
-
-  return false;
+  return isAdminAuthorized(request);
 }
 
 export function unauthorizedJsonResponse(message = 'Unauthorized'): Response {

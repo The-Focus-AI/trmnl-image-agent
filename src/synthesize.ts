@@ -1,3 +1,4 @@
+import { listCalendarEvents } from './calendar/store.js';
 import {
   getLatestFullDataView,
   getStorageStatus,
@@ -463,10 +464,44 @@ export async function buildStorefrontFullView(options?: {
 
   // Step 2: Hard Calendar Seasonal Windows in TypeScript (ADR 0003)
   const eligibleWindows = getEligibleSeasonalWindows(clock, weather, river);
-  const upcomingChronicleEvents = filterUpcomingChronicleEvents(
+  const rawUpcomingChronicleEvents = filterUpcomingChronicleEvents(
     chronicle?.events ?? [],
     clock.dateIso,
   );
+  const approvedCalendarEvents = await listCalendarEvents({
+    status: 'approved',
+    fromDate: clock.dateIso,
+  }).catch(() => []);
+  const trmnlCuratedEvents: ChronicleEvent[] = approvedCalendarEvents
+    .filter((ev) => !ev.excludeFromTrmnl)
+    .sort((a, b) => {
+      if (a.pinToTrmnl !== b.pinToTrmnl) return a.pinToTrmnl ? -1 : 1;
+      if (a.isMajor !== b.isMajor) return a.isMajor ? -1 : 1;
+      return a.date.localeCompare(b.date);
+    })
+    .map((ev) => ({
+      date: ev.date,
+      time: ev.trmnlWhereTimeOverride ? '' : ev.time,
+      title: ev.trmnlTitleOverride || ev.title,
+      location: ev.trmnlWhereTimeOverride || ev.location,
+      summary: ev.summary,
+      isMajor: ev.pinToTrmnl || ev.isMajor,
+    }));
+  const excludedKeys = new Set(
+    approvedCalendarEvents
+      .filter((ev) => ev.excludeFromTrmnl)
+      .map((ev) => `${ev.date}|${ev.title.toLowerCase().trim()}`),
+  );
+  const curatedKeys = new Set(
+    trmnlCuratedEvents.map((ev) => `${ev.date}|${ev.title.toLowerCase().trim()}`),
+  );
+  const upcomingChronicleEvents: ChronicleEvent[] = [
+    ...trmnlCuratedEvents,
+    ...rawUpcomingChronicleEvents.filter((ev) => {
+      const key = `${ev.date}|${ev.title.toLowerCase().trim()}`;
+      return !excludedKeys.has(key) && !curatedKeys.has(key);
+    }),
+  ];
   const activeChronicleBriefs = filterCurrentChronicleBriefs(
     chronicle?.briefs ?? [],
     clock.dateIso,
@@ -511,7 +546,7 @@ export async function buildStorefrontFullView(options?: {
   const snippetsSentToSynthesis = [...liveEvidence, ...routing.citations].slice(0, 8);
   const copyTrace: CopySynthesisTrace = {
     provider: 'fallback',
-    model: parallelKey ? 'lite' : 'deterministic-fallback',
+    model: parallelKey ? 'speed' : 'deterministic-fallback',
     elapsedMs: 0,
     contextChars: 0,
     rawOutput: null,
@@ -585,7 +620,7 @@ ${serializedContext}`;
         userPrompt: editorialPrompt,
         schemaName: 'edition_copy',
         schema: EDITION_COPY_SCHEMA,
-        model: 'lite' as const,
+        model: 'speed' as const,
         timeoutMs: 32_000,
       };
 

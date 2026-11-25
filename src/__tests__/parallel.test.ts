@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { rm } from 'node:fs/promises';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchAndParseChronicleWithMeta } from '../sources/chronicle.js';
 import { parallelChatJson, routeEditionWithDecisions } from '../sources/parallel.js';
 import type { LocalClock } from '../seasonal.js';
@@ -46,9 +47,16 @@ describe('parallel upgrades', () => {
   const originalEnv = { ...process.env };
   const originalFetch = globalThis.fetch;
 
-  afterEach(() => {
+  beforeEach(async () => {
+    process.env = { ...originalEnv };
+    process.env.VERCEL = '1';
+    await rm('/tmp/cornwall-chronicle-cache.json', { force: true });
+  });
+
+  afterEach(async () => {
     process.env = { ...originalEnv };
     globalThis.fetch = originalFetch;
+    await rm('/tmp/cornwall-chronicle-cache.json', { force: true });
     vi.restoreAllMocks();
   });
 
@@ -118,7 +126,7 @@ describe('parallel upgrades', () => {
       const url = String(input);
       if (url === 'https://cornwallchronicle.org/') {
         return new Response(
-          '<a href="https://cornwallchronicle.org/wp-content/uploads/2026/11/November_2026_test_speed.pdf">PDF</a>',
+          '<a href="https://cornwallchronicle.org/wp-content/uploads/2099/11/November_2099.pdf">PDF</a>',
           { status: 200 },
         );
       }
@@ -127,8 +135,8 @@ describe('parallel upgrades', () => {
           JSON.stringify({
             results: [
               {
-                url: 'https://cornwallchronicle.org/wp-content/uploads/2026/11/November_2026_test_speed.pdf',
-                title: 'November 2026 Chronicle',
+                url: 'https://cornwallchronicle.org/wp-content/uploads/2099/11/November_2099.pdf',
+                title: 'November 2099 Chronicle',
                 full_content: 'SUNDAY MONDAY COMING EVENTS 10 AM Library Talk\n\n'.repeat(120),
               },
             ],

@@ -13,12 +13,20 @@
     {
       "source": "/admin",
       "destination": "/api/admin"
+    },
+    {
+      "source": "/whats-on",
+      "destination": "/api/whats-on"
     }
   ],
   "crons": [
     {
       "path": "/api/cron",
       "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/calendar-ingest",
+      "schedule": "0 12 * * 1"
     }
   ]
 }
