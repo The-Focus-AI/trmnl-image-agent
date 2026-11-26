@@ -1,7 +1,13 @@
 import { rm } from 'node:fs/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchAndParseChronicleWithMeta } from '../sources/chronicle.js';
-import { parallelChatJson, routeEditionWithDecisions } from '../sources/parallel.js';
+import {
+  gatherLiveLocalEvidenceDetailed,
+  parallelChatJson,
+  ParallelRequiredError,
+  requireParallelApiKey,
+  routeEditionWithDecisions,
+} from '../sources/parallel.js';
 import type { LocalClock } from '../seasonal.js';
 import type { RiverData, WeatherData } from '../types.js';
 
@@ -172,5 +178,55 @@ describe('parallel upgrades', () => {
     expect(trace.digest?.issueLabel).toBe('NOVEMBER 2026');
     expect(chatModels.length).toBeGreaterThanOrEqual(2);
     expect(chatModels.every((m) => m === 'speed')).toBe(true);
+  });
+
+  it('throws ParallelRequiredError instead of falling back when PARALLEL_API_KEY is missing', async () => {
+    delete process.env.PARALLEL_API_KEY;
+
+    expect(() => requireParallelApiKey()).toThrow(ParallelRequiredError);
+
+    await expect(
+      parallelChatJson({
+        systemPrompt: 'sys',
+        userPrompt: 'usr',
+        schemaName: 'test_schema',
+        schema: { type: 'object', properties: {} },
+      }),
+    ).rejects.toThrow(ParallelRequiredError);
+
+    await expect(gatherLiveLocalEvidenceDetailed(MOCK_CLOCK)).rejects.toThrow(
+      ParallelRequiredError,
+    );
+
+    await expect(
+      routeEditionWithDecisions({
+        clock: MOCK_CLOCK,
+        daypart: 'morning',
+        weather: MOCK_WEATHER,
+        river: MOCK_RIVER,
+        eligibleWindows: [],
+        chronicle: null,
+        liveEvidence: [],
+      }),
+    ).rejects.toThrow(ParallelRequiredError);
+  });
+
+  it('throws on HTTP 500 from Parallel instead of returning deterministic fallback', async () => {
+    process.env.PARALLEL_API_KEY = 'test-key';
+    globalThis.fetch = vi.fn(
+      async () => new Response('Internal Server Error', { status: 500 }),
+    ) as typeof fetch;
+
+    await expect(
+      routeEditionWithDecisions({
+        clock: MOCK_CLOCK,
+        daypart: 'morning',
+        weather: MOCK_WEATHER,
+        river: MOCK_RIVER,
+        eligibleWindows: [],
+        chronicle: null,
+        liveEvidence: [],
+      }),
+    ).rejects.toThrow(/HTTP 500/);
   });
 });

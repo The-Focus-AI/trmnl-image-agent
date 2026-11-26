@@ -27,19 +27,51 @@ export const DISPATCH_STYLES = `
     text-rendering: geometricPrecision;
   }
 
-  /* Interactive Desktop Preview (?frame=1) — automatically hidden on <=805px TRMNL Screenshot viewport */
+  /* Interactive Desktop Preview (?frame=1) — Cornwall Ledger Gallery Stage; automatically hidden on <=805px TRMNL Screenshot viewport */
   body.preview-mode {
     width: 100vw;
     min-height: 100vh;
     height: auto;
     overflow: auto;
-    background: #18181b;
+    background: #fafaf8;
+    color: #111214;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    padding: 24px 16px;
+    justify-content: flex-start;
+    padding: 28px 20px 48px;
+    gap: 18px;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .preview-header {
+    display: none;
+  }
+
+  body.preview-mode .preview-header {
+    width: 100%;
+    max-width: 920px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
     gap: 16px;
+    padding-bottom: 14px;
+    border-bottom: 4px double #111214;
+  }
+
+  .preview-wordmark {
+    font-family: 'Newsreader', Georgia, serif;
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1;
+    color: #111214;
+  }
+
+  .preview-subtitle {
+    font-size: 13.5px;
+    color: #50545a;
   }
 
   .preview-toolbar {
@@ -51,58 +83,62 @@ export const DISPATCH_STYLES = `
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 10px;
     max-width: 920px;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    color: #f4f4f5;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 13px;
+    color: #111214;
   }
 
   .preview-group {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
-    background: #27272a;
-    padding: 5px 9px;
+    background: #f0efe9;
+    padding: 5px 10px;
     border-radius: 6px;
-    border: 1px solid #3f3f46;
+    border: 1px solid #c8c6be;
   }
 
   .preview-group span {
-    color: #a1a1aa;
-    font-size: 11px;
+    color: #50545a;
+    font-size: 13px;
+    font-weight: 600;
     margin-right: 4px;
-    text-transform: uppercase;
   }
 
   .preview-link {
-    color: #e4e4e7;
+    color: #111214;
     text-decoration: none;
-    padding: 4px 9px;
+    padding: 4px 10px;
     border-radius: 4px;
-    font-weight: 700;
+    font-weight: 500;
+    transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .preview-link:hover {
-    background: #3f3f46;
+    background: #e5e3da;
   }
 
   .preview-link.active {
-    background: #ffffff;
-    color: #000000;
+    background: #1d4d3c;
+    color: #ffffff;
+    font-weight: 600;
   }
 
   body.preview-mode .device-bezel {
-    padding: 22px 24px 28px;
-    background: #e6e3dc;
-    border-radius: 18px;
-    box-shadow: 0 28px 64px rgba(0, 0, 0, 0.6), inset 0 1px 0 #ffffff;
-    border: 2px solid #d4d0c7;
+    padding: 22px 24px 24px;
+    background: #ffffff;
+    border-radius: 10px;
+    box-shadow: 0 18px 42px rgba(17, 18, 20, 0.08);
+    border: 1px solid #c8c6be;
   }
 
   /* Optional 1-bit monochrome quantization preview filter (ONLY in desktop preview) */
   body.preview-mode.eink-sim .screen {
     filter: url(#trmnl-1bit-threshold);
+    outline: 1px solid #c8c6be;
   }
 
   .device-caption {
@@ -112,12 +148,19 @@ export const DISPATCH_STYLES = `
   body.preview-mode .device-caption {
     display: flex;
     justify-content: space-between;
-    margin-top: 11px;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    letter-spacing: 0.06em;
-    color: #52525b;
-    text-transform: uppercase;
+    gap: 12px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid #c8c6be;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 13px;
+    color: #50545a;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    body.preview-mode *, body.preview-mode *::before, body.preview-mode *::after {
+      transition-duration: 0.01ms !important;
+    }
   }
 
   @media (max-width: 805px) {
@@ -130,6 +173,7 @@ export const DISPATCH_STYLES = `
       background: #fff;
       display: block;
     }
+    body.preview-mode .preview-header,
     body.preview-mode .preview-toolbar,
     body.preview-mode .device-caption {
       display: none !important;
@@ -143,6 +187,7 @@ export const DISPATCH_STYLES = `
     }
     body.preview-mode.eink-sim .screen {
       filter: none;
+      outline: none;
     }
   }
 

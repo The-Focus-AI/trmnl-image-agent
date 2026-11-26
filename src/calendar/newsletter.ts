@@ -1,5 +1,10 @@
+import {
+  LEDGER_EMAIL_PALETTE,
+  sanitizeLedgerText,
+} from '../design/ledger-tokens.js';
+import { getLatestFullDataView } from '../history.js';
 import { getCornwallClock } from '../seasonal.js';
-import { parallelChatJson } from '../sources/parallel.js';
+import { parallelChatJson, requireParallelApiKey } from '../sources/parallel.js';
 import {
   getNewsletterDraft,
   listCalendarEvents,
@@ -122,6 +127,27 @@ function groupEventsByDate(
   }));
 }
 
+async function loadOptionalLiveTelemetry(): Promise<{
+  weatherLine?: string;
+  riverLine?: string;
+}> {
+  try {
+    const view = await getLatestFullDataView();
+    if (!view) return {};
+    const { weather, river } = view.edition;
+    const weatherLine = sanitizeLedgerText(
+      `${weather.currentTempF}°F · ${weather.conditions} (H ${weather.highF}° / L ${weather.lowF}°)`,
+    );
+    const riverLine =
+      river.dischargeCfs !== null
+        ? sanitizeLedgerText(`${river.dischargeCfs} cfs · ${river.statusLabel}`)
+        : sanitizeLedgerText(river.statusLabel || 'Monitoring');
+    return { weatherLine, riverLine };
+  } catch {
+    return {};
+  }
+}
+
 export function renderNewsletterFormats(params: {
   weekId: string;
   weekStartIso: string;
@@ -129,37 +155,39 @@ export function renderNewsletterFormats(params: {
   subject: string;
   introNote: string;
   events: CalendarEventRecord[];
+  weatherLine?: string;
+  riverLine?: string;
 }): { html: string; markdown: string; plainText: string } {
+  const palette = LEDGER_EMAIL_PALETTE;
   const groups = groupEventsByDate(params.events);
-  const rangeLabel = `${formatReadableDay(params.weekStartIso)} – ${formatReadableDay(params.weekEndIso)}`;
+  const cleanSubject = sanitizeLedgerText(params.subject);
+  const cleanIntro = sanitizeLedgerText(params.introNote);
+  const rangeLabel = `${formatReadableDay(params.weekStartIso)} to ${formatReadableDay(params.weekEndIso)}`;
 
-  // Markdown
   const mdLines: string[] = [
-    `# ${params.subject}`,
+    `# ${cleanSubject}`,
     `_${rangeLabel} (${params.weekId})_`,
     '',
-    params.introNote.trim(),
+    cleanIntro,
     '',
   ];
 
-  // Plain text
   const txtLines: string[] = [
-    params.subject.toUpperCase(),
+    cleanSubject.toUpperCase(),
     `${rangeLabel} (${params.weekId})`,
     '='.repeat(48),
     '',
-    params.introNote.trim(),
+    cleanIntro,
     '',
   ];
 
-  // HTML
   const htmlGroups: string[] = [];
 
   if (groups.length === 0) {
     mdLines.push('_No approved community events are scheduled for this week yet._');
     txtLines.push('No approved community events are scheduled for this week yet.');
     htmlGroups.push(
-      '<p style="color:#444;font-style:italic;">No approved community events are scheduled for this week yet.</p>',
+      `<tr><td style="padding:18px 28px;font-family:${palette.fontBody};font-size:15px;color:${palette.muted};font-style:italic;">No approved community events are scheduled for this week yet.</td></tr>`,
     );
   } else {
     for (const group of groups) {
@@ -167,55 +195,120 @@ export function renderNewsletterFormats(params: {
       txtLines.push(group.label.toUpperCase());
       txtLines.push('-'.repeat(group.label.length));
 
-      const htmlItems: string[] = [];
-      for (const ev of group.items) {
-        const whereTime = [ev.time, ev.location].filter(Boolean).join(' · ');
-        const titleMd = ev.url ? `[${ev.title}](${ev.url})` : `**${ev.title}**`;
-        mdLines.push(`- ${titleMd} — ${whereTime}`);
-        if (ev.summary) mdLines.push(`  ${ev.summary}`);
+      const eventRows: string[] = [];
+      group.items.forEach((ev, idx) => {
+        const cleanTitle = sanitizeLedgerText(ev.title);
+        const cleanTime = sanitizeLedgerText(ev.time);
+        const cleanLocation = sanitizeLedgerText(ev.location);
+        const cleanSummary = sanitizeLedgerText(ev.summary);
+        const whereTime = [cleanTime, cleanLocation].filter(Boolean).join(' · ');
 
-        txtLines.push(`* ${ev.title} (${whereTime})`);
-        if (ev.summary) txtLines.push(`  ${ev.summary}`);
+        const titleMd = ev.url ? `[${cleanTitle}](${ev.url})` : `**${cleanTitle}**`;
+        mdLines.push(`- ${titleMd}: ${whereTime}`);
+        if (cleanSummary) mdLines.push(`  ${cleanSummary}`);
+
+        txtLines.push(`* ${cleanTitle} (${whereTime})`);
+        if (cleanSummary) txtLines.push(`  ${cleanSummary}`);
         if (ev.url) txtLines.push(`  ${ev.url}`);
 
         const titleHtml = ev.url
-          ? `<a href="${escapeHtml(ev.url)}" style="color:#111;text-decoration:underline;">${escapeHtml(ev.title)}</a>`
-          : escapeHtml(ev.title);
-        const summaryHtml = ev.summary
-          ? `<div style="margin-top:4px;color:#333;font-size:14px;line-height:1.45;">${escapeHtml(ev.summary)}</div>`
+          ? `<a href="${escapeHtml(ev.url)}" style="color:${palette.ink};text-decoration:underline;">${escapeHtml(cleanTitle)}</a>`
+          : escapeHtml(cleanTitle);
+        const summaryHtml = cleanSummary
+          ? `<div style="margin-top:4px;color:${palette.muted};font-size:14px;line-height:1.45;">${escapeHtml(cleanSummary)}</div>`
           : '';
-        htmlItems.push(
-          `<li style="margin-bottom:12px;"><strong>${titleHtml}</strong> <span style="color:#555;font-size:14px;">(${escapeHtml(whereTime)})</span>${summaryHtml}</li>`,
-        );
-      }
+
+        eventRows.push(`
+          <tr>
+            <td style="padding:10px 0;${idx > 0 ? `border-top:1px solid ${palette.border};` : ''}vertical-align:top;width:118px;font-family:${palette.fontBody};font-size:13px;font-weight:700;color:${palette.accent};">
+              ${escapeHtml(cleanTime || 'See details')}
+            </td>
+            <td style="padding:10px 0 10px 12px;${idx > 0 ? `border-top:1px solid ${palette.border};` : ''}vertical-align:top;font-family:${palette.fontBody};">
+              <div style="font-size:15px;font-weight:700;color:${palette.ink};line-height:1.35;">${titleHtml}</div>
+              <div style="font-size:13px;color:${palette.muted};margin-top:2px;">${escapeHtml(cleanLocation || 'Cornwall, CT')}</div>
+              ${summaryHtml}
+            </td>
+          </tr>`);
+      });
+
       mdLines.push('');
       txtLines.push('');
 
-      htmlGroups.push(
-        `<section style="margin-bottom:20px;">
-  <h2 style="font-size:16px;border-bottom:1px solid #ddd;padding-bottom:4px;margin:0 0 10px 0;">${escapeHtml(group.label)}</h2>
-  <ul style="padding-left:18px;margin:0;">${htmlItems.join('\n    ')}</ul>
-</section>`,
-      );
+      htmlGroups.push(`
+        <tr>
+          <td style="padding:16px 28px 6px;">
+            <h2 style="font-family:${palette.fontDisplay};font-size:19px;font-weight:700;color:${palette.ink};margin:0 0 8px;padding-bottom:6px;border-bottom:1.5px solid ${palette.ink};">${escapeHtml(group.label)}</h2>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+              ${eventRows.join('')}
+            </table>
+          </td>
+        </tr>`);
     }
   }
 
   mdLines.push('---', 'Published by **The Cornwall Dispatch** · Cornwall, Connecticut');
-  txtLines.push('------------------------------------------------', 'Published by The Cornwall Dispatch · Cornwall, Connecticut');
+  txtLines.push(
+    '------------------------------------------------',
+    'Published by The Cornwall Dispatch · Cornwall, Connecticut',
+  );
+
+  const telemetryStripHtml =
+    params.weatherLine || params.riverLine
+      ? `
+        <tr>
+          <td style="padding:14px 28px;background-color:${palette.tintBg};border-top:1px solid ${palette.border};border-bottom:1px solid ${palette.border};">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+              <tr>
+                <td style="width:50%;vertical-align:top;padding-right:10px;font-family:${palette.fontBody};">
+                  <div style="font-size:13px;font-weight:700;color:${palette.accent};">Cornwall weather</div>
+                  <div style="font-size:14px;font-weight:700;color:${palette.ink};margin-top:2px;">${escapeHtml(params.weatherLine || 'Updating forecast')}</div>
+                </td>
+                <td style="width:50%;vertical-align:top;padding-left:10px;border-left:1px solid ${palette.border};font-family:${palette.fontBody};">
+                  <div style="font-size:13px;font-weight:700;color:${palette.accent};">Housatonic River</div>
+                  <div style="font-size:14px;font-weight:700;color:${palette.ink};margin-top:2px;">${escapeHtml(params.riverLine || 'USGS 01199000')}</div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>`
+      : '';
 
   const html = `<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>${escapeHtml(params.subject)}</title></head>
-<body style="font-family:Georgia,serif;max-width:640px;margin:0 auto;padding:24px;color:#111;background:#fff;line-height:1.5;">
-  <header style="border-bottom:2px solid #111;padding-bottom:12px;margin-bottom:18px;">
-    <div style="font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:#555;">The Cornwall Dispatch · ${escapeHtml(rangeLabel)}</div>
-    <h1 style="font-size:24px;margin:6px 0 0 0;">${escapeHtml(params.subject)}</h1>
-  </header>
-  <p style="font-size:16px;margin:0 0 22px 0;">${escapeHtml(params.introNote.trim())}</p>
-  ${htmlGroups.join('\n  ')}
-  <footer style="border-top:1px solid #ddd;padding-top:12px;margin-top:24px;font-size:12px;color:#666;">
-    Published by The Cornwall Dispatch · Cornwall, Connecticut
-  </footer>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeHtml(cleanSubject)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:${palette.outerBg};color:${palette.ink};font-family:${palette.fontBody};-webkit-text-size-adjust:100%;">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:${palette.outerBg};padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:${palette.maxWidth ?? 620}px;background-color:${palette.cardBg};border:1px solid ${palette.border};border-collapse:collapse;">
+          <tr>
+            <td style="padding:26px 28px 18px;border-bottom:4px double ${palette.ink};text-align:center;">
+              <div style="font-size:13px;color:${palette.muted};margin-bottom:6px;">Cornwall and West Cornwall, Connecticut &middot; ${escapeHtml(rangeLabel)} (${escapeHtml(params.weekId)})</div>
+              <div style="font-family:${palette.fontDisplay};font-size:32px;font-weight:700;line-height:1.05;color:${palette.ink};">The Cornwall Dispatch</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:22px 28px 18px;">
+              <h1 style="font-family:${palette.fontDisplay};font-size:25px;line-height:1.16;margin:0 0 12px;color:${palette.ink};">${escapeHtml(cleanSubject)}</h1>
+              <p style="font-size:15px;line-height:1.6;margin:0;color:${palette.ink};">${escapeHtml(cleanIntro)}</p>
+            </td>
+          </tr>
+          ${telemetryStripHtml}
+          ${htmlGroups.join('\n')}
+          <tr>
+            <td style="padding:18px 28px 24px;border-top:1px solid ${palette.border};background-color:${palette.tintBg};font-family:${palette.fontBody};font-size:13px;line-height:1.5;color:${palette.muted};">
+              <div style="font-weight:700;color:${palette.ink};margin-bottom:4px;">The Cornwall Dispatch</div>
+              <div>Published for Cornwall, Connecticut &middot; Weekly Broadsheet Edition</div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`;
 
@@ -230,12 +323,8 @@ async function draftIntroWithParallel(
   window: WeekWindow,
   events: CalendarEventRecord[],
 ): Promise<{ subject: string; introNote: string }> {
+  requireParallelApiKey();
   const rangeLabel = `${formatReadableDay(window.weekStartIso)} to ${formatReadableDay(window.weekEndIso)}`;
-  const fallbackSubject = `The Cornwall Dispatch: Week of ${formatReadableDay(window.weekStartIso)}`;
-  const fallbackIntro =
-    events.length > 0
-      ? `Here is what is on the calendar around Cornwall from ${rangeLabel}. Stop by a neighborly gathering, catch up at the library, or mark your week ahead.`
-      : `A quiet week ahead in Cornwall from ${rangeLabel}. Check back as new town, library, and community gatherings are posted.`;
 
   const eventLines = events
     .slice(0, 15)
@@ -244,10 +333,9 @@ async function draftIntroWithParallel(
 
   const ai = await parallelChatJson<{ subject: string; introNote: string }>({
     systemPrompt:
-      'You are the editor of The Cornwall Dispatch, a warm, neighborly small-town bulletin in Cornwall, Connecticut. Write a concise email subject line and a 2-3 sentence warm intro note.',
+      'You are the editor of The Cornwall Dispatch, a warm, neighborly small-town broadsheet in Cornwall, Connecticut. Write a concise email subject line and a 2-3 sentence warm intro note. Do not use em-dashes.',
     userPrompt: `Week: ${window.weekId} (${rangeLabel})\nApproved events (${events.length}):\n${eventLines || '(none yet)'}`,
     schemaName: 'cornwall_weekly_newsletter_intro',
-    // parallelChatJson types model as 'lite' | 'base' | 'core', while Parallel accepts 'speed'
     model: 'speed' as unknown as 'lite',
     timeoutMs: 12_000,
     schema: {
@@ -262,12 +350,12 @@ async function draftIntroWithParallel(
   });
 
   if (!ai?.subject?.trim() || !ai?.introNote?.trim()) {
-    return { subject: fallbackSubject, introNote: fallbackIntro };
+    throw new Error('Parallel newsletter intro synthesis returned empty subject or introNote');
   }
 
   return {
-    subject: ai.subject.trim(),
-    introNote: ai.introNote.trim(),
+    subject: sanitizeLedgerText(ai.subject.trim()),
+    introNote: sanitizeLedgerText(ai.introNote.trim()),
   };
 }
 
@@ -284,7 +372,10 @@ export async function generateWeeklyNewsletterDraft(options?: {
     ? (parseWeekIdToWindow(options.weekId) ?? getWeekWindow(now))
     : getWeekWindow(now);
 
-  const allApproved = await listCalendarEvents({ status: 'approved' });
+  const [allApproved, telemetry] = await Promise.all([
+    listCalendarEvents({ status: 'approved' }),
+    loadOptionalLiveTelemetry(),
+  ]);
   const selectedEvents = options?.includedEventIds
     ? allApproved.filter((ev) => options.includedEventIds!.includes(ev.id))
     : allApproved.filter(
@@ -294,11 +385,18 @@ export async function generateWeeklyNewsletterDraft(options?: {
   const existing = await getNewsletterDraft(window.weekId);
   const intro =
     options?.subject && options?.introNote
-      ? { subject: options.subject.trim(), introNote: options.introNote.trim() }
+      ? {
+          subject: sanitizeLedgerText(options.subject.trim()),
+          introNote: sanitizeLedgerText(options.introNote.trim()),
+        }
       : await draftIntroWithParallel(window, selectedEvents);
 
-  const subject = options?.subject?.trim() || intro.subject;
-  const introNote = options?.introNote?.trim() || intro.introNote;
+  const subject = options?.subject?.trim()
+    ? sanitizeLedgerText(options.subject.trim())
+    : intro.subject;
+  const introNote = options?.introNote?.trim()
+    ? sanitizeLedgerText(options.introNote.trim())
+    : intro.introNote;
 
   const rendered = renderNewsletterFormats({
     weekId: window.weekId,
@@ -307,6 +405,7 @@ export async function generateWeeklyNewsletterDraft(options?: {
     subject,
     introNote,
     events: selectedEvents,
+    ...telemetry,
   });
 
   const nowIso = now.toISOString();
@@ -341,12 +440,15 @@ export async function updateWeeklyNewsletterDraft(
   const existing = await getNewsletterDraft(weekId);
   if (!existing) return null;
 
-  const allApproved = await listCalendarEvents({ status: 'approved' });
+  const [allApproved, telemetry] = await Promise.all([
+    listCalendarEvents({ status: 'approved' }),
+    loadOptionalLiveTelemetry(),
+  ]);
   const includedIds = patch.includedEventIds ?? existing.includedEventIds;
   const events = allApproved.filter((ev) => includedIds.includes(ev.id));
 
-  const subject = patch.subject?.trim() || existing.subject;
-  const introNote = patch.introNote?.trim() || existing.introNote;
+  const subject = sanitizeLedgerText(patch.subject?.trim() || existing.subject);
+  const introNote = sanitizeLedgerText(patch.introNote?.trim() || existing.introNote);
   const rendered = renderNewsletterFormats({
     weekId: existing.weekId,
     weekStartIso: existing.weekStartIso,
@@ -354,6 +456,7 @@ export async function updateWeeklyNewsletterDraft(
     subject,
     introNote,
     events,
+    ...telemetry,
   });
 
   const updated: WeeklyNewsletterDraft = {

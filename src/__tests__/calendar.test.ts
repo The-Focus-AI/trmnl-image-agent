@@ -15,10 +15,15 @@ vi.mock('../sources/chronicle.js', () => ({
   getChronicleDigestWithMeta: mockGetChronicleDigestWithMeta,
 }));
 
-vi.mock('../sources/parallel.js', () => ({
-  postParallelJson: mockPostParallelJson,
-  parallelChatJson: mockParallelChatJson,
-}));
+vi.mock('../sources/parallel.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../sources/parallel.js')>();
+  return {
+    ParallelRequiredError: actual.ParallelRequiredError,
+    requireParallelApiKey: actual.requireParallelApiKey,
+    postParallelJson: mockPostParallelJson,
+    parallelChatJson: mockParallelChatJson,
+  };
+});
 
 import { GET as handleCalendarGet, POST as handleCalendarPost, PATCH as handleCalendarPatch, DELETE as handleCalendarDelete } from '../../api/calendar.js';
 import { POST as handleCalendarIngestPost } from '../../api/calendar-ingest.js';
@@ -308,6 +313,7 @@ describe('Calendar backend, auth, ingest, newsletter, and API routes', () => {
 
   describe('src/calendar/newsletter.ts', () => {
     it('generates and updates WeeklyNewsletterDraft with HTML, Markdown, and Plain Text', async () => {
+      process.env.PARALLEL_API_KEY = 'test-parallel-key';
       const targetNow = new Date('2026-11-25T15:00:00Z');
       const win = getWeekWindow(targetNow);
       expect(parseWeekIdToWindow(win.weekId)).toEqual(win);
@@ -357,6 +363,12 @@ describe('Calendar backend, auth, ingest, newsletter, and API routes', () => {
       expect(published?.subject).toBe('Updated Subject');
       expect(published?.html).toContain('Updated Subject');
     });
+
+    it('throws ParallelRequiredError when generating newsletter or ingesting without PARALLEL_API_KEY', async () => {
+      delete process.env.PARALLEL_API_KEY;
+      await expect(generateWeeklyNewsletterDraft()).rejects.toThrow(/PARALLEL_API_KEY/);
+      await expect(ingestWeeklyCalendar()).rejects.toThrow(/PARALLEL_API_KEY/);
+    });
   });
 
   describe('API handlers (/api/calendar, /api/calendar-ingest, /api/newsletter)', () => {
@@ -364,6 +376,7 @@ describe('Calendar backend, auth, ingest, newsletter, and API routes', () => {
       process.env.NODE_ENV = 'production';
       process.env.ADMIN_SECRET = 'adm-secret';
       process.env.CRON_SECRET = 'crn-secret';
+      process.env.PARALLEL_API_KEY = 'test-parallel-key';
 
       // Unauthenticated admin GET ?all=1 -> 401
       const unauthAll = await handleCalendarGet(

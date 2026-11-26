@@ -17,6 +17,14 @@
     {
       "source": "/whats-on",
       "destination": "/api/whats-on"
+    },
+    {
+      "source": "/mockups",
+      "destination": "/api/mockups"
+    },
+    {
+      "source": "/mockups/:slug",
+      "destination": "/api/mockups?edition=:slug"
     }
   ],
   "crons": [

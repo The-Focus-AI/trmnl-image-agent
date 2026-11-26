@@ -63,33 +63,36 @@ export async function fetchCornwallWeather(): Promise<WeatherData> {
   ]);
 
   const rawPeriods: any[] = forecastRaw?.properties?.periods ?? [];
+  const rawHourly: any[] = hourlyRaw?.properties?.periods ?? [];
+
+  if (rawPeriods.length === 0 && rawHourly.length === 0) {
+    throw new Error('NWS weather API returned no forecast or hourly periods for Cornwall, CT');
+  }
+
   const periods: ForecastDay[] = rawPeriods.slice(0, 6).map((p) => ({
     name: String(p.name ?? ''),
-    tempF: Number(p.temperature ?? 40),
+    tempF: Number(p.temperature ?? 0),
     isDaytime: Boolean(p.isDaytime),
     precipPct: Number(p.probabilityOfPrecipitation?.value ?? 0),
-    shortForecast: String(p.shortForecast ?? 'Fair'),
+    shortForecast: String(p.shortForecast ?? ''),
     detailedForecast: String(p.detailedForecast ?? ''),
   }));
 
-  const rawHourly: any[] = hourlyRaw?.properties?.periods ?? [];
   const hourly: HourlyPoint[] = rawHourly.slice(0, 12).map((h) => ({
     hourLabel: formatHourShort(String(h.startTime ?? '')),
     isoTime: String(h.startTime ?? ''),
-    tempF: Number(h.temperature ?? 40),
+    tempF: Number(h.temperature ?? 0),
     precipPct: Number(h.probabilityOfPrecipitation?.value ?? 0),
-    shortForecast: String(h.shortForecast ?? 'Fair'),
+    shortForecast: String(h.shortForecast ?? ''),
     isDaytime: Boolean(h.isDaytime),
   }));
 
   const firstHourly = rawHourly[0];
   const firstPeriod = periods[0];
 
-  const currentTempF = Number(
-    firstHourly?.temperature ?? firstPeriod?.tempF ?? 40,
-  );
+  const currentTempF = Number(firstHourly?.temperature ?? firstPeriod?.tempF);
   const conditions = shortenCondition(
-    String(firstHourly?.shortForecast ?? firstPeriod?.shortForecast ?? 'Fair'),
+    String(firstHourly?.shortForecast ?? firstPeriod?.shortForecast ?? ''),
   );
   const windSpeed = String(firstHourly?.windSpeed ?? rawPeriods[0]?.windSpeed ?? 'Calm');
   const windDir = String(firstHourly?.windDirection ?? rawPeriods[0]?.windDirection ?? '');

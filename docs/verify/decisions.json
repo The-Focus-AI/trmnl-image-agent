@@ -1,9 +1,10 @@
 {
-  "updatedAt": "2026-11-25T20:05:00Z",
-  "sourceTranscript": "7df20fcb-26a0-4457-81ae-694ac5819264",
+  "updatedAt": "2026-11-26T15:36:00Z",
+  "sourceTranscript": "af6e5795-3e51-470a-8a83-4c651892a309",
   "priorTranscripts": [
     "a2489e95-1df2-4292-a0b5-a3e5b5470dc6",
-    "f69d1871-e7ff-451e-8833-418278e0f6b8"
+    "f69d1871-e7ff-451e-8833-418278e0f6b8",
+    "7df20fcb-26a0-4457-81ae-694ac5819264"
   ],
   "decisions": [
     {
@@ -277,14 +278,19 @@
     },
     {
       "id": "D-16",
-      "title": "Default pure-synthesis parallelChatJson calls to model 'speed' (pending live json_schema verification)",
+      "title": "Default pure-synthesis parallelChatJson calls to model 'speed'",
       "type": "risk",
-      "outcome": "accepted_risk",
+      "outcome": "decided",
       "author": { "role": "coding_agent", "harness": "antigravity" },
       "anchor": "src/sources/parallel.ts",
       "summary": "Switched pure JSON synthesis calls in parallelChatJson, chronicle.ts, and synthesize.ts from 'lite' to 'speed' to cut synthesis latency and avoid Vercel 60s timeouts on cold Chronicle misses, and wired hasSchoolDisruption >= 0.7 into hasUrgentBanner.",
-      "resolution": "Unit tests mock Parallel, and prior live notes in learnings.md flagged that /v1beta/chat/completions json_schema previously required 'lite'/'base'/'core', so live Parallel verification is tracked in Open Callouts before production deploy.",
-      "comments": []
+      "resolution": "Live end-to-end verification under mise run dev confirmed Parallel /v1beta/chat/completions succeeds with strict json_schema on model 'speed' alongside /v1/extract, /v1/search, and /v1/decisions.",
+      "comments": [
+        {
+          "author": { "role": "coding_agent", "harness": "antigravity" },
+          "body": "Verified live against api.parallel.ai during Thanksgiving morning synthesis (copyProvider='parallel', model='speed', decisionProvider='parallel')."
+        }
+      ]
     },
     {
       "id": "D-17",
@@ -293,8 +299,59 @@
       "outcome": "follow_up",
       "author": { "role": "person" },
       "anchor": "src/render/whats-on.ts",
-      "summary": "Shipped the public /whats-on view and 3-tab /admin backend (Pressroom, Community Calendar, Weekly Newsletter) first, leaving a public magic-link business check-in form and optional consenting Instagram Graph API pull for a subsequent pass.",
+      "summary": "Shipped the public /whats-on view and multi-tab /admin backend first, leaving a public magic-link business check-in form and optional consenting Instagram Graph API pull for a subsequent pass.",
       "resolution": "Keeps initial scope focused on weekly calendar curation, /whats-on visibility, and newsletter generation while preserving a clean extension point in /admin.",
+      "comments": []
+    },
+    {
+      "id": "D-18",
+      "title": "Adopt The Cornwall Ledger as the canonical web, email, admin, and preview-frame design system while preserving the 1-bit 800x480 e-ink canvas",
+      "type": "choice",
+      "outcome": "decided",
+      "author": { "role": "person" },
+      "anchor": "DESIGN.md",
+      "summary": "Explored ten distinct newspaper and newsletter designs in /mockups and standardized /whats-on, /admin, the weekly email newsletter, and the desktop /?frame=1 preview bezel on The Cornwall Ledger tokens (src/design/ledger-tokens.ts) and DESIGN.md, while keeping the raw 800x480 1-bit TRMNL .screen canvas untouched per ADR 0002.",
+      "resolution": "The Cornwall Ledger's Newsreader + Inter broadsheet hierarchy and hemlock accents translate cleanly across multi-column web pages, /admin tables, and 620px table-based emails without compromising counter-distance legibility on the 1-bit e-ink hardware.",
+      "comments": [
+        {
+          "author": { "role": "coding_agent", "harness": "antigravity" },
+          "body": "Built ten distinct web newspaper and matching 600px-640px email newsletter mockups with bespoke editorial artwork at /mockups."
+        },
+        {
+          "author": { "role": "person" },
+          "body": "Selected The Cornwall Ledger design and asked to write DESIGN.md and implement it consistently across all web and newsletter surfaces."
+        }
+      ]
+    },
+    {
+      "id": "D-19",
+      "title": "Remove all deterministic and synthetic fallbacks so live Parallel Web Systems and NWS feeds are strictly required",
+      "type": "choice",
+      "outcome": "decided",
+      "author": { "role": "person" },
+      "anchor": "src/sources/parallel.ts",
+      "summary": "Removed deterministic decision routing, canned copy builders, empty-key silent skips, and hardcoded mockup/weather/river fallback datasets across parallel.ts, weather.ts, chronicle.ts, synthesize.ts, ingest.ts, newsletter.ts, and mockups/data.ts, failing loudly with ParallelRequiredError (HTTP 503 locally) when PARALLEL_API_KEY is missing or upstream calls fail.",
+      "resolution": "Silent fallbacks masked a missing PARALLEL_API_KEY during bare pnpm run dev runs and fabricated placeholder copy and river numbers instead of exposing real upstream failures.",
+      "comments": [
+        {
+          "author": { "role": "coding_agent", "harness": "antigravity" },
+          "body": "Explained that bare pnpm run dev lacked fnox runtime secrets, causing Parallel steps to fall back deterministically while NWS/USGS stayed live."
+        },
+        {
+          "author": { "role": "person" },
+          "body": "Rejected all synthetic and deterministic fallback behavior so the system only shows real Parallel-powered output or fails explicitly."
+        }
+      ]
+    },
+    {
+      "id": "D-20",
+      "title": "Serve mockup artwork under /mockup-assets/ outside /mockups/:slug to avoid Vercel rewrite collisions",
+      "type": "choice",
+      "outcome": "decided",
+      "author": { "role": "coding_agent", "harness": "antigravity" },
+      "anchor": "vercel.json",
+      "summary": "Placed generated PNG editorial illustrations under public/mockup-assets/ (/mockup-assets/*.png) rather than inside public/mockups/, because vercel.json and src/dev.ts route /mockups/:slug to /api/mockups?edition=:slug.",
+      "resolution": "Keeps static PNG serving cleanly separated from dynamic edition slugs without needing complex path-exclusion rewrite rules.",
       "comments": []
     }
   ]

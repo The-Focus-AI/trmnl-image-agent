@@ -1,3 +1,7 @@
+import {
+  LEDGER_CSS_VARS,
+  LEDGER_FONTS_HEAD_TAGS,
+} from '../design/ledger-tokens.js';
 import type { AdminDataPayload, DispatchHistoryEntry } from '../types.js';
 import { escapeHtml, renderCoveredBridgeEmblemSvg } from './svg.js';
 
@@ -49,27 +53,20 @@ export function renderAdminLoginHtml(options?: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Sign In — The Cornwall Dispatch Admin</title>
+  <title>Sign In | The Cornwall Dispatch Admin</title>
+  ${LEDGER_FONTS_HEAD_TAGS}
   <style>
-    :root {
-      --paper: #f6f3eb;
-      --card: #ffffff;
-      --ink: #141413;
-      --muted: #57554f;
-      --border: #141413;
-      --alert: #8c1d18;
-      --alert-bg: #fde8e7;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --serif: Georgia, "Times New Roman", serif;
-    }
+    ${LEDGER_CSS_VARS}
     * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
-      background: var(--paper);
-      color: var(--ink);
-      font-family: var(--sans);
+      background: var(--ledger-bg);
+      color: var(--ledger-ink);
+      font-family: var(--ledger-sans);
+      font-size: var(--text-body);
+      line-height: 1.55;
+      font-variant-numeric: tabular-nums;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -77,86 +74,89 @@ export function renderAdminLoginHtml(options?: {
     }
     .login-card {
       width: 100%;
-      max-width: 420px;
-      background: var(--card);
-      border: 2.5px solid var(--border);
-      padding: 28px 26px;
+      max-width: 440px;
+      background: var(--ledger-card);
+      border: 1px solid var(--ledger-rule);
+      border-top: 4px solid var(--ledger-ink);
+      padding: 30px 28px;
     }
     .login-brand {
       display: flex;
       align-items: center;
-      gap: 12px;
-      margin-bottom: 16px;
-      padding-bottom: 14px;
-      border-bottom: 1.5px solid #d5cfc2;
+      gap: 14px;
+      margin-bottom: 18px;
+      padding-bottom: 16px;
+      border-bottom: 4px double var(--ledger-ink);
     }
     h1 {
       margin: 0;
-      font-family: var(--serif);
-      font-size: 21px;
-      line-height: 1.2;
+      font-family: var(--ledger-serif);
+      font-size: var(--text-heading);
+      font-weight: 700;
+      line-height: 1.15;
     }
     .sub {
-      font-family: var(--mono);
-      font-size: 11px;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
+      font-size: var(--text-sm);
+      color: var(--ledger-muted);
+      margin-top: 2px;
     }
     .err-box {
-      background: var(--alert-bg);
-      color: var(--alert);
-      border: 1px solid #e29d9a;
-      padding: 9px 12px;
-      font-family: var(--mono);
-      font-size: 12px;
-      margin-bottom: 14px;
+      background: var(--ledger-alert-bg);
+      color: var(--ledger-alert);
+      border-left: 4px solid var(--ledger-alert);
+      padding: 10px 12px;
+      font-size: var(--text-sm);
+      margin-bottom: 16px;
     }
     label {
       display: block;
-      font-family: var(--mono);
-      font-size: 11.5px;
-      font-weight: 700;
-      text-transform: uppercase;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--ledger-ink);
       margin-bottom: 6px;
     }
     input[type="password"] {
       width: 100%;
       padding: 10px 12px;
-      font-family: var(--mono);
-      font-size: 14px;
-      border: 2px solid var(--border);
-      margin-bottom: 14px;
+      font-family: var(--ledger-sans);
+      font-size: var(--text-body);
+      border: 1px solid var(--ledger-rule);
+      background: var(--ledger-card);
+      color: var(--ledger-ink);
+      margin-bottom: 16px;
     }
     button {
       width: 100%;
-      padding: 10px 14px;
-      background: var(--ink);
-      color: #fff;
-      border: 2px solid var(--ink);
-      font-family: var(--mono);
-      font-size: 13px;
-      font-weight: 700;
+      padding: 11px 16px;
+      background: var(--ledger-accent);
+      color: #ffffff;
+      border: 0;
+      border-radius: 5px;
+      font-family: var(--ledger-sans);
+      font-size: var(--text-body);
+      font-weight: 600;
       cursor: pointer;
+      transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    button:hover { background: #2d2d2b; }
+    button:hover { background: var(--ledger-accent-hover); }
     .back-link {
       display: block;
       text-align: center;
-      margin-top: 14px;
-      font-family: var(--mono);
-      font-size: 12px;
-      color: var(--muted);
+      margin-top: 16px;
+      font-size: var(--text-sm);
+      color: var(--ledger-accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
     }
   </style>
 </head>
 <body>
   <div class="login-card">
     <div class="login-brand">
-      ${renderCoveredBridgeEmblemSvg(52, 24)}
+      ${renderCoveredBridgeEmblemSvg(56, 24)}
       <div>
         <h1>The Cornwall Dispatch</h1>
-        <div class="sub">Pressroom &amp; Calendar Admin</div>
+        <div class="sub">Pressroom and Calendar Admin</div>
       </div>
     </div>
     ${
@@ -167,7 +167,7 @@ export function renderAdminLoginHtml(options?: {
     ${options?.error ? `<div class="err-box">${escapeHtml(options.error)}</div>` : ''}
     <form method="POST" action="/api/admin">
       <input type="hidden" name="action" value="login" />
-      <label for="admin-secret-input">Admin Secret</label>
+      <label for="admin-secret-input">Admin secret</label>
       <input
         id="admin-secret-input"
         name="secret"
@@ -176,7 +176,7 @@ export function renderAdminLoginHtml(options?: {
         placeholder="Enter ADMIN_SECRET"
         required
       />
-      <button type="submit">Sign In to Pressroom</button>
+      <button type="submit">Sign in to Pressroom</button>
     </form>
     <a class="back-link" href="/whats-on">&larr; Back to What's Happening</a>
   </div>
@@ -234,24 +234,26 @@ export function renderAdminHtml(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Admin &amp; Full Data View — The Cornwall Dispatch</title>
+  <title>Pressroom Admin | The Cornwall Dispatch</title>
+  ${LEDGER_FONTS_HEAD_TAGS}
   <style>
+    ${LEDGER_CSS_VARS}
     :root {
-      --paper: #f6f3eb;
-      --card: #ffffff;
-      --ink: #141413;
-      --muted: #57554f;
-      --border: #141413;
-      --border-soft: #d5cfc2;
-      --accent: #1d4d3c;
-      --accent-bg: #e5f0eb;
-      --warn: #7c4a03;
-      --warn-bg: #fef3d6;
-      --alert: #8c1d18;
-      --alert-bg: #fde8e7;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --serif: Georgia, "Times New Roman", serif;
+      --paper: var(--ledger-bg);
+      --card: var(--ledger-card);
+      --ink: var(--ledger-ink);
+      --muted: var(--ledger-muted);
+      --border: var(--ledger-rule);
+      --border-soft: var(--ledger-rule);
+      --accent: var(--ledger-accent);
+      --accent-bg: var(--ledger-accent-soft);
+      --warn: var(--ledger-warn);
+      --warn-bg: var(--ledger-warn-bg);
+      --alert: var(--ledger-alert);
+      --alert-bg: var(--ledger-alert-bg);
+      --mono: var(--ledger-mono);
+      --sans: var(--ledger-sans);
+      --serif: var(--ledger-serif);
     }
     * { box-sizing: border-box; }
     body {
@@ -259,24 +261,25 @@ export function renderAdminHtml(
       background: var(--paper);
       color: var(--ink);
       font-family: var(--sans);
-      font-size: 14px;
-      line-height: 1.48;
+      font-size: 14.5px;
+      line-height: 1.52;
+      font-variant-numeric: tabular-nums;
     }
     a { color: var(--ink); }
     a:hover { color: var(--accent); }
     .topbar {
-      background: var(--ink);
-      color: #fff;
-      padding: 12px 24px;
+      background: var(--card);
+      color: var(--ink);
+      padding: 14px 24px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 14px;
       position: sticky;
       top: 0;
       z-index: 30;
-      border-bottom: 3px solid #000;
+      border-bottom: 5px double var(--ink);
     }
     .brand {
       display: flex;
@@ -284,22 +287,19 @@ export function renderAdminHtml(
       gap: 12px;
     }
     .brand svg {
-      background: #fff;
-      padding: 2px 4px;
-      border-radius: 2px;
+      flex-shrink: 0;
     }
     .brand-title {
       font-family: var(--serif);
-      font-size: 20px;
+      font-size: 24px;
       font-weight: 700;
-      letter-spacing: -0.01em;
+      line-height: 1.05;
+      letter-spacing: -0.02em;
     }
     .brand-sub {
-      font-family: var(--mono);
-      font-size: 11px;
-      color: #ccc;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 2px;
     }
     .nav-actions {
       display: flex;
@@ -308,39 +308,41 @@ export function renderAdminHtml(
       gap: 8px;
     }
     .nav-link, .btn {
-      font-family: var(--mono);
-      font-size: 12px;
-      font-weight: 600;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 500;
       text-decoration: none;
       padding: 6px 11px;
-      border: 1.5px solid #555;
-      color: #fff;
-      background: #222;
-      border-radius: 3px;
+      border: 1px solid var(--border);
+      color: var(--ink);
+      background: var(--card);
+      border-radius: 5px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
     }
     .nav-link:hover, .btn:hover {
-      background: #383838;
-      color: #fff;
-      border-color: #888;
+      background: var(--ledger-surface);
+      color: var(--ink);
+      border-color: var(--ink);
     }
     .btn-primary {
-      background: #fff;
-      color: #000;
-      border-color: #fff;
-      font-weight: 700;
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+      font-weight: 600;
     }
     .btn-primary:hover {
-      background: #e3dfd5;
-      color: #000;
+      background: var(--ledger-accent-hover);
+      border-color: var(--ledger-accent-hover);
+      color: #ffffff;
     }
     .container {
-      max-width: 1380px;
+      max-width: 1320px;
       margin: 0 auto;
-      padding: 20px 24px 64px;
+      padding: 22px 24px 64px;
     }
     .subnav {
       display: flex;
@@ -350,7 +352,7 @@ export function renderAdminHtml(
       gap: 12px;
       padding: 12px 16px;
       background: var(--card);
-      border: 2px solid var(--border);
+      border: 1px solid var(--border);
       margin-bottom: 18px;
     }
     .jump-links {
@@ -358,15 +360,16 @@ export function renderAdminHtml(
       flex-wrap: wrap;
       gap: 8px;
       align-items: center;
-      font-family: var(--mono);
-      font-size: 12px;
+      font-size: 13px;
     }
     .jump-links a {
       text-decoration: none;
-      padding: 4px 9px;
-      background: var(--paper);
-      border: 1px solid var(--border-soft);
-      font-weight: 600;
+      padding: 4px 10px;
+      background: var(--ledger-surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-weight: 500;
+      transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
     }
     .jump-links a:hover {
       border-color: var(--ink);
@@ -375,16 +378,18 @@ export function renderAdminHtml(
       display: flex;
       align-items: center;
       gap: 8px;
-      flex: 1;
+      flex: 1 1 240px;
+      min-width: 240px;
       max-width: 420px;
     }
     .filter-input {
       width: 100%;
-      padding: 6px 10px;
-      font-family: var(--mono);
-      font-size: 12px;
-      border: 1.5px solid var(--border);
-      background: #fff;
+      padding: 7px 11px;
+      font-family: var(--sans);
+      font-size: 13.5px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink);
     }
     .kpi-grid {
       display: grid;
@@ -394,22 +399,20 @@ export function renderAdminHtml(
     }
     .kpi-card {
       background: var(--card);
-      border: 2px solid var(--border);
+      border: 1px solid var(--border);
       padding: 14px 16px;
       display: flex;
       flex-direction: column;
       gap: 6px;
     }
     .kpi-label {
-      font-family: var(--mono);
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
+      font-size: 13px;
+      font-weight: 600;
       color: var(--muted);
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 6px;
     }
     .kpi-value {
       font-family: var(--serif);
@@ -418,38 +421,36 @@ export function renderAdminHtml(
       line-height: 1.15;
     }
     .kpi-meta {
-      font-family: var(--mono);
-      font-size: 11.5px;
+      font-size: 13px;
       color: var(--muted);
     }
     .badge {
       display: inline-block;
-      font-family: var(--mono);
-      font-size: 10.5px;
+      font-family: var(--sans);
+      font-size: 11px;
       font-weight: 700;
-      padding: 2px 6px;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      border-radius: 2px;
+      padding: 2px 7px;
+      letter-spacing: 0.03em;
+      border-radius: 3px;
       border: 1px solid transparent;
       white-space: nowrap;
     }
-    .badge-ok { background: var(--accent-bg); color: var(--accent); border-color: #9ec5b5; }
-    .badge-warn { background: var(--warn-bg); color: var(--warn); border-color: #e6c677; }
-    .badge-alert { background: var(--alert-bg); color: var(--alert); border-color: #e29d9a; }
-    .badge-ink { background: var(--ink); color: #fff; }
-    .badge-accent { background: var(--accent); color: #fff; }
-    .badge-muted { background: #eae6dc; color: #3d3b36; border-color: #ccc6b8; }
+    .badge-ok { background: var(--accent-bg); color: var(--accent); border-color: #b7d2c6; }
+    .badge-warn { background: var(--warn-bg); color: var(--warn); border-color: var(--ledger-warn-border); }
+    .badge-alert { background: var(--alert-bg); color: var(--alert); border-color: var(--ledger-alert-border); }
+    .badge-ink { background: var(--ink); color: #ffffff; }
+    .badge-accent { background: var(--accent); color: #ffffff; }
+    .badge-muted { background: var(--ledger-surface); color: var(--muted); border-color: var(--border); }
 
     .section {
       background: var(--card);
-      border: 2px solid var(--border);
+      border: 1px solid var(--border);
       margin-bottom: 22px;
     }
     .section-header {
-      padding: 12px 18px;
-      border-bottom: 2px solid var(--border);
-      background: #efebe0;
+      padding: 13px 18px;
+      border-bottom: 1.5px solid var(--ink);
+      background: var(--ledger-surface);
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
@@ -459,48 +460,44 @@ export function renderAdminHtml(
     .section-title {
       margin: 0;
       font-family: var(--serif);
-      font-size: 19px;
+      font-size: 20px;
       font-weight: 700;
       display: flex;
       align-items: center;
       gap: 10px;
     }
     .section-body {
-      padding: 16px 18px;
+      padding: 18px;
     }
     .notice-bar {
-      padding: 10px 14px;
+      padding: 11px 16px;
       background: var(--warn-bg);
-      border: 1px solid #e6c677;
+      border-left: 4px solid var(--warn);
       color: #5c3702;
-      font-family: var(--mono);
-      font-size: 12px;
+      font-size: 13.5px;
       margin-bottom: 18px;
     }
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 13px;
+      font-size: 13.5px;
     }
     th, td {
       text-align: left;
       vertical-align: top;
-      padding: 9px 10px;
-      border-bottom: 1px solid var(--border-soft);
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
     }
     th {
-      font-family: var(--mono);
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
+      font-family: var(--sans);
+      font-size: 12.5px;
+      font-weight: 600;
       color: var(--muted);
-      background: #faf8f3;
-      border-bottom: 1.5px solid var(--border);
+      background: var(--paper);
+      border-bottom: 1.5px solid var(--ink);
     }
     tr:last-child td { border-bottom: none; }
-    .table-scroll {
-      overflow-x: auto;
-    }
+    .table-scroll { overflow-x: auto; }
     .two-col {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
@@ -512,13 +509,11 @@ export function renderAdminHtml(
       gap: 14px;
     }
     .item-card {
-      border: 1.5px solid var(--border-soft);
-      padding: 12px 14px;
-      background: #fcfbf8;
+      border: 1px solid var(--border);
+      padding: 13px 15px;
+      background: var(--paper);
     }
-    .item-card + .item-card {
-      margin-top: 10px;
-    }
+    .item-card + .item-card { margin-top: 10px; }
     .item-header {
       display: flex;
       justify-content: space-between;
@@ -527,13 +522,14 @@ export function renderAdminHtml(
       margin-bottom: 6px;
     }
     .item-title {
+      font-family: var(--serif);
       font-weight: 700;
-      font-size: 14.5px;
+      font-size: 16px;
       line-height: 1.25;
     }
     .item-url {
       font-family: var(--mono);
-      font-size: 11.5px;
+      font-size: 12px;
       color: var(--muted);
       word-break: break-all;
       display: block;
@@ -545,37 +541,33 @@ export function renderAdminHtml(
     }
     .excerpt-list li {
       margin-bottom: 6px;
-      font-size: 13px;
-      color: #222;
+      font-size: 13.5px;
+      color: var(--ink);
     }
     .excerpt-list li:last-child { margin-bottom: 0; }
     .meta-kv {
-      font-family: var(--mono);
-      font-size: 12px;
-      background: #f5f2ea;
-      border: 1px solid var(--border-soft);
-      padding: 9px 12px;
+      font-size: 13px;
+      background: var(--ledger-surface);
+      border: 1px solid var(--border);
+      padding: 10px 12px;
       margin-bottom: 12px;
     }
-    .prob-row {
-      margin-bottom: 10px;
-    }
+    .prob-row { margin-bottom: 10px; }
     .prob-top {
       display: flex;
       justify-content: space-between;
-      font-family: var(--mono);
-      font-size: 12px;
+      font-size: 13px;
       margin-bottom: 4px;
     }
     .prob-track {
       height: 10px;
-      background: #e7e2d6;
-      border: 1px solid #bdb6a5;
+      background: var(--ledger-surface);
+      border: 1px solid var(--border);
       position: relative;
     }
     .prob-fill {
       height: 100%;
-      background: var(--ink);
+      background: var(--accent);
     }
     .prob-thresh {
       position: absolute;
@@ -586,25 +578,24 @@ export function renderAdminHtml(
     }
     details {
       margin-top: 10px;
-      border: 1px solid var(--border-soft);
-      background: #faf8f3;
+      border: 1px solid var(--border);
+      background: var(--paper);
     }
     summary {
       cursor: pointer;
-      padding: 8px 12px;
-      font-family: var(--mono);
-      font-size: 12px;
-      font-weight: 700;
+      padding: 9px 12px;
+      font-size: 13px;
+      font-weight: 600;
     }
     pre {
       margin: 0;
       padding: 12px;
       overflow-x: auto;
       font-family: var(--mono);
-      font-size: 11.5px;
-      line-height: 1.4;
-      background: #171716;
-      color: #f1efe8;
+      font-size: 12px;
+      line-height: 1.45;
+      background: var(--ink);
+      color: #f4f4f1;
       max-height: 460px;
     }
     .pill-row {
@@ -614,68 +605,65 @@ export function renderAdminHtml(
       margin-top: 6px;
     }
     .pill-link {
-      font-family: var(--mono);
-      font-size: 11px;
-      padding: 3px 8px;
+      font-size: 12.5px;
+      padding: 4px 9px;
       border: 1px solid var(--border);
+      border-radius: 4px;
       text-decoration: none;
-      background: #fff;
+      background: var(--card);
     }
     .pill-link.active {
-      background: var(--ink);
-      color: #fff;
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
     }
-    .hidden-by-filter {
-      display: none !important;
-    }
-    /* 3-Tab Backend Navigation */
+    .hidden-by-filter { display: none !important; }
+    /* Ledger Underline Tabs */
     .admin-tabs {
       display: flex;
       flex-wrap: wrap;
-      gap: 0;
-      border-bottom: 2px solid var(--border);
-      margin-bottom: 18px;
+      gap: 6px;
+      border-bottom: 1.5px solid var(--border);
+      margin-bottom: 20px;
     }
     .admin-tab-btn {
-      font-family: var(--mono);
-      font-size: 13px;
-      font-weight: 700;
-      padding: 10px 18px;
-      background: #e9e4d7;
-      color: var(--ink);
-      border: 2px solid var(--border);
-      border-bottom: none;
-      margin-right: 6px;
+      font-family: var(--sans);
+      font-size: 14px;
+      font-weight: 600;
+      padding: 10px 16px;
+      background: transparent;
+      color: var(--muted);
+      border: 0;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1.5px;
       cursor: pointer;
+      transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
     }
+    .admin-tab-btn:hover { color: var(--ink); }
     .admin-tab-btn.active {
-      background: var(--card);
-      position: relative;
-      top: 2px;
-      padding-bottom: 12px;
+      color: var(--accent);
+      border-bottom-color: var(--accent);
     }
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
-    /* Source Health Strip */
     .health-strip {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 10px;
+      gap: 12px;
       margin-bottom: 18px;
     }
     .health-item {
       background: var(--card);
-      border: 1.5px solid var(--border);
-      padding: 9px 12px;
+      border: 1px solid var(--border);
+      padding: 11px 14px;
       display: flex;
       align-items: center;
       gap: 10px;
-      font-family: var(--mono);
-      font-size: 12px;
+      font-size: 13px;
     }
     .health-check {
-      width: 22px;
-      height: 22px;
+      width: 24px;
+      height: 24px;
       border-radius: 50%;
       display: inline-flex;
       align-items: center;
@@ -683,10 +671,9 @@ export function renderAdminHtml(
       font-weight: 700;
       flex-shrink: 0;
     }
-    .health-ok { background: var(--accent-bg); color: var(--accent); border: 1px solid #9ec5b5; }
-    .health-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #e6c677; }
-    .health-err { background: var(--alert-bg); color: var(--alert); border: 1px solid #e29d9a; }
-    /* Calendar & Newsletter Controls */
+    .health-ok { background: var(--accent-bg); color: var(--accent); border: 1px solid #b7d2c6; }
+    .health-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--ledger-warn-border); }
+    .health-err { background: var(--alert-bg); color: var(--alert); border: 1px solid var(--ledger-alert-border); }
     .toolbar-row {
       display: flex;
       flex-wrap: wrap;
@@ -697,43 +684,48 @@ export function renderAdminHtml(
     }
     .btn-dark {
       background: var(--ink);
-      color: #fff;
+      color: #ffffff;
       border-color: var(--ink);
     }
-    .btn-dark:hover { background: #333; }
+    .btn-dark:hover { background: #2b2d30; color: #ffffff; }
     .btn-sm {
-      font-family: var(--mono);
-      font-size: 11px;
-      font-weight: 700;
-      padding: 4px 8px;
+      font-family: var(--sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 5px 10px;
       border: 1px solid var(--border);
-      background: #fff;
+      border-radius: 4px;
+      background: var(--card);
       color: var(--ink);
       cursor: pointer;
-      border-radius: 2px;
+      transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .btn-sm:hover { background: #efebe0; }
-    .btn-sm.btn-approve { border-color: #9ec5b5; background: var(--accent-bg); color: var(--accent); }
-    .btn-sm.btn-hide { border-color: #e29d9a; background: var(--alert-bg); color: var(--alert); }
-    .btn-sm.btn-pin { border-color: var(--ink); background: var(--ink); color: #fff; }
+    .btn-sm:hover { background: var(--ledger-surface); border-color: var(--ink); }
+    .btn-sm.btn-approve { border-color: #b7d2c6; background: var(--accent-bg); color: var(--accent); }
+    .btn-sm.btn-hide { border-color: var(--ledger-alert-border); background: var(--alert-bg); color: var(--alert); }
+    .btn-sm.btn-pin { border-color: var(--ink); background: var(--ink); color: #ffffff; }
     .pill-btn {
-      font-family: var(--mono);
-      font-size: 11.5px;
-      font-weight: 700;
-      padding: 5px 11px;
-      border: 1.5px solid var(--border);
-      background: #fff;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--card);
       color: var(--ink);
       cursor: pointer;
     }
-    .pill-btn.active { background: var(--ink); color: #fff; }
+    .pill-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
     .status-toast {
-      font-family: var(--mono);
-      font-size: 12px;
-      padding: 8px 12px;
-      border: 1.5px solid var(--border);
-      background: #efebe0;
-      margin-bottom: 12px;
+      font-size: 13.5px;
+      padding: 10px 14px;
+      border-left: 4px solid var(--accent);
+      background: var(--ledger-surface);
+      margin-bottom: 14px;
       display: none;
     }
     .status-toast.visible { display: block; }
@@ -745,24 +737,21 @@ export function renderAdminHtml(
     .form-field { display: flex; flex-direction: column; gap: 4px; }
     .form-field.full { grid-column: 1 / -1; }
     .form-field label {
-      font-family: var(--mono);
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
+      font-size: 13px;
+      font-weight: 600;
       color: var(--muted);
       display: flex;
       justify-content: space-between;
     }
     .form-field input, .form-field select, .form-field textarea {
       font-family: var(--sans);
-      font-size: 13.5px;
-      padding: 7px 10px;
-      border: 1.5px solid var(--border);
-      background: #fff;
+      font-size: 14px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink);
     }
-    .form-field label:has(input[type="checkbox"]) {
-      justify-content: flex-start;
-    }
+    .form-field label:has(input[type="checkbox"]) { justify-content: flex-start; }
     .form-field input[type="checkbox"] {
       width: auto;
       padding: 0;
@@ -771,7 +760,7 @@ export function renderAdminHtml(
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(20, 20, 19, 0.62);
+      background: rgba(17, 18, 20, 0.58);
       display: none;
       align-items: center;
       justify-content: center;
@@ -785,23 +774,24 @@ export function renderAdminHtml(
       max-height: 90vh;
       overflow-y: auto;
       background: var(--card);
-      border: 2.5px solid var(--border);
-      padding: 18px 20px;
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--ink);
+      padding: 20px 22px;
     }
     .modal-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
       padding-bottom: 10px;
-      border-bottom: 1.5px solid var(--border-soft);
+      border-bottom: 1px solid var(--border);
       margin-bottom: 14px;
     }
-    .modal-head h3 { margin: 0; font-family: var(--serif); font-size: 19px; }
+    .modal-head h3 { margin: 0; font-family: var(--serif); font-size: 20px; }
     .nl-preview-frame {
       width: 100%;
       min-height: 460px;
-      border: 1.5px solid var(--border);
-      background: #fff;
+      border: 1px solid var(--border);
+      background: #ffffff;
     }
     @media (max-width: 760px) {
       .two-col, .three-col, .form-grid { grid-template-columns: 1fr; }
@@ -812,32 +802,33 @@ export function renderAdminHtml(
 <body>
   <header class="topbar">
     <div class="brand">
-      ${renderCoveredBridgeEmblemSvg(54, 24)}
+      ${renderCoveredBridgeEmblemSvg(56, 24)}
       <div>
-        <div class="brand-title">The Cornwall Dispatch — Pressroom Admin</div>
-        <div class="brand-sub">Full Parallel Extraction Inspector &amp; Run History</div>
+        <div class="brand-title">The Cornwall Dispatch · Pressroom Admin</div>
+        <div class="brand-sub">Parallel Extraction Inspector, Calendar Curation, and Weekly Newsletter</div>
       </div>
     </div>
     <div class="nav-actions">
-      <a class="nav-link" href="/whats-on">What's Happening</a>
-      <a class="nav-link" href="/?frame=1">1-Bit Simulator</a>
+      <a class="nav-link" href="/whats-on">What's happening</a>
+      <a class="nav-link" href="/?frame=1">E-ink simulator</a>
+      <a class="nav-link" href="/mockups">Design system</a>
       <a class="nav-link" href="/">Raw 800×480</a>
       <a class="nav-link" href="/admin?format=json">Admin JSON</a>
       <a class="nav-link" href="/api/state">Edition JSON</a>
       <a class="nav-link" href="/api/chronicle">Chronicle JSON</a>
-      <form method="POST" action="/api/admin" style="margin:0;display:inline-flex;gap:6px;align-items:center;" onsubmit="const b=this.querySelector('button');if(b){b.disabled=true;b.textContent='Extracting…';}">
+      <form method="POST" action="/api/admin" style="margin:0;display:inline-flex;gap:8px;align-items:center;" onsubmit="const b=this.querySelector('button');if(b){b.disabled=true;b.textContent='Extracting...';}">
         <input type="hidden" name="refresh" value="1" />
         ${activeDayOverride ? `<input type="hidden" name="daypart" value="${escapeHtml(activeDayOverride)}" />` : ''}
-        <label style="font-family:var(--mono);font-size:11px;display:inline-flex;align-items:center;gap:4px;color:#ddd;cursor:pointer;" title="Also clear cached Cornwall Chronicle PDF digest and re-parse">
+        <label style="font-size:13px;display:inline-flex;align-items:center;gap:4px;color:var(--muted);cursor:pointer;" title="Also clear cached Cornwall Chronicle PDF digest and re-parse">
           <input type="checkbox" name="refreshChronicle" value="1" /> +PDF
         </label>
-        <button type="submit" class="btn btn-primary">&#x21bb; Re-Extract &amp; Synthesize</button>
+        <button type="submit" class="btn btn-primary">&#x21bb; Re-extract and synthesize</button>
       </form>
       ${
         options?.authEnabled
           ? `<form method="POST" action="/api/admin" style="margin:0;">
               <input type="hidden" name="action" value="logout" />
-              <button type="submit" class="nav-link">Sign Out</button>
+              <button type="submit" class="nav-link">Sign out</button>
             </form>`
           : ''
       }
@@ -923,8 +914,8 @@ export function renderAdminHtml(
           <span>Parallel Pipeline</span>
           ${
             currentView.parallelConfigured
-              ? `<span class="badge badge-ok">API KEY CONFIGURED</span>`
-              : `<span class="badge badge-warn">NO API KEY (FALLBACK)</span>`
+              ? `<span class="badge badge-ok">PARALLEL ACTIVE</span>`
+              : `<span class="badge badge-alert">PARALLEL REQUIRED</span>`
           }
         </div>
         <div class="kpi-value">${currentView.totalElapsedMs.toLocaleString()} ms</div>
@@ -1642,7 +1633,7 @@ export function renderAdminHtml(
           </h2>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
             <button type="button" id="btn-run-ingest" class="btn btn-dark">&#x21bb; Run Weekly Ingestion</button>
-            <button type="button" id="btn-open-add-event" class="btn btn-primary" style="border-color:var(--ink);">+ Add Event</button>
+            <button type="button" id="btn-open-add-event" class="btn btn-primary">+ Add Event</button>
           </div>
         </div>
         <div class="section-body">
@@ -1692,7 +1683,7 @@ export function renderAdminHtml(
           </h2>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
             <button type="button" id="btn-src-run-ingest" class="btn btn-dark">&#x21bb; Ingest Enabled Feeds</button>
-            <button type="button" id="btn-open-add-feed" class="btn btn-primary" style="border-color:var(--ink);">+ Add Feed</button>
+            <button type="button" id="btn-open-add-feed" class="btn btn-primary">+ Add Feed</button>
           </div>
         </div>
         <div class="section-body">
@@ -1743,8 +1734,8 @@ export function renderAdminHtml(
               <input id="nl-week-input" type="week" style="font-family:var(--mono);font-size:12px;padding:4px 8px;border:1.5px solid var(--border);margin-left:4px;" />
             </label>
             <button type="button" id="btn-nl-generate" class="btn btn-dark">&#x2728; Generate Draft</button>
-            <button type="button" id="btn-nl-save" class="btn btn-primary" style="border-color:var(--ink);">Save Edits</button>
-            <button type="button" id="btn-nl-publish" class="btn" style="background:var(--accent);border-color:var(--accent);">Mark Published</button>
+            <button type="button" id="btn-nl-save" class="btn btn-primary">Save Edits</button>
+            <button type="button" id="btn-nl-publish" class="btn btn-primary">Mark Published</button>
           </div>
         </div>
         <div class="section-body">

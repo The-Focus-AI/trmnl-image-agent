@@ -1,6 +1,6 @@
 # Distilled Decisions — The Cornwall Dispatch
 
-Updated: `2026-11-25T20:05:00Z` · Source transcript: `7df20fcb-26a0-4457-81ae-694ac5819264` (evolving `a2489e95-1df2-4292-a0b5-a3e5b5470dc6`, `f69d1871-e7ff-451e-8833-418278e0f6b8`) · Machine-readable: [decisions.json](./decisions.json)
+Updated: `2026-11-26T15:36:00Z` · Source transcript: `af6e5795-3e51-470a-8a83-4c651892a309` (evolving `a2489e95-1df2-4292-a0b5-a3e5b5470dc6`, `f69d1871-e7ff-451e-8833-418278e0f6b8`, `7df20fcb-26a0-4457-81ae-694ac5819264`) · Machine-readable: [decisions.json](./decisions.json)
 
 ## D-1 · Replace hourly GitHub Pages PNG commits with a stateless Vercel HTML endpoint
 
@@ -127,14 +127,40 @@ Updated: `2026-11-25T20:05:00Z` · Source transcript: `7df20fcb-26a0-4457-81ae-6
   - **person**: Asked to research local area Instagram accounts and small businesses to surface what is happening around town.
   - **coding_agent (`antigravity`)**: Compiled the Cornwall and Region 1 directory and recommended official-website Parallel extraction plus a lightweight admin check-in queue rather than Instagram DOM scraping or Meta oEmbed.
 
-## D-16 · Default pure-synthesis `parallelChatJson` calls to model `'speed'` (pending live `json_schema` verification)
+## D-16 · Default pure-synthesis `parallelChatJson` calls to model `'speed'`
 
-- **Type / Outcome**: `risk` -> `accepted_risk` · **Credit**: `coding_agent` (`antigravity`) · **Anchor**: [parallel.ts](../../src/sources/parallel.ts)
+- **Type / Outcome**: `risk` -> `decided` · **Credit**: `coding_agent` (`antigravity`) · **Anchor**: [parallel.ts](../../src/sources/parallel.ts)
 - **Summary**: Switched pure JSON synthesis calls in `parallelChatJson`, `chronicle.ts`, and `synthesize.ts` from `'lite'` to `'speed'` to cut synthesis latency and avoid Vercel 60s timeouts on cold Chronicle misses, and wired `hasSchoolDisruption >= 0.7` into `hasUrgentBanner`.
-- **Resolution**: Unit tests mock Parallel, and prior live notes in `learnings.md` flagged that `/v1beta/chat/completions` `json_schema` previously required `'lite'`/`'base'`/`'core'`, so live Parallel verification is tracked in Open Callouts before production deploy.
+- **Resolution**: Live end-to-end verification under `mise run dev` confirmed Parallel `/v1beta/chat/completions` succeeds with strict `json_schema` on model `'speed'` alongside `/v1/extract`, `/v1/search`, and `/v1/decisions`.
+- **Thread**:
+  - **coding_agent (`antigravity`)**: Verified live against `api.parallel.ai` during Thanksgiving morning synthesis (`copyProvider='parallel'`, `model='speed'`, `decisionProvider='parallel'`).
 
 ## D-17 · Defer public self-serve Local Spotlight submission form and optional Instagram Graph API connector to follow-up
 
 - **Type / Outcome**: `choice` -> `follow_up` · **Credit**: `person` · **Anchor**: [whats-on.ts](../../src/render/whats-on.ts)
-- **Summary**: Shipped the public `/whats-on` view and 3-tab `/admin` backend (`Pressroom`, `Community Calendar`, `Weekly Newsletter`) first, leaving a public magic-link business check-in form and optional consenting Instagram Graph API pull for a subsequent pass.
+- **Summary**: Shipped the public `/whats-on` view and multi-tab `/admin` backend first, leaving a public magic-link business check-in form and optional consenting Instagram Graph API pull for a subsequent pass.
 - **Resolution**: Keeps initial scope focused on weekly calendar curation, `/whats-on` visibility, and newsletter generation while preserving a clean extension point in `/admin`.
+
+## D-18 · Adopt The Cornwall Ledger as the canonical web, email, admin, and preview-frame design system while preserving the 1-bit `800×480` e-ink canvas
+
+- **Type / Outcome**: `choice` -> `decided` · **Credit**: `person` · **Anchor**: [DESIGN.md](../../DESIGN.md)
+- **Summary**: Explored ten distinct newspaper and newsletter designs in `/mockups` and standardized `/whats-on`, `/admin`, the weekly email newsletter, and the desktop `/?frame=1` preview bezel on **The Cornwall Ledger** tokens ([ledger-tokens.ts](../../src/design/ledger-tokens.ts)) and [DESIGN.md](../../DESIGN.md), while keeping the raw `800×480` 1-bit TRMNL `.screen` canvas untouched per ADR 0002.
+- **Resolution**: The Cornwall Ledger's `Newsreader` + `Inter` broadsheet hierarchy and hemlock accents translate cleanly across multi-column web pages, `/admin` tables, and `620px` table-based emails without compromising counter-distance legibility on the 1-bit e-ink hardware.
+- **Thread**:
+  - **coding_agent (`antigravity`)**: Built ten distinct web newspaper and matching `600px–640px` email newsletter mockups with bespoke editorial artwork at `/mockups`.
+  - **person**: Selected The Cornwall Ledger design and asked to write `DESIGN.md` and implement it consistently across all web and newsletter surfaces.
+
+## D-19 · Remove all deterministic and synthetic fallbacks so live Parallel Web Systems and NWS feeds are strictly required
+
+- **Type / Outcome**: `choice` -> `decided` · **Credit**: `person` · **Anchor**: [parallel.ts](../../src/sources/parallel.ts)
+- **Summary**: Removed deterministic decision routing, canned copy builders, empty-key silent skips, and hardcoded mockup/weather/river fallback datasets across `parallel.ts`, `weather.ts`, `chronicle.ts`, `synthesize.ts`, `ingest.ts`, `newsletter.ts`, and `mockups/data.ts`, failing loudly with `ParallelRequiredError` (HTTP `503` locally) when `PARALLEL_API_KEY` is missing or upstream calls fail.
+- **Resolution**: Silent fallbacks masked a missing `PARALLEL_API_KEY` during bare `pnpm run dev` runs and fabricated placeholder copy and river numbers instead of exposing real upstream failures.
+- **Thread**:
+  - **coding_agent (`antigravity`)**: Explained that bare `pnpm run dev` lacked `fnox` runtime secrets, causing Parallel steps to fall back deterministically while NWS/USGS stayed live.
+  - **person**: Rejected all synthetic and deterministic fallback behavior so the system only shows real Parallel-powered output or fails explicitly.
+
+## D-20 · Serve mockup artwork under `/mockup-assets/` outside `/mockups/:slug` to avoid Vercel rewrite collisions
+
+- **Type / Outcome**: `choice` -> `decided` · **Credit**: `coding_agent` (`antigravity`) · **Anchor**: [vercel.json](../../vercel.json)
+- **Summary**: Placed generated PNG editorial illustrations under `public/mockup-assets/` (`/mockup-assets/*.png`) rather than inside `public/mockups/`, because `vercel.json` and `src/dev.ts` route `/mockups/:slug` to `/api/mockups?edition=:slug`.
+- **Resolution**: Keeps static PNG serving cleanly separated from dynamic edition slugs without needing complex path-exclusion rewrite rules.

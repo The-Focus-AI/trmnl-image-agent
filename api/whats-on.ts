@@ -5,6 +5,7 @@ import {
   type WhatsOnEvent,
   type WhatsOnPageProps,
 } from '../src/render/whats-on.js';
+import { buildStorefrontFullView } from '../src/synthesize.js';
 import type { FullDataView } from '../src/types.js';
 
 async function loadApprovedCalendarEvents(origin: string): Promise<WhatsOnEvent[] | null> {
@@ -45,30 +46,10 @@ async function loadApprovedCalendarEvents(origin: string): Promise<WhatsOnEvent[
   return null;
 }
 
-async function loadFullViewWithFallback(origin: string): Promise<FullDataView | null> {
-  try {
-    const latest = await getLatestFullDataView();
-    if (latest) return latest;
-  } catch {
-    // Fall through to /api/state
-  }
-
-  try {
-    const res = await fetch(`${origin}/api/state`, {
-      headers: { Accept: 'application/json' },
-    });
-    if (res.ok) {
-      const data = (await res.json()) as
-        | FullDataView
-        | { currentView?: FullDataView };
-      if (data && 'edition' in data) return data;
-      if (data && 'currentView' in data && data.currentView) return data.currentView;
-    }
-  } catch {
-    // Ignore
-  }
-
-  return null;
+async function loadFullViewLiveOrPersisted(origin: string): Promise<FullDataView> {
+  const latest = await getLatestFullDataView();
+  if (latest) return latest;
+  return buildStorefrontFullView({ requestOrigin: origin, trigger: 'live-miss' });
 }
 
 function mapChronicleFallbackEvents(fullView: FullDataView | null): WhatsOnEvent[] {
@@ -93,7 +74,7 @@ export async function GET(request: Request): Promise<Response> {
   const format = url.searchParams.get('format');
 
   const [fullView, storeEvents] = await Promise.all([
-    loadFullViewWithFallback(url.origin),
+    loadFullViewLiveOrPersisted(url.origin),
     loadApprovedCalendarEvents(url.origin),
   ]);
 

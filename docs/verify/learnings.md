@@ -12,8 +12,8 @@ Operational quirks, API limits, and CLI recipes discovered while building and ev
   - Caching `chatUsesBearer` and creating a fresh `AbortController` on each retry attempt in [src/sources/parallel.ts](../../src/sources/parallel.ts) prevents burning a double handshake against the same timeout timer on every chat call.
 - **`/v1/decisions` Yes/No predicate type is `noul`, not `boolean`**:
   - Passing `type: "boolean"` to `POST https://api.parallel.ai/v1/decisions` fails schema validation. Yes/No predicates must declare `type: "noul"` and inspect `decision.answer?.noul === "yes"` ([src/sources/parallel.ts](../../src/sources/parallel.ts)).
-- **`/v1beta/chat/completions` structured `json_schema` 20k-char message ceiling**:
-  - Strict `response_format: { type: "json_schema", json_schema: { name, schema } }` is supported on `model: "lite"`, `"base"`, and `"core"` (not `"speed"`), with a hard **20,000-character ceiling** per message (`HTTP 400` above 20k). Monthly *Cornwall Chronicle* issues run ~30,000 characters across 7–8 pages, so [src/sources/chronicle.ts](../../src/sources/chronicle.ts) batches content under `16,000` characters across two specialized schemas (`CHRONICLE_EVENTS_SCHEMA` and `CHRONICLE_EDITORIAL_SCHEMA`), and [src/synthesize.ts](../../src/synthesize.ts) caps serialized prompt context at `16,500` characters.
+- **`/v1beta/chat/completions` structured `json_schema` 20k-char message ceiling & `speed` support**:
+  - Strict `response_format: { type: "json_schema", json_schema: { name, schema } }` works on `model: "speed"` as well as `"lite"`, `"base"`, and `"core"` (verified live via `mise run dev` against `api.parallel.ai`), with a hard **20,000-character ceiling** per message (`HTTP 400` above 20k). Monthly *Cornwall Chronicle* issues run ~30,000 characters across 7–8 pages, so [src/sources/chronicle.ts](../../src/sources/chronicle.ts) batches content under `16,000` characters across two specialized schemas (`CHRONICLE_EVENTS_SCHEMA` and `CHRONICLE_EDITORIAL_SCHEMA`), and [src/synthesize.ts](../../src/synthesize.ts) caps serialized prompt context at `16,500` characters.
 - **Parallel Task API (`/v1/tasks/runs`) latency vs Vercel `maxDuration: 60`**:
   - Parallel's async Task API supports `output_schema` directly on URLs/PDFs, but its `p50: 45s` / `p90: 90s` runtime exceeds synchronous Vercel function budgets (`maxDuration: 60`). Synchronous `/v1/extract` + two-track `/v1beta/chat/completions` completes well inside budget.
 
@@ -64,3 +64,12 @@ Operational quirks, API limits, and CLI recipes discovered while building and ev
   - Vercel Cron triggers invoke endpoints with HTTP `GET` (not `POST`), so scheduled ingestion handlers like [api/calendar-ingest.ts](../../api/calendar-ingest.ts) must export `GET` alongside `POST`.
 - **Meta oEmbed & Instagram Basic Display limitations**:
   - Meta's Basic Display API is shut down, and Meta oEmbed strips `author_name`, `author_url`, and `thumbnail_url` from responses. Automated Instagram caption pulls require consenting Business/Creator accounts via the official Instagram Graph API (`instagram_business_basic`), whereas micro-businesses without sites are best served via official-site Parallel `/v1/extract` or an admin check-in queue.
+
+## 5. Local Dev Secrets, Mockup Assets & Strict Parallel Startup
+
+- **Always run local dev via `mise run dev` (never bare `pnpm run dev`)**:
+  - Bare `pnpm run dev` does not invoke `fnox --profile runtime exec -- pnpm run dev`, leaving `PARALLEL_API_KEY` unset and causing fail-loud `ParallelRequiredError` (`HTTP 503`) responses across synthesis, `/whats-on`, and `/mockups`.
+- **Keep static assets outside dynamic Vercel rewrite prefixes**:
+  - Because [vercel.json](../../vercel.json) rewrites `/mockups/:slug` to `/api/mockups?edition=:slug`, placing static artwork under `public/mockup-assets/` (`/mockup-assets/*.png`) prevents asset paths from colliding with edition slug routing.
+- **`api/state.ts` vs `api/admin.ts` JSON shapes**:
+  - `GET /api/state` returns the flat `Edition` payload directly, whereas `GET /admin?format=json` returns the full `AdminDataPayload` (`currentView`, `parallel` traces, `storage`, and `history`).

@@ -36,12 +36,29 @@ const MOHAWK_URL = 'https://www.mohawkmtn.com/snow-report/';
 
 let chatUsesBearer = false;
 
+export class ParallelRequiredError extends Error {
+  constructor(
+    message = "PARALLEL_API_KEY is required. Start locally with 'mise run dev' (fnox --profile runtime exec -- pnpm run dev) or set PARALLEL_API_KEY in Vercel.",
+  ) {
+    super(message);
+    this.name = 'ParallelRequiredError';
+  }
+}
+
+export function requireParallelApiKey(): string {
+  const apiKey = process.env.PARALLEL_API_KEY?.trim();
+  if (!apiKey) {
+    throw new ParallelRequiredError();
+  }
+  return apiKey;
+}
+
 export async function postParallelJson<T>(
   path: string,
   body: Record<string, unknown>,
   apiKey: string,
   timeoutMs = 10_000,
-): Promise<T | null> {
+): Promise<T> {
   const isChat = path.includes('/chat/completions');
   const preferBearer = isChat && (chatUsesBearer || apiKey.startsWith('pak_'));
   const serializedBody = JSON.stringify(body);
@@ -69,8 +86,9 @@ export async function postParallelJson<T>(
     }
   };
 
+  let res: Response;
   try {
-    let res = await attemptFetch(preferBearer);
+    res = await attemptFetch(preferBearer);
 
     // Accommodate pak_* or key-type auth differences with a fresh timeout budget
     if (res.status === 401 && isChat) {
@@ -80,21 +98,22 @@ export async function postParallelJson<T>(
         chatUsesBearer = nextUseBearer;
       }
     }
-
-    if (!res.ok) {
-      const txt = await res.text().catch(() => '');
-      console.warn(`[parallel] ${path} HTTP ${res.status}: ${txt.slice(0, 240)}`);
-      return null;
-    }
-    return (await res.json()) as T;
   } catch (err) {
     const reason =
       err instanceof Error && err.name === 'AbortError'
         ? `timed out after ${timeoutMs}ms`
-        : err;
-    console.warn(`[parallel] ${path} error:`, reason);
-    return null;
+        : err instanceof Error
+          ? err.message
+          : String(err);
+    throw new Error(`Parallel ${path} request failed: ${reason}`);
   }
+
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    throw new Error(`Parallel ${path} failed with HTTP ${res.status}: ${txt.slice(0, 240)}`);
+  }
+
+  return (await res.json()) as T;
 }
 
 export async function parallelChatJson<T>(params: {
@@ -104,9 +123,8 @@ export async function parallelChatJson<T>(params: {
   schema: Record<string, unknown>;
   model?: 'speed' | 'lite' | 'base' | 'core';
   timeoutMs?: number;
-}): Promise<T | null> {
-  const apiKey = process.env.PARALLEL_API_KEY?.trim();
-  if (!apiKey) return null;
+}): Promise<T> {
+  const apiKey = requireParallelApiKey();
 
   const {
     systemPrompt,
@@ -141,13 +159,16 @@ export async function parallelChatJson<T>(params: {
   );
 
   const rawContent = res?.choices?.[0]?.message?.content;
-  if (!rawContent) return null;
+  if (!rawContent) {
+    throw new Error(`Parallel ${schemaName} returned empty message content`);
+  }
 
   try {
     return JSON.parse(rawContent) as T;
   } catch (err) {
-    console.warn(`[parallel] Failed to parse ${schemaName} JSON output:`, err);
-    return null;
+    throw new Error(
+      `Parallel ${schemaName} returned invalid JSON: ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
 }
 
@@ -168,29 +189,7 @@ export async function gatherLiveLocalEvidenceDetailed(clock: LocalClock): Promis
     'West Cornwall Cornwall Bridge Litchfield County events',
   ];
 
-  const parallelKey = process.env.PARALLEL_API_KEY?.trim();
-  if (!parallelKey) {
-    return {
-      snippets: [],
-      extract: {
-        attempted: false,
-        ok: false,
-        elapsedMs: 0,
-        urls,
-        objective: extractObjective,
-        results: [],
-        failedResults: [],
-      },
-      search: {
-        attempted: false,
-        ok: false,
-        elapsedMs: 0,
-        objective: searchObjective,
-        searchQueries,
-        results: [],
-      },
-    };
-  }
+  const parallelKey = requireParallelApiKey();
 
   const extractStart = Date.now();
   const searchStart = Date.now();
@@ -414,119 +413,107 @@ export async function routeEditionWithDecisions(params: {
     liveWebSnippets: liveEvidence.slice(0, 6),
   };
 
-  const parallelKey = process.env.PARALLEL_API_KEY?.trim();
-  if (parallelKey) {
-    const questions: Record<string, unknown> = {
-      hasUrgentBanner: {
-        type: 'noul',
-        instructions:
-          'Is there an active NWS severe weather warning/advisory, a confirmed Region 1 school closure/snow day, or an extraordinary emergency in Cornwall CT today?',
-      },
-      hasSchoolDisruption: {
-        type: 'noul',
-        instructions:
-          'Does Region 1 Schools (Cornwall Consolidated School or Housatonic Valley Regional High School) have a snow day, delay, or unscheduled closure today or tomorrow?',
-      },
-      archetype: {
-        type: 'choice',
-        instructions: `Select the best-fitting 800x480 print Archetype for the ${daypart.toUpperCase()} Edition at a Cornwall storefront on ${clock.dateIso}.`,
-        criteria: ARCHETYPE_CRITERIA,
-      },
+  const parallelKey = requireParallelApiKey();
+
+  const questions: Record<string, unknown> = {
+    hasUrgentBanner: {
+      type: 'noul',
+      instructions:
+        'Is there an active NWS severe weather warning/advisory, a confirmed Region 1 school closure/snow day, or an extraordinary emergency in Cornwall CT today?',
+    },
+    hasSchoolDisruption: {
+      type: 'noul',
+      instructions:
+        'Does Region 1 Schools (Cornwall Consolidated School or Housatonic Valley Regional High School) have a snow day, delay, or unscheduled closure today or tomorrow?',
+    },
+    archetype: {
+      type: 'choice',
+      instructions: `Select the best-fitting 800x480 print Archetype for the ${daypart.toUpperCase()} Edition at a Cornwall storefront on ${clock.dateIso}.`,
+      criteria: ARCHETYPE_CRITERIA,
+    },
+  };
+
+  if (isMohawkWindowOpen(clock)) {
+    questions.isMohawkSkiOpen = {
+      type: 'noul',
+      instructions:
+        'Is Mohawk Mountain Ski Area in Cornwall CT currently open with lift-served skiing/riding trails today?',
     };
-
-    if (isMohawkWindowOpen(clock)) {
-      questions.isMohawkSkiOpen = {
-        type: 'noul',
-        instructions:
-          'Is Mohawk Mountain Ski Area in Cornwall CT currently open with lift-served skiing/riding trails today?',
-      };
-    }
-
-    if (hasMultipleSpotlights) {
-      questions.spotlight = {
-        type: 'choice',
-        instructions:
-          'Among ONLY these calendar-eligible Cornwall seasonal windows, pick the single most relevant and authentic spotlight for today.',
-        criteria: spotlightCriteria,
-      };
-    }
-
-    const startedAt = Date.now();
-    const res = await postParallelJson<any>(
-      '/v1/decisions',
-      {
-        state: sharedStateSummary,
-        questions,
-      },
-      parallelKey,
-      8500,
-    );
-    const elapsedMs = Date.now() - startedAt;
-
-    if (res?.answers) {
-      const chosenArch = String(res.answers.archetype?.choice ?? fallbackArchetype);
-      const validArch: ArchetypeId =
-        archetypeOverride ??
-        (['broadsheet', 'handbill', 'almanac', 'dispatch', 'poster'].includes(chosenArch)
-          ? (chosenArch as ArchetypeId)
-          : fallbackArchetype);
-
-      const chosenSpot = String(res.answers.spotlight?.choice ?? fallbackSpotlight);
-      const validSpot: SeasonalWindowId = eligibleWindows.some((w) => w.id === chosenSpot)
-        ? (chosenSpot as SeasonalWindowId)
-        : fallbackSpotlight;
-
-      const urgentProb = Number(
-        res.answers.hasUrgentBanner?.noul ?? res.answers.hasUrgentBanner?.probability ?? 0,
-      );
-      const skiProb = Number(
-        res.answers.isMohawkSkiOpen?.noul ?? res.answers.isMohawkSkiOpen?.probability ?? 0,
-      );
-      const schoolProb = Number(
-        res.answers.hasSchoolDisruption?.noul ??
-          res.answers.hasSchoolDisruption?.probability ??
-          0,
-      );
-
-      const citations: WebEvidenceSnippet[] = (res.citations ?? []).map((c: any) => ({
-        source: 'parallel-decisions',
-        url: String(c.url ?? ''),
-        title: String(c.title ?? 'Verified Web Source'),
-        excerpt: Array.isArray(c.excerpts) ? c.excerpts.join(' ').slice(0, 800) : '',
-      }));
-
-      const hasSchoolDisruption = schoolProb >= 0.7;
-
-      return {
-        provider: 'parallel',
-        archetype: validArch,
-        spotlightId: validSpot,
-        hasUrgentBanner: weather.alerts.length > 0 || urgentProb >= 0.75 || hasSchoolDisruption,
-        isMohawkSkiOpen: skiProb >= 0.65,
-        hasSchoolDisruption,
-        probabilities: {
-          urgent: urgentProb,
-          skiOpen: skiProb,
-          schoolDisruption: schoolProb,
-        },
-        citations,
-        elapsedMs,
-        questionsAsked: questions,
-        rawAnswers: res.answers as Record<string, unknown>,
-      };
-    }
   }
 
+  if (hasMultipleSpotlights) {
+    questions.spotlight = {
+      type: 'choice',
+      instructions:
+        'Among ONLY these calendar-eligible Cornwall seasonal windows, pick the single most relevant and authentic spotlight for today.',
+      criteria: spotlightCriteria,
+    };
+  }
+
+  const startedAt = Date.now();
+  const res = await postParallelJson<any>(
+    '/v1/decisions',
+    {
+      state: sharedStateSummary,
+      questions,
+    },
+    parallelKey,
+    8500,
+  );
+  const elapsedMs = Date.now() - startedAt;
+
+  if (!res?.answers) {
+    throw new Error('Parallel /v1/decisions returned no answers');
+  }
+
+  const chosenArch = String(res.answers.archetype?.choice ?? fallbackArchetype);
+  const validArch: ArchetypeId =
+    archetypeOverride ??
+    (['broadsheet', 'handbill', 'almanac', 'dispatch', 'poster'].includes(chosenArch)
+      ? (chosenArch as ArchetypeId)
+      : fallbackArchetype);
+
+  const chosenSpot = String(res.answers.spotlight?.choice ?? fallbackSpotlight);
+  const validSpot: SeasonalWindowId = eligibleWindows.some((w) => w.id === chosenSpot)
+    ? (chosenSpot as SeasonalWindowId)
+    : fallbackSpotlight;
+
+  const urgentProb = Number(
+    res.answers.hasUrgentBanner?.noul ?? res.answers.hasUrgentBanner?.probability ?? 0,
+  );
+  const skiProb = Number(
+    res.answers.isMohawkSkiOpen?.noul ?? res.answers.isMohawkSkiOpen?.probability ?? 0,
+  );
+  const schoolProb = Number(
+    res.answers.hasSchoolDisruption?.noul ??
+      res.answers.hasSchoolDisruption?.probability ??
+      0,
+  );
+
+  const citations: WebEvidenceSnippet[] = (res.citations ?? []).map((c: any) => ({
+    source: 'parallel-decisions',
+    url: String(c.url ?? ''),
+    title: String(c.title ?? 'Verified Web Source'),
+    excerpt: Array.isArray(c.excerpts) ? c.excerpts.join(' ').slice(0, 800) : '',
+  }));
+
+  const hasSchoolDisruption = schoolProb >= 0.7;
+
   return {
-    provider: 'deterministic',
-    archetype: fallbackArchetype,
-    spotlightId: fallbackSpotlight,
-    hasUrgentBanner: weather.alerts.length > 0,
-    isMohawkSkiOpen: false,
-    hasSchoolDisruption: false,
-    probabilities: {},
-    citations: [],
-    elapsedMs: 0,
-    rawAnswers: null,
+    provider: 'parallel',
+    archetype: validArch,
+    spotlightId: validSpot,
+    hasUrgentBanner: weather.alerts.length > 0 || urgentProb >= 0.75 || hasSchoolDisruption,
+    isMohawkSkiOpen: skiProb >= 0.65,
+    hasSchoolDisruption,
+    probabilities: {
+      urgent: urgentProb,
+      skiOpen: skiProb,
+      schoolDisruption: schoolProb,
+    },
+    citations,
+    elapsedMs,
+    questionsAsked: questions,
+    rawAnswers: res.answers as Record<string, unknown>,
   };
 }

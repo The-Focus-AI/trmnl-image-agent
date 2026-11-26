@@ -11,7 +11,8 @@ Maturity: not yet assessed
 Read these files first before changing product logic or terminology:
 
 - [GLOSSARY.md](./GLOSSARY.md) — ubiquitous domain terms (`Storefront Edition`, `Print Archetype`, `Seasonal Spotlight`, `Daypart`, `Decision Router`).
-- [docs/adr/](./docs/adr/) — architectural decision records (`0001` stateless Vercel + Parallel decisions, `0002` composable print archetypes, `0003` calendar-gated seasonal spotlight).
+- [DESIGN.md](./DESIGN.md) — **The Cornwall Ledger** visual design system, shared tokens (`src/design/ledger-tokens.ts`), and email translation rules.
+- [docs/adr/](./docs/adr/) — architectural decision records (`0001` stateless Vercel + Parallel decisions, `0002` composable print archetypes, `0003` calendar-gated seasonal spotlight, `0004` Cornwall Ledger design system).
 - [docs/testing.md](./docs/testing.md) — verification checks, preview checks, layout/latency thresholds, sign-off gates, and alerting gaps.
 
 ## Documented Architectural Exceptions

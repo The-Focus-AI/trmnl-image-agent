@@ -1,3 +1,4 @@
+import { LEDGER_FONTS_HEAD_TAGS } from '../design/ledger-tokens.js';
 import type { ArchetypeId, Daypart, Edition } from '../types.js';
 import { DISPATCH_STYLES } from './styles.js';
 import {
@@ -341,9 +342,13 @@ function renderPreviewToolbar(ed: Edition, einkSim: boolean): string {
 
   const toggleEinkHref = `?frame=1&amp;eink=${einkSim ? '0' : '1'}&amp;archetype=${ed.archetype}&amp;daypart=${ed.daypart}`;
 
-  return `<nav class="preview-toolbar">
+  return `<header class="preview-header">
+    <div class="preview-wordmark">The Cornwall Dispatch</div>
+    <div class="preview-subtitle">800×480 Storefront E-Ink Display Preview</div>
+  </header>
+  <nav class="preview-toolbar" aria-label="E-ink display controls">
     <div class="preview-group">
-      <span>Rotating Poster:</span>
+      <span>Poster:</span>
       ${archLinks}
     </div>
     <div class="preview-group">
@@ -351,8 +356,10 @@ function renderPreviewToolbar(ed: Edition, einkSim: boolean): string {
       ${dayLinks}
     </div>
     <div class="preview-group">
-      <a class="preview-link ${einkSim ? 'active' : ''}" href="${toggleEinkHref}">1-Bit E-Ink Sim: ${einkSim ? 'ON' : 'OFF'}</a>
-      <a class="preview-link" href="/admin">Admin Data</a>
+      <a class="preview-link ${einkSim ? 'active' : ''}" href="${toggleEinkHref}">1-bit sim: ${einkSim ? 'On' : 'Off'}</a>
+      <a class="preview-link" href="/whats-on">What's happening</a>
+      <a class="preview-link" href="/mockups">Design system</a>
+      <a class="preview-link" href="/admin">Admin</a>
       <a class="preview-link" href="/">Raw 800×480</a>
     </div>
   </nav>`;
@@ -404,8 +411,8 @@ export function renderEditionHtml(
        <div class="device-bezel">
          ${screenMarkup}
          <div class="device-caption">
-           <span>THE CORNWALL DISPATCH &bull; 800×480 E-INK (AUTO-ROTATES EVERY 15M)</span>
-           <span>DECISIONS: ${escapeHtml(edition.routingMeta.decisionProvider.toUpperCase())} &bull; CHRONICLE: ${escapeHtml(edition.routingMeta.chronicleIssue)}</span>
+           <span>The Cornwall Dispatch · 800×480 e-ink (rotates every 15 minutes)</span>
+           <span>Decisions: ${escapeHtml(edition.routingMeta.decisionProvider)} · Chronicle: ${escapeHtml(edition.routingMeta.chronicleIssue)}</span>
          </div>
        </div>`
     : screenMarkup;
@@ -422,7 +429,8 @@ export function renderEditionHtml(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=800, initial-scale=1" />
-  <title>The Cornwall Dispatch — ${escapeHtml(edition.dateLabel)} (${escapeHtml(edition.editionLabel)})</title>
+  <title>The Cornwall Dispatch: ${escapeHtml(edition.dateLabel)} (${escapeHtml(edition.editionLabel)})</title>
+  ${previewFrame ? LEDGER_FONTS_HEAD_TAGS : ''}
   <style>${DISPATCH_STYLES}</style>
 </head>
 <body class="${bodyClasses}" data-archetype="${escapeHtml(edition.archetype)}" data-daypart="${escapeHtml(edition.daypart)}">

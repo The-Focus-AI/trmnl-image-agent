@@ -1,5 +1,7 @@
 import 'dotenv/config';
 import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { GET as handleAdminGet, POST as handleAdminPost } from '../api/admin.js';
 import {
   DELETE as handleCalendarDelete,
@@ -15,6 +17,7 @@ import { GET as handleChronicle } from '../api/chronicle.js';
 import { GET as handleCron } from '../api/cron.js';
 import { GET as handleHealth } from '../api/health.js';
 import { GET as handleIndex } from '../api/index.js';
+import { GET as handleMockups } from '../api/mockups.js';
 import {
   GET as handleNewsletterGet,
   POST as handleNewsletterPost,
@@ -68,6 +71,10 @@ const server = createServer(async (req, res) => {
       case '/api/whats-on':
         webRes = await handleWhatsOn(webReq);
         break;
+      case '/mockups':
+      case '/api/mockups':
+        webRes = await handleMockups(webReq);
+        break;
       case '/api/calendar':
         if (method === 'POST') webRes = await handleCalendarPost(webReq);
         else if (method === 'PATCH') webRes = await handleCalendarPatch(webReq);
@@ -108,9 +115,37 @@ const server = createServer(async (req, res) => {
         res.writeHead(204);
         res.end();
         return;
-      default:
-        webRes = new Response('Not Found', { status: 404 });
+      default: {
+        if (fullUrl.pathname.startsWith('/mockups/')) {
+          const slug = fullUrl.pathname.slice('/mockups/'.length).replace(/\/+$/, '');
+          const rewrittenUrl = new URL(fullUrl.toString());
+          rewrittenUrl.pathname = '/api/mockups';
+          if (slug) rewrittenUrl.searchParams.set('edition', slug);
+          webRes = await handleMockups(new Request(rewrittenUrl.toString(), { method }));
+        } else if (fullUrl.pathname.startsWith('/mockup-assets/')) {
+          const fileName = fullUrl.pathname.slice('/mockup-assets/'.length);
+          if (!/^[a-z0-9-]+\.png$/.test(fileName)) {
+            webRes = new Response('Not Found', { status: 404 });
+          } else {
+            try {
+              const assetPath = resolve(process.cwd(), 'public/mockup-assets', fileName);
+              const bytes = await readFile(assetPath);
+              webRes = new Response(new Uint8Array(bytes), {
+                status: 200,
+                headers: {
+                  'Content-Type': 'image/png',
+                  'Cache-Control': 'public, max-age=3600',
+                },
+              });
+            } catch {
+              webRes = new Response('Not Found', { status: 404 });
+            }
+          }
+        } else {
+          webRes = new Response('Not Found', { status: 404 });
+        }
         break;
+      }
     }
 
     const headersObj: Record<string, string> = {};
@@ -123,6 +158,11 @@ const server = createServer(async (req, res) => {
     res.end(buf);
   } catch (err) {
     console.error('[dev-server] Unhandled error:', err);
+    if (err instanceof Error && err.name === 'ParallelRequiredError') {
+      res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end(`503 Service Unavailable\n${err.message}`);
+      return;
+    }
     res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end(`Internal Server Error\n${err instanceof Error ? err.stack : String(err)}`);
   }
@@ -133,6 +173,7 @@ server.listen(port, () => {
   console.log(`   • Raw 800×480 (TRMNL Screenshot target): http://localhost:${port}/`);
   console.log(`   • Interactive Archetype Preview Frame:   http://localhost:${port}/?frame=1`);
   console.log(`   • What's Happening (Public Calendar):    http://localhost:${port}/whats-on`);
+  console.log(`   • Newspaper & Newsletter Mockups (10):   http://localhost:${port}/mockups`);
   console.log(`   • Pressroom Admin & Full Data View:      http://localhost:${port}/admin`);
   console.log(`   • Synthesized JSON State:                http://localhost:${port}/api/state`);
   console.log(`   • Cornwall Chronicle PDF Digest:         http://localhost:${port}/api/chronicle\n`);

@@ -1,6 +1,10 @@
 import { getCornwallClock } from '../seasonal.js';
 import { getChronicleDigestWithMeta } from '../sources/chronicle.js';
-import { parallelChatJson, postParallelJson } from '../sources/parallel.js';
+import {
+  parallelChatJson,
+  postParallelJson,
+  requireParallelApiKey,
+} from '../sources/parallel.js';
 import {
   computeEventId,
   listCalendarEvents,
@@ -170,10 +174,7 @@ async function gatherParallelCalendarCandidates(
   sourcesUsed: string[];
   errors: string[];
 }> {
-  const parallelKey = process.env.PARALLEL_API_KEY?.trim();
-  if (!parallelKey) {
-    return { candidates: [], sourcesUsed: [], errors: [] };
-  }
+  const parallelKey = requireParallelApiKey();
 
   const websiteFeeds = enabledFeeds.filter((f) => f.type === 'website');
   const igFeeds = enabledFeeds.filter((f) => f.type === 'instagram');

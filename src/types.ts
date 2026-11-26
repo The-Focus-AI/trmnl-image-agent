@@ -189,7 +189,7 @@ export interface ChronicleExtractionTrace {
 }
 
 export interface DecisionRoutingResult {
-  provider: 'parallel' | 'deterministic';
+  provider: 'parallel';
   archetype: ArchetypeId;
   spotlightId: SeasonalWindowId;
   hasUrgentBanner: boolean;
@@ -258,7 +258,7 @@ export interface Edition {
 }
 
 export interface CopySynthesisTrace {
-  provider: 'parallel' | 'fallback';
+  provider: 'parallel';
   model: string;
   elapsedMs: number;
   contextChars: number;

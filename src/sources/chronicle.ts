@@ -8,7 +8,11 @@ import type {
   ParallelExtractedPage,
   ParallelExtractFailure,
 } from '../types.js';
-import { parallelChatJson, postParallelJson } from './parallel.js';
+import {
+  parallelChatJson,
+  postParallelJson,
+  requireParallelApiKey,
+} from './parallel.js';
 
 const CHRONICLE_HOME = 'https://cornwallchronicle.org/';
 
@@ -322,25 +326,9 @@ export async function fetchAndParseChronicleWithMeta(): Promise<ChronicleExtract
     return toTraceFromCache(cachedDigest, startedAt, true);
   }
 
-  const parallelKey = process.env.PARALLEL_API_KEY?.trim();
-  if (!parallelKey) {
-    if (cachedDigest) return toTraceFromCache(cachedDigest, startedAt, true);
-    return {
-      fromCache: false,
-      elapsedMs: Date.now() - startedAt,
-      discoveredMainPdfUrl: mainPdfUrl,
-      discoveredInsertPdfUrls: insertPdfUrls,
-      sourcePdfs: [],
-      parallelExtractItems: [],
-      parallelExtractErrors: [],
-      combinedChars: 0,
-      chunkCount: 0,
-      digest: null,
-    };
-  }
+  const parallelKey = requireParallelApiKey();
 
-  try {
-    const allUrls = [mainPdfUrl, ...insertPdfUrls];
+  const allUrls = [mainPdfUrl, ...insertPdfUrls];
 
     // Step 1: Primary extraction via Parallel /v1/extract (same engine as platform.parallel.ai/play/extract).
     // Omit custom fetch_policy so immutable monthly PDFs use Parallel's dynamic index + native 15s-60s PDF fetch window
@@ -504,19 +492,7 @@ export async function fetchAndParseChronicleWithMeta(): Promise<ChronicleExtract
     }
 
     if (calendarBlocks.length === 0 && editorialBlocks.length === 0) {
-      if (cachedDigest) return toTraceFromCache(cachedDigest, startedAt, true);
-      return {
-        fromCache: false,
-        elapsedMs: Date.now() - startedAt,
-        discoveredMainPdfUrl: mainPdfUrl,
-        discoveredInsertPdfUrls: insertPdfUrls,
-        sourcePdfs,
-        parallelExtractItems,
-        parallelExtractErrors,
-        combinedChars: 0,
-        chunkCount: 0,
-        digest: null,
-      };
+      throw new Error(`No text extracted from Chronicle PDFs (${allUrls.join(', ')})`);
     }
 
     // Step 3: Focused two-track structured synthesis (Calendar/Flyers vs Editorial/Briefs)
@@ -570,20 +546,7 @@ export async function fetchAndParseChronicleWithMeta(): Promise<ChronicleExtract
     );
 
     if (validCal.length === 0 && validEd.length === 0) {
-      if (cachedDigest) return toTraceFromCache(cachedDigest, startedAt, true);
-      return {
-        fromCache: false,
-        elapsedMs: Date.now() - startedAt,
-        discoveredMainPdfUrl: mainPdfUrl,
-        discoveredInsertPdfUrls: insertPdfUrls,
-        sourcePdfs,
-        parallelExtractItems,
-        parallelExtractErrors,
-        pageRoutingSummary,
-        combinedChars,
-        chunkCount: totalCalls,
-        digest: null,
-      };
+      throw new Error('Parallel Chronicle PDF synthesis returned no structured sections');
     }
 
     const issueLabel =
@@ -655,22 +618,6 @@ export async function fetchAndParseChronicleWithMeta(): Promise<ChronicleExtract
     await writeDiskChronicleCache(cachedDigest);
 
     return toTraceFromCache(cachedDigest, startedAt, false);
-  } catch (err) {
-    console.error('[chronicle] Parallel PDF parse failed:', err);
-    if (cachedDigest) return toTraceFromCache(cachedDigest, startedAt, true);
-    return {
-      fromCache: false,
-      elapsedMs: Date.now() - startedAt,
-      discoveredMainPdfUrl: mainPdfUrl,
-      discoveredInsertPdfUrls: insertPdfUrls,
-      sourcePdfs: [],
-      parallelExtractItems: [],
-      parallelExtractErrors: [],
-      combinedChars: 0,
-      chunkCount: 0,
-      digest: null,
-    };
-  }
 }
 
 export async function fetchAndParseChronicle(): Promise<ChronicleDigest | null> {
