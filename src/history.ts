@@ -1,27 +1,35 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { get as blobGet, put as blobPut } from '@vercel/blob';
+import { reviewedStories } from './reviewed-sources.js';
 import type {
   DispatchHistoryEntry,
   FullDataView,
   StorageBackendStatus,
 } from './types.js';
 
-const MAX_HISTORY_ITEMS = 100;
+export const MAX_HISTORY_ITEMS = 100;
 const REDIS_HISTORY_KEY = 'cornwall:history:v1';
 const REDIS_LATEST_VIEW_KEY = 'cornwall:latest-view:v1';
 const BLOB_STATE_PATH = 'cornwall-dispatch/admin-state.json';
 
+export type DisplaySource = Pick<FullDataView, 'capturedAt' | 'edition' | 'leadArchetype' | 'readerStories'>;
+// Keep the active poster alongside a background update. A second CDN region
+// (or a fresh function instance) must agree until the next quarter hour.
+export type ActiveDisplay = DisplaySource & { until: number };
+type StoredView = FullDataView & { activeDisplay?: ActiveDisplay };
+
 interface PersistedBundle {
   history: DispatchHistoryEntry[];
-  latestView: FullDataView | null;
+  latestView: StoredView | null;
 }
 
 let memoryHistory: DispatchHistoryEntry[] = [];
-let memoryLatestView: FullDataView | null = null;
+let memoryLatestView: StoredView | null = null;
 let detectedBlobAccess: 'private' | 'public' = 'private';
 
 function getUpstashCredentials(): { url: string; token: string } | null {
+  if (process.env.CORNWALL_LOCAL_DIR) return null;
   const url = (
     process.env.UPSTASH_REDIS_REST_URL ??
     process.env.KV_REST_API_URL ??
@@ -39,6 +47,7 @@ function getUpstashCredentials(): { url: string; token: string } | null {
 }
 
 function hasVercelBlobToken(): boolean {
+  if (process.env.CORNWALL_LOCAL_DIR) return false;
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
 }
 
@@ -161,6 +170,7 @@ async function writeBlobBundle(bundle: PersistedBundle): Promise<boolean> {
 // --- Local file fallback helpers (gitignored logs/ locally, /tmp in serverless) ---
 
 function getLocalHistoryPaths(): string[] {
+  if (process.env.CORNWALL_LOCAL_DIR) return [resolve(process.env.CORNWALL_LOCAL_DIR, 'dispatch-history.json')];
   if (process.env.VERCEL) {
     return ['/tmp/cornwall-dispatch-history.json'];
   }
@@ -195,18 +205,27 @@ async function writeLocalBundle(bundle: PersistedBundle): Promise<void> {
   }
 }
 
+function withCorrections(entry: DispatchHistoryEntry): DispatchHistoryEntry {
+  if (!entry.stories) return entry;
+  const stories = reviewedStories(entry.timestamp, entry.stories);
+  return stories === entry.stories ? entry : { ...entry, stories };
+}
+
 function mergeHistoryEntry(
   existing: DispatchHistoryEntry[],
   entry: DispatchHistoryEntry,
 ): DispatchHistoryEntry[] {
   const filtered = existing.filter((item) => item.id !== entry.id);
-  return [entry, ...filtered].slice(0, MAX_HISTORY_ITEMS);
+  return [entry, ...filtered].slice(0, MAX_HISTORY_ITEMS).map(withCorrections);
 }
 
 export async function recordSynthesisRun(
   entry: DispatchHistoryEntry,
-  fullView: FullDataView,
+  view: FullDataView,
+  activeDisplay?: ActiveDisplay,
 ): Promise<void> {
+  const fullView: StoredView = activeDisplay && activeDisplay.until > Date.now()
+    ? { ...view, activeDisplay } : view;
   memoryLatestView = fullView;
   memoryHistory = mergeHistoryEntry(memoryHistory, entry);
 
@@ -235,6 +254,10 @@ export async function recordSynthesisRun(
 }
 
 export async function listHistory(limit = 50): Promise<DispatchHistoryEntry[]> {
+  return (await readHistory(limit)).map(withCorrections);
+}
+
+async function readHistory(limit: number): Promise<DispatchHistoryEntry[]> {
   const cappedLimit = Math.max(1, Math.min(limit, MAX_HISTORY_ITEMS));
 
   const upstash = getUpstashCredentials();
@@ -282,8 +305,8 @@ export async function listHistory(limit = 50): Promise<DispatchHistoryEntry[]> {
   return memoryHistory.slice(0, cappedLimit);
 }
 
-export async function getLatestFullDataView(): Promise<FullDataView | null> {
-  if (memoryLatestView) return memoryLatestView;
+async function readStoredView(fresh: boolean): Promise<StoredView | null> {
+  if (!fresh && memoryLatestView) return memoryLatestView;
 
   const upstash = getUpstashCredentials();
   if (upstash) {
@@ -291,7 +314,7 @@ export async function getLatestFullDataView(): Promise<FullDataView | null> {
     const raw = res?.[0]?.result;
     if (typeof raw === 'string' && raw.trim()) {
       try {
-        const parsed = JSON.parse(raw) as FullDataView;
+        const parsed = JSON.parse(raw) as StoredView;
         memoryLatestView = parsed;
         return parsed;
       } catch {
@@ -314,5 +337,24 @@ export async function getLatestFullDataView(): Promise<FullDataView | null> {
     return localBundle.latestView;
   }
 
-  return null;
+  return memoryLatestView;
+}
+
+export async function getLatestFullDataView(fresh: boolean | 'published' = false): Promise<FullDataView | null> {
+  const stored = await readStoredView(fresh !== false);
+  if (!stored?.activeDisplay) return stored;
+  const { activeDisplay, ...view } = stored;
+  if (fresh === 'published' && activeDisplay.until > Date.now()) {
+    const { edition, capturedAt, leadArchetype, readerStories } = activeDisplay;
+    return { ...view, edition, capturedAt, leadArchetype, readerStories };
+  }
+  return view;
+}
+
+export async function getDisplaySource(): Promise<DisplaySource | null> {
+  const stored = await readStoredView(true);
+  if (!stored) return null;
+  if (stored.activeDisplay && stored.activeDisplay.until > Date.now()) return stored.activeDisplay;
+  const { capturedAt, edition, leadArchetype, readerStories } = stored;
+  return { capturedAt, edition, leadArchetype, readerStories };
 }

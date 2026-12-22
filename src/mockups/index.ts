@@ -1,4 +1,5 @@
 import { escapeHtml, renderMoonMedallionSvg } from '../render/svg.js';
+import { PREVIEW_PATH } from '../render/navigation.js';
 import { almanacAndSwissMockups } from './editions/almanac-and-swiss.js';
 import { broadsheetAndBriefingMockups } from './editions/broadsheet-and-briefing.js';
 import { handbillAndDuskMockups } from './editions/handbill-and-dusk.js';
@@ -355,7 +356,8 @@ export function renderGalleryHtml(data: TownPublicationData): string {
     <div class="gallery-header-inner">
       <a class="gallery-wordmark" href="/mockups">The Cornwall Dispatch</a>
       <nav class="gallery-nav" aria-label="Site navigation">
-        <a href="/?frame=1">E-ink display</a>
+        <a href="/">Cornwall Market</a>
+        <a href="${PREVIEW_PATH}">E-ink display</a>
         <a href="/whats-on">What's on in town</a>
         <a href="/admin">Pressroom admin</a>
       </nav>

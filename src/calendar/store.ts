@@ -74,6 +74,7 @@ export function computeEventId(date: string, title: string): string {
 }
 
 function getUpstashCredentials(): { url: string; token: string } | null {
+  if (process.env.CORNWALL_LOCAL_DIR) return null;
   const url = (
     process.env.UPSTASH_REDIS_REST_URL ??
     process.env.KV_REST_API_URL ??
@@ -91,6 +92,7 @@ function getUpstashCredentials(): { url: string; token: string } | null {
 }
 
 function hasVercelBlobToken(): boolean {
+  if (process.env.CORNWALL_LOCAL_DIR) return false;
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
 }
 
@@ -176,6 +178,7 @@ async function writeBlobBundle(bundle: PersistedCalendarBundle): Promise<boolean
 }
 
 function getLocalCalendarPaths(): string[] {
+  if (process.env.CORNWALL_LOCAL_DIR) return [resolve(process.env.CORNWALL_LOCAL_DIR, 'calendar-state.json')];
   const custom = process.env.CORNWALL_CALENDAR_STATE_PATH?.trim();
   if (custom) {
     return [custom];

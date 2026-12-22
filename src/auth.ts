@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { isManagedEditor } from './managed-access.js';
 
 export const ADMIN_SESSION_COOKIE = 'cornwall_admin_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -114,6 +115,7 @@ function extractBearerToken(request: Request): string | null {
  * - Allows local dev bypass only when `NODE_ENV !== 'production'` and `ADMIN_SECRET` is unset.
  */
 export function isAdminAuthorized(request: Request): boolean {
+  if (isManagedEditor(request)) return true;
   const adminSecret = process.env.ADMIN_SECRET?.trim();
   if (!adminSecret) {
     return process.env.NODE_ENV !== 'production';
@@ -138,6 +140,7 @@ export function isAdminAuthorized(request: Request): boolean {
  * or `CRON_SECRET` (`Authorization: Bearer`). Fails closed in production if neither is valid.
  */
 export function isCronOrAdminAuthorized(request: Request): boolean {
+  if (isManagedEditor(request)) return true;
   const adminSecret = process.env.ADMIN_SECRET?.trim();
   const cronSecret = process.env.CRON_SECRET?.trim();
 

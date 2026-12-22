@@ -227,6 +227,8 @@ describe('Town newspaper and newsletter mockups', () => {
     expect(res.headers.get('content-type')).toContain('text/html');
 
     const html = await res.text();
+    expect(html).toContain('href="/">Cornwall Market');
+    expect(html).toContain('href="/dispatch?frame=1">E-ink display');
     expect(html).not.toContain('—');
     expect(html).not.toContain(' – ');
     expect(html).not.toContain('transition: all');
@@ -275,6 +277,7 @@ describe('Town newspaper and newsletter mockups', () => {
       );
       expect(rawEmailRes.status).toBe(200);
       const rawEmailHtml = await rawEmailRes.text();
+      expect(rawEmailHtml).toContain('href="https://trmnl-image-agent.vercel.app/dispatch?frame=1"');
       expect(rawEmailHtml).toContain('<table');
       expect(rawEmailHtml).toContain('role="presentation"');
       expect(rawEmailHtml).toMatch(/max-width:\s*(600|620|640)px/);

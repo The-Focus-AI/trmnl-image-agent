@@ -268,6 +268,8 @@ export interface CopySynthesisTrace {
 export type DispatchHistoryTrigger = 'cron' | 'admin-refresh' | 'live-miss';
 
 export interface FullDataView {
+  // A reader can see the current edition before its history row is available.
+  readerStories?: PublishedStory[];
   capturedAt: string;
   totalElapsedMs: number;
   parallelConfigured: boolean;
@@ -286,6 +288,8 @@ export interface FullDataView {
 }
 
 export interface DispatchHistoryEntry {
+  // Reader-safe copy only. Older history entries predate scannable editions.
+  stories?: PublishedStory[];
   id: string;
   timestamp: string;
   trigger: DispatchHistoryTrigger;
@@ -309,6 +313,13 @@ export interface DispatchHistoryEntry {
     chronicleBriefs: number;
   };
   elapsedMs: number;
+}
+
+export interface PublishedStory {
+  headline: string;
+  deck: string;
+  paragraphs: string[];
+  source?: { label: string; url: string };
 }
 
 export interface StorageBackendStatus {

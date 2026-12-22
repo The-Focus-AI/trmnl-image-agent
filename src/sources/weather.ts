@@ -13,7 +13,7 @@ const ALERTS_URL = 'https://api.weather.gov/alerts/active?point=41.8456,-73.3284
 
 async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 4500): Promise<T | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => controller.abort(), process.env.CORNWALL_LOCAL_DIR ? 14_000 : timeoutMs);
   try {
     const res = await fetch(url, {
       headers: NWS_HEADERS,
@@ -40,19 +40,6 @@ function formatHourShort(iso: string): string {
   } catch {
     return '';
   }
-}
-
-function shortenCondition(raw: string): string {
-  const cleaned = raw.trim();
-  if (!cleaned) return 'Fair';
-  if (cleaned.length <= 18) return cleaned;
-  return cleaned
-    .replace(/Chance /gi, '')
-    .replace(/Slight /gi, '')
-    .replace(/And /gi, '& ')
-    .replace(/Thunderstorms/gi, 'T-Storms')
-    .slice(0, 22)
-    .trim();
 }
 
 export async function fetchCornwallWeather(): Promise<WeatherData> {
@@ -91,9 +78,8 @@ export async function fetchCornwallWeather(): Promise<WeatherData> {
   const firstPeriod = periods[0];
 
   const currentTempF = Number(firstHourly?.temperature ?? firstPeriod?.tempF);
-  const conditions = shortenCondition(
-    String(firstHourly?.shortForecast ?? firstPeriod?.shortForecast ?? ''),
-  );
+  const conditions =
+    String(firstHourly?.shortForecast || firstPeriod?.shortForecast || '').trim() || 'Fair';
   const windSpeed = String(firstHourly?.windSpeed ?? rawPeriods[0]?.windSpeed ?? 'Calm');
   const windDir = String(firstHourly?.windDirection ?? rawPeriods[0]?.windDirection ?? '');
   const wind =

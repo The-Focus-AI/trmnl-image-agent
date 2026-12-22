@@ -2,6 +2,9 @@ import 'dotenv/config';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { renderAdminHtml, renderAdminLoginHtml } from '../src/render/admin.js';
 import { buildAdminDataPayload } from '../src/synthesize.js';
+import { isManagedEditor } from '../src/managed-access.js';
+import { habitatEnabled } from '../src/publication.js';
+import { habitatRedirect } from './shell.js';
 
 const SESSION_COOKIE_NAME = 'cornwall_admin_session';
 
@@ -38,6 +41,7 @@ async function checkAdminAuth(request: Request): Promise<{
   makeSessionCookie?: () => string;
   clearSessionCookie?: () => string;
 }> {
+  if (isManagedEditor(request)) return { authorized: true, authEnabled: false, secretMissingInProd: false };
   // Prefer shared src/auth.ts if available after merge
   try {
     const authPath = '../src/auth.js';
@@ -96,6 +100,7 @@ function buildCookieHeader(value: string, maxAgeSeconds: number): string {
 export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const format = url.searchParams.get('format');
+  if (habitatEnabled() && format !== 'json') return habitatRedirect(request, '/admin');
   const daypartOverride = url.searchParams.get('daypart');
   const forceRefresh = url.searchParams.get('refresh') === '1';
   const forceChronicleRefresh = url.searchParams.get('refreshChronicle') === '1';

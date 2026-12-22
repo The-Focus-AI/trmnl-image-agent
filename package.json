@@ -11,8 +11,10 @@
   },
   "dependencies": {
     "@vercel/blob": "^2.9.0",
+    "@vercel/functions": "^4.0.5",
     "dotenv": "^17.2.3",
-    "unpdf": "^2.2.0"
+    "unpdf": "^2.2.0",
+    "uqr": "^0.1.3"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

@@ -1,0 +1,55 @@
+query instagram_posts() {
+  match {
+    $o: Observation
+    $o recordsPost $p
+    $o capturedBy $c
+  }
+  return {
+    $p.shortcode as nativeId, $o.observation_id as observationId, $o.source_id as sourceId,
+    $o.url as url, $o.title as title, $o.evidence as text, $o.fetched_at as fetchedAt,
+    $c.published_at as publishedAt, $c.batch_id as batchId, $c.record_hash as recordHash,
+    $c.media_errors as mediaErrors
+  }
+  order { $o.fetched_at desc, $o.observation_id asc }
+}
+
+query instagram_media() {
+  match {
+    $m: MediaOccurrence
+    $m appearsIn $o
+    $o recordsPost $p
+    $m usesArtifact $a
+  }
+  return {
+    $p.shortcode as nativeId, $o.observation_id as observationId, $m.position as position,
+    $a.artifact_id as artifactId, $a.mime_type as mimeType, $a.byte_length as byteLength, $a.path as path
+  }
+  order { $o.observation_id asc, $m.position asc }
+}
+
+query instagram_originals() {
+  match {
+    $o: Observation
+    $o recordsPost $p
+    $o rawRecord $a
+  }
+  return {
+    $p.shortcode as nativeId, $o.observation_id as observationId, $a.artifact_id as artifactId,
+    $a.mime_type as mimeType, $a.byte_length as byteLength, $a.path as path
+  }
+  order { $o.observation_id asc }
+}
+
+query instagram_subjects() {
+  match {
+    $o: Observation
+    $o recordsPost $p
+    $o observes $s
+    $p postAbout $s
+  }
+  return {
+    $p.shortcode as nativeId, $o.observation_id as observationId,
+    $s.subject_id as subjectId, $s.title as title
+  }
+  order { $o.observation_id asc }
+}

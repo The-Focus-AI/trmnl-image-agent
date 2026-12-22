@@ -1,0 +1,115 @@
+// A canonical local subject may have multiple independent observations.
+node Subject {
+  subject_id: String @key
+  title: String
+}
+
+node Observation {
+  observation_id: String @key
+  source_id: String
+  url: String
+  title: String
+  evidence: String
+  fetched_at: String
+}
+
+// The approved local calendar includes recurring dates and free-form times.
+node CalendarEvent {
+  event_id: String @key
+  date_label: String
+  time_label: String
+  title: String
+  location: String
+  url: String
+}
+
+node Edition {
+  edition_time: String @key
+}
+
+node Placement {
+  anchor: String @key
+  slot: I64
+  @range(slot, 0..)
+}
+
+node StoryRevision {
+  revision_id: String @key
+  headline: String
+  copy_json: String
+}
+
+edge Observes: Observation -> Subject @card(0..1) {
+  @key(@src, @dst)
+}
+
+edge Schedules: CalendarEvent -> Subject @card(0..1) {
+  @key(@src, @dst)
+}
+
+edge InEdition: Placement -> Edition @card(1..1) {
+  @key(@src, @dst)
+}
+
+edge Prints: Placement -> StoryRevision @card(1..1) {
+  @key(@src, @dst)
+}
+
+edge Covers: StoryRevision -> Subject @card(1..1) {
+  @key(@src, @dst)
+}
+
+// A capture records the effective warehouse row. Older observations can
+// predate the lake, so a missing batch or record hash is explicitly empty.
+node Capture {
+  capture_id: String @key
+  batch_id: String
+  record_hash: String
+  published_at: String
+  media_errors: I64
+  @range(media_errors, 0..)
+}
+
+node InstagramPost {
+  shortcode: String @key
+}
+
+// Originals are content-addressed files. A repeated slide is one file but
+// each occurrence retains its own position and observation.
+node Artifact {
+  artifact_id: String @key
+  path: String
+  mime_type: String
+  byte_length: I64
+  @range(byte_length, 1..)
+}
+
+node MediaOccurrence {
+  occurrence_id: String @key
+  position: I64
+  @range(position, 0..)
+}
+
+edge CapturedBy: Observation -> Capture @card(0..1) {
+  @key(@src, @dst)
+}
+
+edge RecordsPost: Observation -> InstagramPost @card(0..1) {
+  @key(@src, @dst)
+}
+
+edge PostAbout: InstagramPost -> Subject {
+  @key(@src, @dst)
+}
+
+edge RawRecord: Observation -> Artifact @card(0..1) {
+  @key(@src, @dst)
+}
+
+edge AppearsIn: MediaOccurrence -> Observation @card(1..1) {
+  @key(@src, @dst)
+}
+
+edge UsesArtifact: MediaOccurrence -> Artifact @card(1..1) {
+  @key(@src, @dst)
+}

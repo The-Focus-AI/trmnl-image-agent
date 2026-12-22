@@ -13,5 +13,7 @@ dist/
 .pi/git/
 .pi/skills/
 logs/
+.devenv/
+.direnv/
 *.log
 .DS_Store

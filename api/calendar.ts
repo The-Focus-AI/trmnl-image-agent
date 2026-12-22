@@ -19,6 +19,12 @@ import type {
   CreateCalendarEventInput,
   UpdateCalendarEventInput,
 } from '../src/calendar/types.js';
+import {
+  habitatEnabled,
+  publicationHeaders,
+  publicationUnavailable,
+  readPublication,
+} from '../src/publication.js';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const PUBLIC_CACHE = {
@@ -88,19 +94,26 @@ export async function GET(request: Request): Promise<Response> {
     );
   }
 
-  const events = await listCalendarEvents({
-    status: 'approved',
-    ...(category ? { category } : {}),
-    ...(fromDate ? { fromDate } : {}),
-    ...(toDate ? { toDate } : {}),
-  });
+  // Public calendar subscriptions follow the same verified edition as the
+  // reader. An empty calendar is authoritative, even during migration.
+  const managed = habitatEnabled();
+  const publication = managed ? await readPublication().catch(() => null) : null;
+  if (managed && !publication) return publicationUnavailable();
+  const headers = publication ? publicationHeaders(publication) : PUBLIC_CACHE;
+  const events = publication
+    ? publication.events.filter((event) =>
+        event.status === 'approved' &&
+        (!category || event.category === category) &&
+        (!fromDate || event.date >= fromDate) &&
+        (!toDate || event.date <= toDate))
+    : await listCalendarEvents({ status: 'approved', category, fromDate, toDate });
 
   if (format === 'ics') {
     const ics = generateIcsFeed(events);
     return new Response(ics, {
       status: 200,
       headers: {
-        ...PUBLIC_CACHE,
+        ...headers,
         'Content-Type': 'text/calendar; charset=utf-8',
         'Content-Disposition': 'attachment; filename="cornwall-dispatch-calendar.ics"',
       },
@@ -109,7 +122,7 @@ export async function GET(request: Request): Promise<Response> {
 
   return Response.json(
     { ok: true, events, count: events.length },
-    { status: 200, headers: PUBLIC_CACHE },
+    { status: 200, headers },
   );
 }
 

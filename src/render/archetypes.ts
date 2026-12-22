@@ -1,5 +1,9 @@
+import { renderSVG } from 'uqr';
 import { LEDGER_FONTS_HEAD_TAGS } from '../design/ledger-tokens.js';
+import { CORNWALL_TZ } from '../seasonal.js';
+import { storyPath } from '../stories.js';
 import type { ArchetypeId, Daypart, Edition } from '../types.js';
+import { DISPLAY_PATH, PREVIEW_PATH, PUBLIC_ORIGIN } from './navigation.js';
 import { DISPATCH_STYLES } from './styles.js';
 import {
   escapeHtml,
@@ -9,8 +13,24 @@ import {
   renderWeatherGlyphSvg,
 } from './svg.js';
 
-function renderTopBar(ed: Edition, showWeatherPill = true): string {
-  const condShort = ed.weather.conditions.split(' ').slice(0, 2).join(' ');
+const CALENDAR = '/whats-on#calendar';
+const WEATHER = '/whats-on#weather';
+
+function scanLink(path: string, label: string): string {
+  const qr = renderSVG(PUBLIC_ORIGIN + path, {
+    ecc: 'M', border: 4, pixelSize: 3, blackColor: '#000', whiteColor: '#fff',
+  });
+  return `<a class="scan-link" href="${escapeHtml(path)}">
+    ${qr}
+    <span>${escapeHtml(label)}</span>
+  </a>`;
+}
+
+function headline(text: string, path: string): string {
+  return `<a href="${escapeHtml(path)}">${escapeHtml(text)}</a>`;
+}
+
+function renderTopBar(ed: Edition, showWeather = true): string {
   return `<header class="top-bar">
     <div class="brand-lockup">
       ${renderCoveredBridgeEmblemSvg(62, 26)}
@@ -18,294 +38,183 @@ function renderTopBar(ed: Edition, showWeatherPill = true): string {
     </div>
     <div class="top-meta">
       <div class="top-date">${escapeHtml(ed.dateLabel)}</div>
-      ${
-        showWeatherPill
-          ? `<div class="weather-pill">${ed.weather.currentTempF}°F &bull; ${escapeHtml(condShort)}</div>`
-          : `<div class="weather-pill">CORNWALL, CT</div>`
-      }
+      <div class="weather-pill">${showWeather
+        ? `${ed.weather.currentTempF}°F &bull; ${escapeHtml(ed.weather.conditions)}`
+        : 'CORNWALL, CT'}</div>
     </div>
   </header>`;
 }
 
-/**
- * CARD 1: SKY & RIVER BOARD (dispatch)
- * Giant Cornwall temperature, Housatonic River CFS, and full-width 12-hour forecast curve.
- */
+const gaugeTime = new Intl.DateTimeFormat('en-US', {
+  timeZone: CORNWALL_TZ, hour: 'numeric', minute: '2-digit',
+});
+
+function renderRiverPanel({ river, almanac }: Edition): string {
+  if (river.dischargeCfs === null) {
+    return `<span class="tag-inv">DAYLIGHT</span>
+        <strong>${escapeHtml(almanac.dayLengthLabel)}</strong>
+        <div>SUNRISE ${escapeHtml(almanac.sunrise)}</div>`;
+  }
+  const details = [];
+  if (river.gageHeightFt !== null) details.push(`${river.gageHeightFt.toFixed(2)} FT`);
+  if (river.observedAt && Number.isFinite(Date.parse(river.observedAt))) {
+    details.push(gaugeTime.format(new Date(river.observedAt)));
+  }
+  return `<span class="tag-inv">HOUSATONIC RIVER</span>
+        <div><strong>${river.dischargeCfs.toLocaleString('en-US')}</strong> CFS</div>
+        <div>${escapeHtml(details.join(' · ') || 'FALLS VILLAGE')}</div>`;
+}
+
 function renderSkyAndRiverPoster(ed: Edition): string {
-  const riverCfs =
-    ed.river.dischargeCfs !== null ? `${ed.river.dischargeCfs}` : '--';
+  const { weather, weatherCallout } = ed;
+  const outlook = [...new Set([weatherCallout.summaryLine, weatherCallout.lookaheadLine])];
 
   return `<main class="screen card-sky">
     ${renderTopBar(ed, false)}
-
-    <!-- Hero Weather + River Row -->
-    <section style="display:grid;grid-template-columns:1fr 278px;gap:18px;align-items:stretch;margin-top:12px;height:126px;flex-shrink:0;">
-      <div style="display:flex;align-items:center;gap:16px;">
-        ${renderWeatherGlyphSvg(ed.weather.conditions, 74)}
-        <div style="font-family:var(--font-cond);font-weight:800;font-size:76px;line-height:0.86;letter-spacing:-0.02em;">
-          ${ed.weather.currentTempF}°
-        </div>
-        <div style="min-width:0;">
-          <div style="font-family:var(--font-cond);font-weight:800;font-size:28px;line-height:1.05;text-transform:uppercase;" class="clamp-1">
-            ${escapeHtml(ed.weather.conditions)}
-          </div>
-          <div style="font-family:var(--font-mono);font-weight:700;font-size:16px;margin-top:5px;">
-            HIGH ${ed.weather.highF}° &bull; LOW ${ed.weather.lowF}°
-          </div>
-          <div style="font-family:var(--font-mono);font-weight:600;font-size:14.5px;margin-top:2px;" class="clamp-1">
-            WIND ${escapeHtml(ed.weather.wind)}
-          </div>
-        </div>
+    <section class="conditions">
+      ${renderWeatherGlyphSvg(weather.conditions, 74)}
+      <div class="temperature">${weather.currentTempF}°</div>
+      <div class="sky-report" data-fit>
+        <h1>${headline(weather.conditions, WEATHER)}</h1>
+        <div>HIGH ${weather.highF}° &bull; LOW ${weather.lowF}°</div>
+        <div>WIND ${escapeHtml(weather.wind)}</div>
       </div>
-
-      <div style="border:3px solid #000;padding:9px 13px;display:flex;flex-direction:column;justify-content:space-between;">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span class="tag-inv">HOUSATONIC RIVER</span>
-        </div>
-        <div style="display:flex;align-items:baseline;gap:7px;">
-          <span style="font-family:var(--font-cond);font-weight:800;font-size:46px;line-height:0.95;">${escapeHtml(riverCfs)}</span>
-          <span style="font-family:var(--font-mono);font-weight:700;font-size:18px;">CFS</span>
-        </div>
-        <div style="font-family:var(--font-cond);font-weight:800;font-size:16px;letter-spacing:0.05em;text-transform:uppercase;" class="clamp-1">
-          ${escapeHtml(ed.river.statusLabel)} &bull; SUNSET ${escapeHtml(ed.almanac.sunset)}
-        </div>
+      <div class="river-report">
+        ${renderRiverPanel(ed)}
+        <div>SUNSET ${escapeHtml(ed.almanac.sunset)}</div>
       </div>
     </section>
-
-    <!-- Giant Full-Width 12-Hour Curve -->
-    <section style="margin-top:10px;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;">
-      ${renderHourlyChartSvg(ed.weather.hourly, 754, 182, 'sky')}
+    <section class="forecast-curve">
+      ${renderHourlyChartSvg(weather.hourly, 615, 182, 'sky')}
+      ${scanLink(WEATHER, 'Forecast')}
     </section>
-
-    <!-- Crisp 1-Line Counter Lookahead -->
-    <footer style="border-top:2.5px solid #000;padding-top:8px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-shrink:0;">
-      <div style="font-size:17.5px;font-weight:700;line-height:1.2;" class="clamp-1">
-        ${escapeHtml(ed.weatherCallout.lookaheadLine || ed.weatherCallout.summaryLine)}
-      </div>
-      <div style="font-family:var(--font-mono);font-weight:700;font-size:14px;white-space:nowrap;">
-        CORNWALL SKY
-      </div>
+    <footer class="outlook" data-fit>
+      ${outlook.filter(Boolean).map((line) => `<p>${escapeHtml(line)}</p>`).join('')}
     </footer>
   </main>`;
 }
 
-/**
- * CARD 2: TOWN BULLETIN POSTER (broadsheet)
- * One bold 38px Cornwall headline + 2 roomy counter-readable local takeaways.
- */
 function renderTownBulletinPoster(ed: Edition): string {
   return `<main class="screen card-town">
-    ${renderTopBar(ed, true)}
-
-    <!-- Lead Cornwall Story -->
-    <section style="margin-top:14px;padding-bottom:14px;border-bottom:2.5px solid #000;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;">
-      <div style="margin-bottom:8px;display:flex;align-items:center;gap:10px;">
-        <span class="tag-inv">${escapeHtml(ed.leadStory.kicker)}</span>
-        <span style="font-family:var(--font-mono);font-weight:700;font-size:14px;">${escapeHtml(ed.editionLabel)}</span>
+    ${renderTopBar(ed)}
+    <section class="town-lead with-scan">
+      <div class="lead-copy" data-fit>
+        <div class="story-meta">
+          <span class="tag-inv">${escapeHtml(ed.leadStory.kicker)}</span>
+          ${escapeHtml(ed.editionLabel)}
+        </div>
+        <h1>${headline(ed.leadStory.headline, storyPath(ed))}</h1>
+        <p>${escapeHtml(ed.leadStory.deck)}</p>
       </div>
-      <h1 style="font-family:var(--font-display);font-weight:900;font-size:38px;line-height:1.07;letter-spacing:-0.01em;" class="clamp-2">
-        ${escapeHtml(ed.leadStory.headline)}
-      </h1>
-      <p style="font-size:20px;font-weight:500;line-height:1.28;margin-top:9px;" class="clamp-2">
-        ${escapeHtml(ed.leadStory.deck)}
-      </p>
+      ${scanLink(storyPath(ed), 'Full story')}
     </section>
-
-    <!-- Two Clean Supporting Bulletins -->
-    <section style="margin-top:13px;height:152px;flex-shrink:0;display:grid;grid-template-columns:1fr 1fr;gap:0;">
-      ${ed.dispatches
-        .slice(0, 2)
-        .map(
-          (d, idx) => `<div style="${
-            idx === 0
-              ? 'padding-right:18px;border-right:2.5px solid #000;'
-              : 'padding-left:18px;'
-          }display:flex;flex-direction:column;min-height:0;overflow:hidden;">
-            <div style="margin-bottom:6px;">
-              <span class="tag-outline">${escapeHtml(d.kicker)}</span>
-            </div>
-            <h2 style="font-family:var(--font-display);font-weight:800;font-size:22px;line-height:1.15;" class="clamp-2">
-              ${escapeHtml(d.headline)}
-            </h2>
-            <p style="font-size:16.5px;font-weight:500;line-height:1.26;margin-top:5px;" class="clamp-2">
-              ${escapeHtml(d.body)}
-            </p>
-          </div>`,
-        )
-        .join('')}
+    <section class="bulletins">
+      ${ed.dispatches.slice(0, 3).map((d, i) => `<article data-fit${i === 2 ? ' data-extra hidden' : ''}>
+        <div><span class="tag-outline">${escapeHtml(d.kicker)}</span></div>
+        <h2>${headline(d.headline, storyPath(ed, i + 1))}</h2>
+        <p>${escapeHtml(d.body)}</p>
+      </article>`).join('')}
     </section>
   </main>`;
 }
 
-/**
- * CARD 3: COMING UP IN CORNWALL POSTER (handbill)
- * Three upcoming Cornwall community events in big, across-the-counter 25px rows.
- */
 function renderEventsPoster(ed: Edition): string {
-  const events = ed.upcomingEvents.slice(0, 3);
-
   return `<main class="screen card-events">
-    ${renderTopBar(ed, true)}
-
-    <div style="margin-top:12px;background:#000;color:#fff;padding:6px 12px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">
-      <span style="font-family:var(--font-cond);font-weight:800;font-size:19px;letter-spacing:0.08em;text-transform:uppercase;">
-        COMING UP IN CORNWALL
-      </span>
-      <span style="font-family:var(--font-mono);font-weight:700;font-size:14px;">
-        TOWN &amp; CHRONICLE CALENDAR
-      </span>
+    ${renderTopBar(ed)}
+    <div class="calendar-heading">
+      <h1>COMING UP IN CORNWALL</h1>
+      <span>TOWN &amp; CHRONICLE CALENDAR</span>
     </div>
-
-    <section style="margin-top:6px;flex:1;min-height:0;display:grid;grid-template-rows:repeat(3, 1fr);">
-      ${events
-        .map(
-          (ev, idx) => `<div style="display:grid;grid-template-columns:158px 1fr;gap:16px;align-items:center;${
-            idx < events.length - 1 ? 'border-bottom:2.5px solid #000;' : ''
-          }padding:8px 0;">
-            <div style="border:2.5px solid #000;padding:8px 10px;text-align:center;font-family:var(--font-cond);font-weight:800;font-size:20px;letter-spacing:0.05em;text-transform:uppercase;line-height:1.1;" class="clamp-1">
-              ${escapeHtml(ev.whenLabel)}
-            </div>
-            <div style="min-width:0;">
-              <div style="font-family:var(--font-display);font-weight:800;font-size:25px;line-height:1.14;" class="clamp-1">
-                ${escapeHtml(ev.title)}
-              </div>
-              <div style="font-family:var(--font-mono);font-weight:600;font-size:16.5px;margin-top:4px;" class="clamp-1">
-                ${escapeHtml(ev.whereAndTime)}
-              </div>
-            </div>
-          </div>`,
-        )
-        .join('')}
+    <section class="with-scan calendar-body">
+      <div class="events">
+        ${ed.upcomingEvents.slice(0, 4).map((ev, i) => `<article data-fit${i === 3 ? ' data-extra' : ''}>
+          <div class="event-date">${escapeHtml(ev.whenLabel)}</div>
+          <div>
+            <h2>${headline(ev.title, CALENDAR)}</h2>
+            <p>${escapeHtml(ev.whereAndTime)}</p>
+          </div>
+        </article>`).join('')}
+      </div>
+      ${scanLink(CALENDAR, 'Calendar')}
     </section>
   </main>`;
 }
 
-/**
- * CARD 4: ALMANAC & WOODS POSTER (almanac)
- * Giant woodcut Moon Medallion, Sunrise/Sunset daylight table, and Calendar-Gated Seasonal Spotlight.
- */
 function renderAlmanacPoster(ed: Edition): string {
   return `<main class="screen card-almanac">
-    ${renderTopBar(ed, true)}
-
-    <!-- Top Celestial & Daylight Box -->
-    <section style="margin-top:13px;border:3px solid #000;padding:12px 16px;height:166px;flex-shrink:0;display:grid;grid-template-columns:126px 1fr 244px;align-items:center;gap:14px;">
-      <div style="display:flex;align-items:center;justify-content:center;">
-        ${renderMoonMedallionSvg(ed.almanac.moonPhaseFraction, 116)}
-      </div>
-
-      <div style="min-width:0;">
+    ${renderTopBar(ed)}
+    <section class="celestial">
+      ${renderMoonMedallionSvg(ed.almanac.moonPhaseFraction, 116)}
+      <div>
         <span class="tag-inv">CORNWALL ALMANAC</span>
-        <div style="font-family:var(--font-display);font-weight:900;font-size:29px;line-height:1.1;margin-top:6px;" class="clamp-1">
-          ${escapeHtml(ed.almanac.moonPhaseName)}
-        </div>
-        <div style="font-family:var(--font-mono);font-weight:700;font-size:16px;margin-top:5px;">
-          ${ed.almanac.moonIlluminationPct}% LIT &bull; DAY ${escapeHtml(ed.almanac.dayLengthLabel)}
-        </div>
+        <h1>${headline(ed.almanac.moonPhaseName, '/whats-on#almanac')}</h1>
+        ${ed.almanac.moonIlluminationPct}% LIT &bull; DAY ${escapeHtml(ed.almanac.dayLengthLabel)}
       </div>
-
-      <div style="border-left:2.5px solid #000;padding-left:16px;display:flex;flex-direction:column;gap:6px;font-family:var(--font-mono);">
-        <div style="display:flex;justify-content:space-between;font-size:17px;font-weight:700;">
-          <span>SUNRISE</span>
-          <span>${escapeHtml(ed.almanac.sunrise)}</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;font-size:17px;font-weight:700;">
-          <span>SUNSET</span>
-          <span>${escapeHtml(ed.almanac.sunset)}</span>
-        </div>
-        <div style="border-top:2px solid #000;padding-top:5px;display:flex;justify-content:space-between;font-size:15.5px;font-weight:700;">
-          <span>DAILY SHIFT</span>
-          <span>${escapeHtml(ed.almanac.daylightDeltaLabel)}</span>
-        </div>
+      <div class="daylight">
+        <div>SUNRISE <span>${escapeHtml(ed.almanac.sunrise)}</span></div>
+        <div>SUNSET <span>${escapeHtml(ed.almanac.sunset)}</span></div>
+        <div>DAILY SHIFT <span>${escapeHtml(ed.almanac.daylightDeltaLabel)}</span></div>
       </div>
+      ${scanLink(CALENDAR, 'Calendar')}
     </section>
 
-    <!-- Bottom 2-Up: Calendar-Gated Seasonal Spotlight + Field Note -->
-    <section style="margin-top:14px;flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:18px;">
-      <div style="border:2.5px solid #000;padding:11px 14px;display:flex;flex-direction:column;min-height:0;overflow:hidden;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+    <section class="almanac-notes">
+      <article data-fit>
+        <div class="story-meta">
           <span class="tag-inv">${escapeHtml(ed.seasonalSpotlight.kicker)}</span>
-          <span style="font-family:var(--font-mono);font-weight:700;font-size:16px;">${escapeHtml(ed.seasonalSpotlight.metric)}</span>
+          <span>${escapeHtml(ed.seasonalSpotlight.metric)}</span>
         </div>
-        <h2 style="font-family:var(--font-display);font-weight:800;font-size:22px;line-height:1.15;" class="clamp-2">
-          ${escapeHtml(ed.seasonalSpotlight.headline)}
-        </h2>
-        <p style="font-size:16.5px;font-weight:500;line-height:1.26;margin-top:5px;" class="clamp-2">
-          ${escapeHtml(ed.seasonalSpotlight.body)}
-        </p>
-      </div>
-
-      <div style="border:2.5px solid #000;padding:11px 14px;display:flex;flex-direction:column;min-height:0;overflow:hidden;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+        <h2>${headline(ed.seasonalSpotlight.headline, '/whats-on#almanac')}</h2>
+        <p>${escapeHtml(ed.seasonalSpotlight.body)}</p>
+      </article>
+      <article data-fit>
+        <div class="story-meta">
           <span class="tag-outline">ON THE CALENDAR</span>
-          <span style="font-family:var(--font-mono);font-weight:700;font-size:15px;">${escapeHtml(ed.almanacFeature.whenLabel ?? ed.upcomingEvents[0]?.whenLabel ?? 'COMING UP')}</span>
+          <span>${escapeHtml(ed.almanacFeature.whenLabel || ed.upcomingEvents[0]?.whenLabel || 'COMING UP')}</span>
         </div>
-        <h2 style="font-family:var(--font-display);font-weight:800;font-size:22px;line-height:1.15;" class="clamp-2">
-          ${escapeHtml(ed.almanacFeature.title)}
-        </h2>
-        <p style="font-size:16.5px;font-weight:500;line-height:1.26;margin-top:5px;" class="clamp-2">
-          ${escapeHtml(ed.almanacFeature.note)}
-        </p>
-      </div>
+        <h2>${headline(ed.almanacFeature.title, CALENDAR)}</h2>
+        <p>${escapeHtml(ed.almanacFeature.note)}</p>
+      </article>
     </section>
   </main>`;
 }
 
-/**
- * CARD 5: SPECIAL BULLETIN / ADVISORY POSTER (poster)
- * Full-screen high-impact striped placard for weather warnings, school snow days, or marquee events.
- */
 function renderSpecialPoster(ed: Edition): string {
-  const bannerLabel = ed.alertBanner || `${ed.leadStory.kicker} • SPECIAL DISPATCH`;
-  const riverCfs =
-    ed.river.dischargeCfs !== null ? `${ed.river.dischargeCfs} CFS` : ed.river.statusLabel;
+  const { leadStory, weather, river } = ed;
+  const banner = ed.alertBanner || `${leadStory.kicker} • SPECIAL DISPATCH`;
 
-  return `<main class="screen card-poster" style="padding:0;">
-    <div class="hazard-stripe" style="height:14px;border-bottom:3px solid #000;flex-shrink:0;"></div>
-
-    <div style="flex:1;min-height:0;padding:14px 24px;display:flex;flex-direction:column;justify-content:space-between;">
-      <header style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #000;padding-bottom:8px;">
-        <div class="brand-title">The Cornwall Dispatch</div>
-        <div class="top-date">${escapeHtml(ed.dateLabel)} &bull; ${escapeHtml(ed.editionLabel)}</div>
-      </header>
-
-      <div style="background:#000;color:#fff;padding:7px 14px;font-family:var(--font-cond);font-weight:800;font-size:20px;letter-spacing:0.07em;text-transform:uppercase;display:flex;justify-content:space-between;align-items:center;">
-        <span class="clamp-1">▲ ${escapeHtml(bannerLabel)}</span>
-        <span>CORNWALL</span>
+  return `<main class="screen card-poster">
+    <div class="hazard-stripe"></div>
+    <header class="top-bar">
+      <div class="brand-title">The Cornwall Dispatch</div>
+      <div class="top-date">${escapeHtml(ed.dateLabel)} &bull; ${escapeHtml(ed.editionLabel)}</div>
+    </header>
+    <div class="advisory">▲ ${escapeHtml(banner)}</div>
+    <section class="special-lead with-scan">
+      <div class="lead-copy" data-fit>
+        <h1>${headline(leadStory.headline, storyPath(ed))}</h1>
+        <p>${escapeHtml(leadStory.deck)}</p>
+        ${leadStory.body && leadStory.body !== leadStory.deck
+          ? `<p data-extra>${escapeHtml(leadStory.body)}</p>` : ''}
       </div>
-
-      <section style="padding:6px 0;">
-        <h1 style="font-family:var(--font-display);font-weight:900;font-size:42px;line-height:1.05;" class="clamp-2">
-          ${escapeHtml(ed.leadStory.headline)}
-        </h1>
-        <p style="font-size:22px;font-weight:600;line-height:1.26;margin-top:10px;" class="clamp-2">
-          ${escapeHtml(ed.leadStory.deck)}
-        </p>
-      </section>
-
-      <footer style="border:3px solid #000;padding:10px 14px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;font-family:var(--font-mono);">
-        <div>
-          <div style="font-size:14px;font-weight:700;">NOW IN CORNWALL</div>
-          <div style="font-family:var(--font-cond);font-weight:800;font-size:24px;line-height:1.05;" class="clamp-1">
-            ${ed.weather.currentTempF}°F ${escapeHtml(ed.weather.conditions.split(' ').slice(0, 2).join(' '))}
-          </div>
-        </div>
-        <div style="border-left:2px solid #000;padding-left:12px;">
-          <div style="font-size:14px;font-weight:700;">TODAY RANGE</div>
-          <div style="font-family:var(--font-cond);font-weight:800;font-size:26px;line-height:1.05;">
-            HIGH ${ed.weather.highF}° / LOW ${ed.weather.lowF}°
-          </div>
-        </div>
-        <div style="border-left:2px solid #000;padding-left:12px;">
-          <div style="font-size:14px;font-weight:700;">HOUSATONIC</div>
-          <div style="font-family:var(--font-cond);font-weight:800;font-size:26px;line-height:1.05;">
-            ${escapeHtml(riverCfs)}
-          </div>
-        </div>
-      </footer>
-    </div>
-
-    <div class="hazard-stripe" style="height:14px;border-top:3px solid #000;flex-shrink:0;"></div>
+      ${scanLink(storyPath(ed), 'Full story')}
+    </section>
+    <footer class="readings">
+      <div>
+        NOW IN CORNWALL
+        <strong>${weather.currentTempF}°F ${escapeHtml(weather.conditions)}</strong>
+      </div>
+      <div>
+        TODAY RANGE
+        <strong>HIGH ${weather.highF}° / LOW ${weather.lowF}°</strong>
+      </div>
+      <div>
+        ${river.dischargeCfs === null
+          ? `SUNSET<strong>${escapeHtml(ed.almanac.sunset)}</strong>`
+          : `HOUSATONIC<strong>${river.dischargeCfs.toLocaleString('en-US')} CFS</strong>`}
+      </div>
+    </footer>
+    <div class="hazard-stripe"></div>
   </main>`;
 }
 
@@ -329,18 +238,18 @@ function renderPreviewToolbar(ed: Edition, einkSim: boolean): string {
   const archLinks = (Object.keys(ARCHETYPE_LABELS) as ArchetypeId[])
     .map((id) => {
       const active = ed.archetype === id ? 'active' : '';
-      return `<a class="preview-link ${active}" href="?frame=1&amp;eink=${einkParam}&amp;archetype=${id}&amp;daypart=${ed.daypart}">${ARCHETYPE_LABELS[id]}</a>`;
+      return `<a class="preview-link ${active}" href="${PREVIEW_PATH}&amp;eink=${einkParam}&amp;archetype=${id}&amp;daypart=${ed.daypart}">${ARCHETYPE_LABELS[id]}</a>`;
     })
     .join('');
 
   const dayLinks = (Object.keys(DAYPART_LABELS) as Daypart[])
     .map((dp) => {
       const active = ed.daypart === dp ? 'active' : '';
-      return `<a class="preview-link ${active}" href="?frame=1&amp;eink=${einkParam}&amp;archetype=${ed.archetype}&amp;daypart=${dp}">${DAYPART_LABELS[dp]}</a>`;
+      return `<a class="preview-link ${active}" href="${PREVIEW_PATH}&amp;eink=${einkParam}&amp;archetype=${ed.archetype}&amp;daypart=${dp}">${DAYPART_LABELS[dp]}</a>`;
     })
     .join('');
 
-  const toggleEinkHref = `?frame=1&amp;eink=${einkSim ? '0' : '1'}&amp;archetype=${ed.archetype}&amp;daypart=${ed.daypart}`;
+  const toggleEinkHref = `${PREVIEW_PATH}&amp;eink=${einkSim ? '0' : '1'}&amp;archetype=${ed.archetype}&amp;daypart=${ed.daypart}`;
 
   return `<header class="preview-header">
     <div class="preview-wordmark">The Cornwall Dispatch</div>
@@ -360,7 +269,8 @@ function renderPreviewToolbar(ed: Edition, einkSim: boolean): string {
       <a class="preview-link" href="/whats-on">What's happening</a>
       <a class="preview-link" href="/mockups">Design system</a>
       <a class="preview-link" href="/admin">Admin</a>
-      <a class="preview-link" href="/">Raw 800×480</a>
+      <a class="preview-link" href="${DISPLAY_PATH}">Raw 800×480</a>
+      <a class="preview-link" href="/">Cornwall Market</a>
     </div>
   </nav>`;
 }
@@ -377,6 +287,37 @@ const EINK_SVG_FILTER = `<svg width="0" height="0" style="position:absolute;poin
     </filter>
   </defs>
 </svg>`;
+
+// Measure both the initial system font and the final web font. Prefer fewer
+// complete items to an overflow or a third brief in fine print.
+const FIT_COPY = `<script>
+  function fitBlock(block, minimum) {
+    block.style.removeProperty('font-size');
+    let size = parseFloat(getComputedStyle(block).fontSize);
+    while (block.scrollHeight > block.clientHeight || block.scrollWidth > block.clientWidth) {
+      if (size <= minimum) return false;
+      block.style.fontSize = --size + 'px';
+    }
+    return true;
+  }
+
+  function fitCopy() {
+    const extra = document.querySelector('[data-extra]');
+    if (extra) extra.hidden = false;
+    const blocks = document.querySelectorAll('[data-fit]');
+    let fits = true;
+    for (const block of blocks) {
+      const minimum = extra && block.closest('.bulletins') ? 16 : 14;
+      if (!fitBlock(block, minimum)) fits = false;
+    }
+    if (!fits && extra) {
+      extra.hidden = true;
+      for (const block of blocks) fitBlock(block, 14);
+    }
+  }
+  fitCopy();
+  document.fonts.ready.then(fitCopy);
+</script>`;
 
 export function renderEditionHtml(
   edition: Edition,
@@ -405,11 +346,22 @@ export function renderEditionHtml(
       break;
   }
 
+  // Scale the preview only. Text fitting and QR generation use the raw
+  // 800×480 dimensions on every screen.
   const bodyContent = previewFrame
     ? `${EINK_SVG_FILTER}
        ${renderPreviewToolbar(edition, einkSim)}
        <div class="device-bezel">
-         ${screenMarkup}
+         <div class="preview-viewport">${screenMarkup}</div>
+         <script>
+           const viewport = document.querySelector('.preview-viewport');
+           const poster = viewport.querySelector('.screen');
+           function sizePoster() {
+             poster.style.transform = 'scale(' + viewport.clientWidth / poster.offsetWidth + ')';
+           }
+           sizePoster();
+           new ResizeObserver(sizePoster).observe(viewport);
+         </script>
          <div class="device-caption">
            <span>The Cornwall Dispatch · 800×480 e-ink (rotates every 15 minutes)</span>
            <span>Decisions: ${escapeHtml(edition.routingMeta.decisionProvider)} · Chronicle: ${escapeHtml(edition.routingMeta.chronicleIssue)}</span>
@@ -428,13 +380,14 @@ export function renderEditionHtml(
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=800, initial-scale=1" />
+  <meta name="viewport" content="width=${previewFrame ? 'device-width' : '800'}, initial-scale=1" />
   <title>The Cornwall Dispatch: ${escapeHtml(edition.dateLabel)} (${escapeHtml(edition.editionLabel)})</title>
   ${previewFrame ? LEDGER_FONTS_HEAD_TAGS : ''}
   <style>${DISPATCH_STYLES}</style>
 </head>
 <body class="${bodyClasses}" data-archetype="${escapeHtml(edition.archetype)}" data-daypart="${escapeHtml(edition.daypart)}">
   ${bodyContent}
+  ${FIT_COPY}
 </body>
 </html>`;
 }

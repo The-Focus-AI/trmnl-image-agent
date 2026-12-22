@@ -1,0 +1,28 @@
+query readings() {
+  match {
+    $p: Placement
+    $p inEdition $e
+    $p prints $r
+    $r covers $s
+  }
+  return {
+    $p.anchor as anchor, $p.slot as slot, $e.edition_time as timestamp,
+    $s.subject_id as subject_id, $r.copy_json as copy_json
+  }
+  order { $p.anchor asc }
+}
+
+query evidence($subject_id: String) {
+  match {
+    $s: Subject { subject_id: $subject_id }
+    $o observes $s
+  }
+  return {
+    $o.observation_id, $o.source_id, $o.url, $o.title, $o.fetched_at, $o.evidence
+  }
+}
+
+query calendar() {
+  match { $e: CalendarEvent }
+  return { $e.event_id, $e.date_label, $e.time_label, $e.title, $e.location, $e.url }
+}

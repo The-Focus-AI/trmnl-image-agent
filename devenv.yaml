@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=https://devenv.sh/devenv.schema.json
+# The nixpkgs revision is pinned in devenv.lock; refresh it deliberately with
+# `devenv update` and re-run the Milestone 0 suite.
+inputs:
+  nixpkgs:
+    url: github:cachix/devenv-nixpkgs/rolling

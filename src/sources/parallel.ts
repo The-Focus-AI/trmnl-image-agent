@@ -35,17 +35,25 @@ const CORNWALL_CORE_URLS = [
 const MOHAWK_URL = 'https://www.mohawkmtn.com/snow-report/';
 
 let chatUsesBearer = false;
+let habitatFetch: typeof fetch | undefined;
+
+// The Habitat is a separate local process. Its proxy adds authorization
+// upstream, so the Dispatch never constructs a credential for that path.
+export function configureHabitatTransport(transport?: typeof fetch): void {
+  habitatFetch = transport;
+}
 
 export class ParallelRequiredError extends Error {
   constructor(
-    message = "PARALLEL_API_KEY is required. Start locally with 'mise run dev' (fnox --profile runtime exec -- pnpm run dev) or set PARALLEL_API_KEY in Vercel.",
+    message = "Start the Gaia-backed app with 'mise run habitat' or configure PARALLEL_API_KEY for standalone use.",
   ) {
     super(message);
     this.name = 'ParallelRequiredError';
   }
 }
 
-export function requireParallelApiKey(): string {
+export function requireParallelApiKey(): string | typeof fetch {
+  if (habitatFetch) return habitatFetch;
   const apiKey = process.env.PARALLEL_API_KEY?.trim();
   if (!apiKey) {
     throw new ParallelRequiredError();
@@ -56,9 +64,23 @@ export function requireParallelApiKey(): string {
 export async function postParallelJson<T>(
   path: string,
   body: Record<string, unknown>,
-  apiKey: string,
+  apiKey: string | typeof fetch,
   timeoutMs = 10_000,
 ): Promise<T> {
+  if (typeof apiKey === 'function') {
+    const response = await apiKey(PARALLEL_BASE + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Parallel ${path} failed with HTTP ${response.status}`);
+    }
+    return await response.json() as T;
+  }
   const isChat = path.includes('/chat/completions');
   const preferBearer = isChat && (chatUsesBearer || apiKey.startsWith('pak_'));
   const serializedBody = JSON.stringify(body);

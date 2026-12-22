@@ -1,0 +1,25 @@
+// Only on a fresh candidate branch. "load --mode overwrite" would leave
+// stale tables behind whenever a type disappears from the next snapshot.
+query reset_candidate() {
+  delete CapturedBy where @src != ""
+  delete RecordsPost where @src != ""
+  delete PostAbout where @src != ""
+  delete RawRecord where @src != ""
+  delete AppearsIn where @src != ""
+  delete UsesArtifact where @src != ""
+  delete Observes where @src != ""
+  delete Schedules where @src != ""
+  delete InEdition where @src != ""
+  delete Prints where @src != ""
+  delete Covers where @src != ""
+  delete Capture where capture_id != ""
+  delete InstagramPost where shortcode != ""
+  delete MediaOccurrence where occurrence_id != ""
+  delete Artifact where artifact_id != ""
+  delete Observation where observation_id != ""
+  delete CalendarEvent where event_id != ""
+  delete Placement where anchor != ""
+  delete StoryRevision where revision_id != ""
+  delete Edition where edition_time != ""
+  delete Subject where subject_id != ""
+}

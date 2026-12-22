@@ -33,6 +33,7 @@ interface CachedChronicleRecord {
 let cachedDigest: CachedChronicleRecord | null = null;
 
 function getChronicleCachePaths(): string[] {
+  if (process.env.CORNWALL_LOCAL_DIR) return [resolve(process.env.CORNWALL_LOCAL_DIR, 'chronicle-cache.json')];
   if (process.env.VERCEL) {
     return ['/tmp/cornwall-chronicle-cache.json'];
   }
@@ -150,7 +151,7 @@ const CHRONICLE_EDITORIAL_SCHEMA: Record<string, unknown> = {
           detail: {
             type: 'string',
             description:
-              '1-2 concise sentences (max 150 chars) with specific Cornwall facts and exact dates/years.',
+              'Keep up to 3 concrete sentences (max 420 chars) for the article, including names, what changed, exact dates/years and any reported times, locations, cost or eligibility. Omit commentary.',
           },
           eventDate: {
             type: 'string',

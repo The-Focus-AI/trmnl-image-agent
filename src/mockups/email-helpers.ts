@@ -1,4 +1,5 @@
 import { escapeHtml } from '../render/svg.js';
+import { PREVIEW_PATH, PUBLIC_ORIGIN } from '../render/navigation.js';
 import type { TownEventItem, TownPublicationData } from './types.js';
 
 export interface EmailPalette {
@@ -47,9 +48,9 @@ export function renderEmailFooter(
               <div style="font-weight:700;color:${palette.ink};margin-bottom:4px;">${escapeHtml(editionName)}</div>
               <div>Published for ${escapeHtml(data.townLine)} · ${escapeHtml(data.issueDate)}</div>
               <div style="margin-top:6px;">
-                <a href="http://localhost:3000/whats-on" style="color:${palette.accent};text-decoration:underline;">Full town calendar</a>
+                <a href="${PUBLIC_ORIGIN}/whats-on#calendar" style="color:${palette.accent};text-decoration:underline;">Full town calendar</a>
                 &nbsp;&middot;&nbsp;
-                <a href="http://localhost:3000/?frame=1" style="color:${palette.accent};text-decoration:underline;">Storefront e-ink edition</a>
+                <a href="${PUBLIC_ORIGIN}${PREVIEW_PATH}" style="color:${palette.accent};text-decoration:underline;">Storefront e-ink edition</a>
               </div>
             </td>
           </tr>

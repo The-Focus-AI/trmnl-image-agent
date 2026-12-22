@@ -1,0 +1,25 @@
+// A QR fragment identifies a particular printing, even after the copy changes.
+node Placement {
+  anchor: String @key
+  edition_time: String
+  slot: I64
+}
+
+node StoryRevision {
+  revision_id: String @key
+  headline: String
+  copy_json: String
+}
+
+// A grouping for coverage review. One subject can have several distinct stories.
+node Subject {
+  subject_id: String @key
+}
+
+edge Prints: Placement -> StoryRevision @card(1..1) {
+  @key(@src, @dst)
+}
+
+edge Covers: StoryRevision -> Subject @card(1..1) {
+  @key(@src, @dst)
+}

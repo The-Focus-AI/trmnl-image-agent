@@ -1,0 +1,13 @@
+query readings() {
+  match {
+    $p: Placement
+    $p prints $r
+    $r covers $s
+  }
+  return {
+    $p.anchor as anchor, $p.edition_time as edition_time, $p.slot as slot,
+    $r.revision_id as revision_id, $r.headline as headline,
+    $r.copy_json as copy_json, $s.subject_id as subject_id
+  }
+  order { $p.anchor asc }
+}

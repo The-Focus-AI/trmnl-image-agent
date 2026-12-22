@@ -3,8 +3,12 @@ import {
   LEDGER_FONTS_HEAD_TAGS,
   sanitizeLedgerText,
 } from '../design/ledger-tokens.js';
-import type { FullDataView } from '../types.js';
-import { escapeHtml } from './svg.js';
+import { publishStories, sourceLink, storyAnchor } from '../stories.js';
+import { reviewedStories } from '../reviewed-sources.js';
+import type { FullDataView, PublishedStory, UpcomingEventItem } from '../types.js';
+import { PREVIEW_PATH } from './navigation.js';
+import { READER_STYLES } from './reader-styles.js';
+import { escapeHtml, renderCoveredBridgeEmblemSvg, renderWeatherGlyphSvg } from './svg.js';
 
 export type WhatsOnCategory =
   | 'town'
@@ -32,11 +36,20 @@ export interface WhatsOnEvent {
   isMajor?: boolean;
 }
 
+// The public reader only needs one decision flag. The rest of the editorial
+// traces and the text sent to synthesis stay in the newsroom.
+export type ReaderView = Pick<FullDataView,
+  'capturedAt' | 'leadArchetype' | 'edition' | 'upcomingChronicleEvents' | 'readerStories'
+> & {
+  parallel: { decisions: Pick<FullDataView['parallel']['decisions'], 'hasSchoolDisruption'> };
+};
+
 export interface WhatsOnPageProps {
   events: WhatsOnEvent[];
-  fullView: FullDataView | null;
+  fullView: ReaderView | null;
   generatedAt: string;
   nowIso?: string;
+  readings?: Array<{ generatedAt: string; stories: PublishedStory[] }>;
 }
 
 const CORNWALL_TZ = 'America/New_York';
@@ -164,7 +177,125 @@ function categoryLabel(cat: string): string {
   return c.charAt(0).toUpperCase() + c.slice(1);
 }
 
-function renderBroadsheetFront(fullView: FullDataView | null): string {
+const readingDate = new Intl.DateTimeFormat('en-US', {
+  timeZone: CORNWALL_TZ, month: 'short', day: 'numeric', year: 'numeric',
+  hour: 'numeric', minute: '2-digit',
+});
+
+function dateline(iso: string): string {
+  if (!Number.isFinite(Date.parse(iso))) return '';
+  return `<time class="reader-date" datetime="${escapeHtml(iso)}">${readingDate.format(new Date(iso))} ET</time>`;
+}
+
+const MARKET_LINK = '<a href="/">Cornwall Market</a>';
+
+function renderReadings({ fullView, readings = [] }: WhatsOnPageProps): string {
+  const editions = new Map(readings.map((item) => [item.generatedAt, item.stories]));
+  const current = fullView?.edition;
+  if (current && !editions.has(current.generatedAt)) {
+    editions.set(current.generatedAt, fullView?.readerStories ?? reviewedStories(current.generatedAt, publishStories(current)));
+  }
+  const copy = (s: string) => escapeHtml(sanitizeLedgerText(s));
+  return [...editions].map(([generatedAt, stories]) => {
+    const date = dateline(generatedAt);
+    if (!date) return '';
+    return stories.map((story, i) => {
+      const source = sourceLink(story.source?.label ?? '', story.source?.url);
+      return `<article id="${storyAnchor(generatedAt, i)}" class="reader">
+        <h1>${copy(story.headline)}</h1>
+        ${date}
+        <p class="ledger-deck">${copy(story.deck)}</p>
+        ${story.paragraphs.map((p) => `<p>${copy(p)}</p>`).join('')}
+        ${source ? `<p class="reader-source"><a href="${escapeHtml(source.url)}" rel="noopener noreferrer"><span>Read original <span aria-hidden="true">↗</span></span> <span>${copy(source.label)}</span></a></p>` : ''}
+        ${i === 0 && stories.length > 1 ? `<aside class="reader-briefs">
+          <h2 class="ledger-section-title">More from this edition</h2>
+          ${stories.slice(1).map((brief, j) =>
+            `<a href="#${storyAnchor(generatedAt, j + 1)}">${copy(brief.headline)}</a>`,
+          ).join('')}
+        </aside>` : ''}
+        <nav aria-label="Continue reading">
+          ${i ? `<a href="#${storyAnchor(generatedAt)}">Lead story</a>` : ''}
+          <a href="/whats-on">Today’s edition</a>
+          <a href="#calendar">Town calendar</a>
+          ${MARKET_LINK}
+        </nav>
+      </article>`;
+    }).join('');
+  }).join('');
+}
+
+// The posted selections can include Chronicle listings that are absent
+// from the approved calendar. Reuse only the copy already on the sign.
+function postedEvents(view: ReaderView | null, today: string): UpcomingEventItem[] {
+  if (!view || view.edition.almanac.dateIso !== today) return [];
+  const { upcomingEvents, almanacFeature } = view.edition;
+  const events = [...upcomingEvents];
+  if (almanacFeature.title && !events.some((event) => event.title === almanacFeature.title)) {
+    events.push({
+      title: almanacFeature.title,
+      whenLabel: almanacFeature.whenLabel || '',
+      whereAndTime: almanacFeature.note,
+    });
+  }
+  return events;
+}
+
+function renderPostedEvents(events: UpcomingEventItem[]): string {
+  if (!events.length) return '';
+  return `<div class="posted-events">
+    <h2 class="ledger-section-title">Also on today’s display</h2>
+    ${events.map((event) => `<p><strong>${escapeHtml(event.title)}</strong><br>
+      ${escapeHtml(event.whenLabel)} · ${escapeHtml(event.whereAndTime)}</p>`).join('')}
+  </div>`;
+}
+
+function calendarListings(props: WhatsOnPageProps, week: string[]) {
+  const events = props.events.filter((ev) => !ev.status || ev.status === 'approved');
+  const undated: UpcomingEventItem[] = [];
+  const posted = postedEvents(props.fullView, week[0]);
+  if (!posted.length) return { events, undated };
+
+  // Resolve short dates against the visible week and known calendar dates.
+  // Do not infer a year for a label with multiple possible matches.
+  const dates = new Set([...week, ...events.map((e) => e.date),
+    ...(props.fullView?.upcomingChronicleEvents ?? []).map((e) => e.date)]);
+  const labels = new Map([['TODAY', week[0]], ['TOMORROW', week[1]]]);
+  for (const date of dates) {
+    if (date < week[0] || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const { top, bottom } = formatEventDateParts(date);
+    const key = `${bottom} ${top}`.toUpperCase();
+    labels.set(key, labels.has(key) ? '' : date);
+  }
+  const titleKey = (s: string) => s.toLowerCase().replace(/\b(annual|community)\b/g, '')
+    .replace(/[^a-z0-9]+/g, ' ').trim();
+  for (const item of posted) {
+    const date = labels.get(item.whenLabel.toUpperCase().replace(',', '').trim());
+    if (!date) {
+      undated.push(item);
+      continue;
+    }
+    const title = titleKey(item.title);
+    const dayTitles = events.filter((event) => event.date === date).map((event) => titleKey(event.title));
+    if (dayTitles.includes(title)) continue;
+    // A single line on the sign can combine two listings with different
+    // start times. Keep both original times and omit the combined repeat.
+    const parts = item.title.split(/\s+(?:&|and)\s+/i).map(titleKey);
+    if (parts.length === 2 && parts.every((part) => part.includes(' '))) {
+      const [first, second] = parts;
+      const contains = (name: string, part: string) => (' ' + name + ' ').includes(' ' + part + ' ');
+      if (dayTitles.some((a) => contains(a, first) &&
+        dayTitles.some((b) => b !== a && contains(b, second)))) continue;
+    }
+    events.push({
+      id: `display-${date}-${title}`, date, title: item.title, time: item.whereAndTime,
+      location: '', summary: '', category: 'community', source: 'display',
+      sourceLabel: 'On today’s display',
+    });
+  }
+  return { events, undated };
+}
+
+function renderBroadsheetFront(fullView: ReaderView | null): string {
   if (!fullView) {
     return `
     <section class="ledger-front" aria-label="Town edition front page">
@@ -202,14 +333,9 @@ function renderBroadsheetFront(fullView: FullDataView | null): string {
   const hasAlert = Boolean(edition.alertBanner) || weather.alerts.length > 0;
   const schoolDisruption = parallel.decisions.hasSchoolDisruption;
 
-  const riverHasReading = river.dischargeCfs !== null;
-  const riverStatusClean =
-    river.statusLabel && river.statusLabel !== 'UNAVAILABLE'
-      ? sanitizeLedgerText(river.statusLabel)
-      : 'Monitoring';
-  const riverVal = riverHasReading
-    ? `${river.dischargeCfs!.toLocaleString()} cfs${river.gageHeightFt !== null ? ` · ${river.gageHeightFt.toFixed(1)} ft` : ''} · ${riverStatusClean}`
-    : `${riverStatusClean} · USGS ${river.siteCode}`;
+  const riverVal = river.dischargeCfs === null
+    ? 'No recent flow reading'
+    : `${river.dischargeCfs.toLocaleString('en-US')} cfs${river.gageHeightFt !== null ? ` · ${river.gageHeightFt.toFixed(2)} ft` : ''}`;
 
   const alertMessage = edition.alertBanner
     ? sanitizeLedgerText(edition.alertBanner)
@@ -220,9 +346,9 @@ function renderBroadsheetFront(fullView: FullDataView | null): string {
   const briefsHtml = edition.dispatches
     .slice(0, 3)
     .map(
-      (d) => `
+      (d, i) => `
       <article class="ledger-brief">
-        <h3>${escapeHtml(sanitizeLedgerText(d.headline))}</h3>
+        <h3><a href="#${storyAnchor(edition.generatedAt, i + 1)}">${escapeHtml(sanitizeLedgerText(d.headline))}</a></h3>
         <p>${escapeHtml(sanitizeLedgerText(d.body))}</p>
       </article>`,
     )
@@ -236,33 +362,52 @@ function renderBroadsheetFront(fullView: FullDataView | null): string {
     }
     <section class="ledger-front" aria-label="Town edition front page">
       <article class="ledger-lead">
-        <h1>${escapeHtml(sanitizeLedgerText(edition.leadStory.headline))}</h1>
+        <h1><a href="#${storyAnchor(edition.generatedAt)}">${escapeHtml(sanitizeLedgerText(edition.leadStory.headline))}</a></h1>
         <p class="ledger-deck">${escapeHtml(sanitizeLedgerText(edition.leadStory.deck))}</p>
+        <a class="ledger-details-link read-more" href="#${storyAnchor(edition.generatedAt)}">Read the full story →</a>
         <figure class="ledger-figure">
           <img src="/mockup-assets/covered-bridge.png" alt="West Cornwall Covered Bridge spanning the Housatonic River in late autumn" />
-          <figcaption class="ledger-caption">${escapeHtml(sanitizeLedgerText(edition.leadStory.body))}</figcaption>
+          <figcaption class="ledger-caption">West Cornwall Covered Bridge</figcaption>
         </figure>
         ${briefsHtml ? `<div class="ledger-briefs-row">${briefsHtml}</div>` : ''}
       </article>
 
       <aside class="ledger-rail" aria-label="Valley desk">
         <h2 class="ledger-section-title">Valley desk</h2>
-        <div class="ledger-desk-block">
+        <div class="ledger-desk-block" id="weather">
+          <div class="reader-only">
+            <h1>Cornwall forecast</h1>
+            ${dateline(weather.fetchedAt || edition.generatedAt)}
+            <div class="weather-now">
+              ${weather.conditions ? renderWeatherGlyphSvg(weather.conditions, 52) : ''}
+              <div><strong>${weather.currentTempF}°F · ${escapeHtml(weather.conditions)}</strong>
+              <div>High ${weather.highF}° / Low ${weather.lowF}° · ${escapeHtml(weather.wind)}</div></div>
+            </div>
+          </div>
           <h3>Weather and wind</h3>
           <div class="ledger-desk-stat">${weather.currentTempF}°F · High ${weather.highF}° / Low ${weather.lowF}°</div>
           <p class="ledger-desk-note">${escapeHtml(sanitizeLedgerText(weather.conditions))} · ${escapeHtml(sanitizeLedgerText(weather.wind))}. ${escapeHtml(sanitizeLedgerText(edition.weatherCallout.lookaheadLine))}</p>
+          ${weather.periods.slice(0, 3).map((period) =>
+            `<p class="forecast-period"><strong>${escapeHtml(period.name)}</strong> ${escapeHtml(sanitizeLedgerText(period.detailedForecast || period.shortForecast))}</p>`,
+          ).join('')}
         </div>
-        <div class="ledger-desk-block">
+        <div class="ledger-desk-block river-level">
           <h3>Housatonic River</h3>
           <div class="ledger-desk-stat">${escapeHtml(riverVal)}</div>
-          <p class="ledger-desk-note">${escapeHtml(sanitizeLedgerText(river.anglerNote || `${river.siteName} (${river.siteCode})`))}</p>
+          ${river.dischargeCfs !== null && river.observedAt ? dateline(river.observedAt) : ''}
+          <p class="ledger-desk-note"><a href="https://waterdata.usgs.gov/monitoring-location/USGS-01199000/">USGS at Falls Village</a>${river.dischargeCfs !== null && river.statusLabel === 'PROVISIONAL' ? ' · Provisional' : ''}</p>
         </div>
         <div class="ledger-desk-block">
           <h3>Region 1 and roads</h3>
           <div class="ledger-desk-stat">${schoolDisruption ? 'Check Region 1 notices' : 'Normal schedule'}</div>
           <p class="ledger-desk-note">Cornwall Consolidated School and Housatonic Valley Regional High School.</p>
         </div>
-        <div class="ledger-desk-block">
+        <div class="ledger-desk-block" id="almanac">
+          <div class="reader-only">
+            <h1>Cornwall almanac</h1>
+            ${dateline(edition.generatedAt)}
+            <p>Sunrise ${escapeHtml(almanac.sunrise)} · Sunset ${escapeHtml(almanac.sunset)}</p>
+          </div>
           <h3>Almanac and season</h3>
           <div class="ledger-desk-stat">${escapeHtml(sanitizeLedgerText(almanac.sunrise))} to ${escapeHtml(sanitizeLedgerText(almanac.sunset))}</div>
           <p class="ledger-desk-note">${escapeHtml(sanitizeLedgerText(almanac.moonPhaseName))} (${almanac.moonIlluminationPct}% lit). ${escapeHtml(sanitizeLedgerText(seasonalSpotlight.headline))}: ${escapeHtml(sanitizeLedgerText(seasonalSpotlight.body))}</p>
@@ -276,10 +421,11 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
   const todayParts = getCornwallDateParts(now);
   const fullDateLabel = `${todayParts.weekdayLong}, ${todayParts.monthLong} ${todayParts.dayNum}, ${todayParts.yearNum}`;
 
-  const sevenDays = Array.from({ length: 7 }, (_, i) => {
-    const dt = addDaysIso(now, i);
-    const parts = getCornwallDateParts(dt);
-    const count = props.events.filter((ev) => ev.date === parts.iso).length;
+  const noon = new Date(todayParts.iso + 'T12:00:00Z');
+  const week = Array.from({ length: 7 }, (_, i) => getCornwallDateParts(addDaysIso(noon, i)));
+  const { events, undated } = calendarListings(props, week.map((day) => day.iso));
+  const sevenDays = week.map((parts, i) => {
+    const count = events.filter((ev) => ev.date === parts.iso).length;
     return {
       offset: i,
       iso: parts.iso,
@@ -304,7 +450,10 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
   const nextWeekStartIso = getCornwallDateParts(addDaysIso(now, daysUntilNextMon)).iso;
   const nextWeekEndIso = getCornwallDateParts(addDaysIso(now, daysUntilNextMon + 6)).iso;
 
-  const sortedEvents = [...props.events].sort((a, b) => {
+  const sortedEvents = events.filter((event) => {
+    const end = event.endDate || event.date;
+    return !/^\d{4}-\d{2}-\d{2}$/.test(end) || end >= todayParts.iso;
+  }).sort((a, b) => {
     if (a.pinToTrmnl && !b.pinToTrmnl) return -1;
     if (!a.pinToTrmnl && b.pinToTrmnl) return 1;
     return a.date.localeCompare(b.date) || a.time.localeCompare(b.time);
@@ -326,14 +475,13 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
       const dateParts = formatEventDateParts(ev.date);
       const cat = normalizeCategory(ev.category);
       const cleanTime = sanitizeLedgerText(ev.time || 'See details');
-      const cleanLocation = sanitizeLedgerText(ev.location || 'Cornwall, CT');
+      const cleanLocation = sanitizeLedgerText(ev.location || (ev.source === 'display' ? '' : 'Cornwall, CT'));
       const cleanSource = sanitizeLedgerText(ev.sourceLabel || ev.source);
       const cleanTitle = sanitizeLedgerText(ev.title);
       const cleanSummary = sanitizeLedgerText(ev.summary);
 
+      const whenWhere = [cleanTime, cleanLocation].filter(Boolean).join(' · ');
       const metaSegments = [
-        cleanTime,
-        cleanLocation,
         categoryLabel(cat),
         cleanSource,
         ev.pinToTrmnl ? 'Featured on e-ink display' : '',
@@ -358,7 +506,7 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
                 : escapeHtml(cleanTitle)
             }
           </h3>
-          <div class="event-where-when">${escapeHtml(metaSegments.join(' · '))}</div>
+          <div class="event-where-when">${escapeHtml(whenWhere)}<span class="event-meta"> · ${escapeHtml(metaSegments.join(' · '))}</span></div>
           ${cleanSummary ? `<p class="event-summary">${escapeHtml(cleanSummary)}</p>` : ''}
         </div>
         ${
@@ -500,6 +648,9 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
       max-width: 65ch;
     }
     .ledger-figure { margin: 0 0 18px; }
+    .ledger-lead :is(h1,h3) a { text-decoration: none; }
+    .ledger-lead :is(h1,h3) a:hover { text-decoration: underline; }
+    .read-more { display: inline-block; margin-bottom: 18px; }
     .ledger-figure img {
       width: 100%;
       aspect-ratio: 16 / 9;
@@ -572,6 +723,8 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
     }
 
     .calendar-section { margin-top: 34px; }
+    .posted-events { display: none; }
+    #calendar:target .posted-events { display: block; margin-bottom: 30px; }
 
     .seven-day-strip {
       display: grid;
@@ -799,6 +952,7 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
       }
       .search-input { min-width: 100%; }
     }
+    ${READER_STYLES}
   </style>
 </head>
 <body>
@@ -808,7 +962,7 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
         <div>Cornwall and West Cornwall, Connecticut</div>
         <div>Town and Chronicle Edition</div>
       </div>
-      <a class="ledger-wordmark" href="/whats-on">The Cornwall Dispatch</a>
+      <a class="ledger-wordmark" href="/whats-on">${renderCoveredBridgeEmblemSvg(46, 20)}The Cornwall Dispatch</a>
       <div class="ledger-meta-right">
         <div>${escapeHtml(fullDateLabel)}</div>
         <div>${mastheadRight}</div>
@@ -816,69 +970,85 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
     </header>
 
     <nav class="ledger-nav" aria-label="Primary navigation">
-      <div class="ledger-nav-links">
-        <a href="/?frame=1">E-ink display</a>
+      <div class="ledger-nav-links publisher-links">
+        ${MARKET_LINK}
+        <a href="${PREVIEW_PATH}">E-ink display</a>
         <a href="/mockups">Design system</a>
         <a href="/admin">Pressroom admin</a>
       </div>
-      <a class="ledger-ics-link" href="/api/calendar?format=ics">Subscribe .ics</a>
+      <div class="ledger-nav-links phone-links">
+        ${MARKET_LINK}
+        <a href="#calendar">Calendar</a>
+        ${props.fullView ? '<a href="#weather">Forecast</a>' : ''}
+      </div>
+      <a class="ledger-ics-link" href="/api/calendar?format=ics" aria-label="Subscribe to the town calendar">Subscribe</a>
     </nav>
 
     <main>
+      ${renderReadings(props)}
+      <p id="expired-story" role="status" hidden>That story is no longer available. Here’s the latest edition.</p>
       ${renderBroadsheetFront(props.fullView)}
 
-      <section class="calendar-section" aria-label="Upcoming town calendar">
+      <section class="calendar-section" id="calendar" aria-label="Upcoming town calendar">
+        <div class="reader-only">
+          <h1>Town calendar</h1>
+          <div class="reader-date">${escapeHtml(fullDateLabel)}</div>
+        </div>
         <h2 class="ledger-section-title">Upcoming town calendar</h2>
 
-        <div class="seven-day-strip" aria-label="Next 7 days">
-          ${sevenDays
-            .map(
-              (d) => `
-              <button
-                type="button"
-                class="day-chip"
-                data-day-iso="${escapeHtml(d.iso)}"
-              >
-                <span class="day-chip-wk">${escapeHtml(d.weekdayShort)}</span>
-                <span class="day-chip-num">${d.dayNum}</span>
-                <span class="day-chip-count">${d.count} ${d.count === 1 ? 'event' : 'events'}</span>
-              </button>`,
-            )
-            .join('')}
-        </div>
+        <details class="calendar-filters">
+          <summary>Search and filter <span id="filter-status"></span></summary>
+          <div class="seven-day-strip" aria-label="Next 7 days">
+            ${sevenDays
+              .map(
+                (d) => `
+                <button
+                  type="button"
+                  class="day-chip"
+                  data-day-iso="${escapeHtml(d.iso)}"
+                >
+                  <span class="day-chip-wk">${escapeHtml(d.weekdayShort)}</span>
+                  <span class="day-chip-num">${d.dayNum}</span>
+                  <span class="day-chip-count">${d.count} ${d.count === 1 ? 'event' : 'events'}</span>
+                </button>`,
+              )
+              .join('')}
+          </div>
 
-        <div class="controls-bar">
-          <div class="tabs-row">
-            <div class="time-tabs" role="tablist" aria-label="Timeframe">
-              <button type="button" class="time-tab active" data-range="all">All upcoming</button>
-              <button type="button" class="time-tab" data-range="today">Today</button>
-              <button type="button" class="time-tab" data-range="weekend">This weekend</button>
-              <button type="button" class="time-tab" data-range="next-week">Next week</button>
+          <div class="controls-bar">
+            <div class="tabs-row">
+              <div class="time-tabs" role="tablist" aria-label="Timeframe">
+                <button type="button" class="time-tab active" data-range="all">All upcoming</button>
+                <button type="button" class="time-tab" data-range="today">Today</button>
+                <button type="button" class="time-tab" data-range="weekend">This weekend</button>
+                <button type="button" class="time-tab" data-range="next-week">Next week</button>
+              </div>
+              <input
+                id="whats-on-search"
+                class="search-input"
+                type="search"
+                placeholder="Search events, venues, towns..."
+                aria-label="Search events"
+              />
             </div>
-            <input
-              id="whats-on-search"
-              class="search-input"
-              type="search"
-              placeholder="Search events, venues, towns..."
-              aria-label="Search events"
-            />
-          </div>
-          <div class="cat-row">
-            <div class="cat-pills" role="group" aria-label="Categories">
-              ${categories
-                .map(
-                  (c, idx) =>
-                    `<button type="button" class="cat-filter-pill ${idx === 0 ? 'active' : ''}" data-cat="${escapeHtml(c.id)}">${escapeHtml(c.label)}</button>`,
-                )
-                .join('')}
+            <div class="cat-row">
+              <div class="cat-pills" role="group" aria-label="Categories">
+                ${categories
+                  .map(
+                    (c, idx) =>
+                      `<button type="button" class="cat-filter-pill ${idx === 0 ? 'active' : ''}" data-cat="${escapeHtml(c.id)}">${escapeHtml(c.label)}</button>`,
+                  )
+                  .join('')}
+              </div>
+              <div id="whats-on-count" class="results-count">${sortedEvents.length} upcoming events</div>
             </div>
-            <div id="whats-on-count" class="results-count">${sortedEvents.length} upcoming events</div>
           </div>
-        </div>
+        </details>
 
         <section id="events-list" class="events-list">
           ${eventCardsHtml}
         </section>
+        ${renderPostedEvents(undated)}
 
         <div id="whats-on-empty" class="empty-state ${sortedEvents.length === 0 ? 'visible' : ''}">
           <p style="font-family:var(--ledger-serif);font-size:var(--text-heading);margin:0 0 8px;">No matching events for this filter.</p>
@@ -886,6 +1056,12 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
           <button type="button" id="reset-filters-btn" class="time-tab active">Reset all filters</button>
         </div>
       </section>
+      <nav class="reader-navigation" aria-label="Explore Cornwall">
+        ${MARKET_LINK}
+        <a href="/whats-on">Today’s edition</a>
+        <a href="#calendar">Town calendar</a>
+        ${props.fullView ? '<a href="#weather">Forecast</a>' : ''}
+      </nav>
 
       <p class="footer-note">
         Updated ${escapeHtml(
@@ -906,6 +1082,33 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
 
   <script>
     (function () {
+      const frontTitle = document.title;
+      const filters = document.querySelector('.calendar-filters');
+      function showDestination() {
+        const target = document.getElementById(location.hash.slice(1));
+        const title = target && target.querySelector('h1');
+        document.title = title ? title.textContent + ' | The Cornwall Dispatch' : frontTitle;
+        filters.open = location.hash !== '#calendar';
+      }
+      showDestination();
+      window.addEventListener('hashchange', showDestination);
+
+      // A cached page can predate the poster. Retry once with a fresh cache key.
+      function checkStory() {
+        const anchor = location.hash.slice(1);
+        const notice = document.getElementById('expired-story');
+        notice.hidden = true;
+        if (!/^s[a-z0-9]{8,10}(-[1-3])?$/.test(anchor) || document.getElementById(anchor)) return;
+        const url = new URL(location.href);
+        if (url.searchParams.get('v') !== anchor) {
+          url.searchParams.set('v', anchor);
+          location.replace(url.href);
+          return;
+        }
+        notice.hidden = false;
+      }
+      checkStory();
+      window.addEventListener('hashchange', checkStory);
       var TODAY_ISO = ${JSON.stringify(todayParts.iso)};
       var WEEKEND_START = ${JSON.stringify(weekendStartIso)};
       var WEEKEND_END = ${JSON.stringify(weekendEndIso)};
@@ -959,6 +1162,9 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
         if (countEl) {
           countEl.textContent = visible + (visible === 1 ? ' upcoming event' : ' upcoming events');
         }
+        document.getElementById('filter-status').textContent =
+          (state.range !== 'all' || state.dayIso || state.category !== 'all' || q)
+            ? visible + (visible === 1 ? ' result' : ' results') : '';
         if (emptyEl) {
           emptyEl.classList.toggle('visible', visible === 0);
         }

@@ -4,6 +4,7 @@ import {
   renderHourlyChartSvg,
   renderMoonMedallionSvg,
 } from '../../render/svg.js';
+import { PREVIEW_PATH } from '../../render/navigation.js';
 import {
   renderEmailEventsRows,
   renderEmailFooter,
@@ -558,7 +559,7 @@ function renderCornwallFolioWeb(data: TownPublicationData) {
       <div class="cf-wordmark">The Cornwall Folio</div>
       <div class="cf-meta cf-meta-right">
         <div>${escapeHtml(data.issueDate)}</div>
-        <div><a href="/?frame=1" style="color:inherit;">View 800x480 e-ink display</a></div>
+        <div><a href="${PREVIEW_PATH}" style="color:inherit;">View 800x480 e-ink display</a></div>
       </div>
     </header>
 

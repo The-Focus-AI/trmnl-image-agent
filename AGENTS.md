@@ -17,8 +17,8 @@ Read these files first before changing product logic or terminology:
 
 ## Documented Architectural Exceptions
 
-- **Stateless Vercel Web Handler (`api/*.ts`), no Next.js or database**: `/` rewrites to `/api` and renders self-contained HTML + inline monochrome SVG (`Cache-Control: public, s-maxage=900, stale-while-revalidate=86400`). No PostgreSQL/Neon database is needed or provisioned (see ADR 0001).
-- **No client sign-in (`handbook/sign-in.md` N/A)**: `/` is a public storefront display read by the unauthenticated TRMNL Screenshot service; there are no end-user accounts or sessions.
+- **Stateless Vercel Web Handler (`api/*.ts`), no Next.js or database**: `/` serves Cornwall Market. `/dispatch` rewrites to `/api` and renders self-contained HTML with inline monochrome SVG. Cached posters expire at each quarter hour. No PostgreSQL/Neon database is needed or provisioned (see ADR 0001).
+- **No client sign-in (`handbook/sign-in.md` N/A)**: `/dispatch` is a public storefront display read by the unauthenticated TRMNL Screenshot service; there are no end-user accounts or sessions.
 - **No A2A / MCP specialist endpoints (`handbook/agent-services.md`, `handbook/mcp-apps.md`, `handbook/service-access.md` N/A)**: This app consumes upstream public/API feeds rather than serving Workbench specialist JSON-RPC or MCP tools.
 
 ## Cloud-First Reproducible Workspace
@@ -32,18 +32,19 @@ Develop in a reproducible cloud workspace (Amp orb or Cursor cloud environment) 
 
 | Task | Command | Purpose |
 | --- | --- | --- |
-| `mise run setup` | Verifies `OP_SERVICE_ACCOUNT_TOKEN` against the `Cornwall Dispatch` vault, then runs `fnox check` | One-time / post-rotation secret bootstrap check |
+| `mise run setup` | Checks dotenv configuration flags | Local startup check |
 | `mise run install` | `pnpm install --frozen-lockfile` + `node scripts/restore-skills.mjs --check` | Reproducible dependency & locked skill verification |
+| `mise run habitat` | Starts the local Gaia-backed Habitat with its own data directory | `http://127.0.0.1:7461/shell/` |
 | `mise run dev` | `pnpm run dev` (`tsx watch src/dev.ts`) | Starts local server (`http://localhost:3000/`) |
 | `mise run lint` | `pnpm run lint` (`tsc --noEmit`) + `markdownlint-cli2` + skill lock validation | Offline static checks |
 | `mise run test` | `pnpm run test` (`vitest run`) | Offline unit & HTTP contract tests |
 | `mise run deploy` | Fails closed until Vercel project/team IDs and owner release approval are recorded | Guarded release entry point |
-| `mise run secrets:list` | `fnox list` | Lists declared secret keys without resolving values |
-| `mise run secrets:check` | `fnox check` | Verifies declared required secrets resolve |
+| `mise run secrets:list` | Checks configuration flags | Prints booleans only |
+| `mise run secrets:check` | Validates startup configuration | Does not contact providers |
 
 ## Secrets & Security Preflight
 
-Secrets are declared by reference in [fnox.toml](./fnox.toml) against vault `"Cornwall Dispatch"` in `thefocusai.1password.com` (no secret values in Git):
+Local Habitat development uses the ignored `.env` with Gaia Hub identity or laptop proxy configuration. Use the Habitat proxy for Parallel and Apify. Keep all generated state under `logs/habitat/`. See [the Habitat guide](docs/habitat-migration.md) for runtime dependencies. The standalone Vercel handlers still use the following settings.
 
 - `PARALLEL_API_KEY` — Parallel Web Systems API (`/v1/extract` for web + Chronicle PDFs, `/v1/search`, `/v1/decisions`, and `/v1beta/chat/completions` `json_schema` synthesis).
 - `CRON_SECRET` — Bearer token guarding `GET /api/cron` in Preview/Production (`Authorization: Bearer $CRON_SECRET`).
@@ -52,8 +53,8 @@ Secrets are declared by reference in [fnox.toml](./fnox.toml) against vault `"Co
 
 ### Mandatory Secret-File Preflight
 
-1. **Never read, print, echo, or commit secret values** (`.env`, `.env.*`, `.fnox/env`, `OP_SERVICE_ACCOUNT_TOKEN`, or API keys). Verify runtime presence via `GET /api/health` (boolean flags only) or `mise run secrets:list`.
-2. **Before creating or writing any local secret or bootstrap file** (`<path>` such as `.fnox/env` or `.env`), always run both checks and stop if either fails:
+1. **Never read, print, echo, or commit secret values** (`.env`, `.env.*`, legacy bootstrap files, or API keys). Verify runtime presence via `GET /api/health` (boolean flags only) or `mise run secrets:list`.
+2. **Before creating or writing any local secret or bootstrap file** (`<path>` such as `.env`), always run both checks and stop if either fails:
 
    ```sh
    git check-ignore -q -- <path>

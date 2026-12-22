@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { renderSVG } from 'uqr';
+import { describe, expect, it, vi } from 'vitest';
 import { renderEditionHtml } from '../render/archetypes.js';
-import type { ArchetypeId, Edition } from '../types.js';
+import { renderWhatsOnHtml, type WhatsOnPageProps } from '../render/whats-on.js';
+import { fetchCornwallWeather } from '../sources/weather.js';
+import { publishStories, sourceLink, storyPath, storySource, supportsFigures } from '../stories.js';
+import { prepareEditionCopy } from '../synthesize.js';
+import type { ArchetypeId, Edition, FullDataView } from '../types.js';
 
 function makeFixtureEdition(archetype: ArchetypeId): Edition {
   return {
@@ -128,6 +133,142 @@ function makeFixtureEdition(archetype: ArchetypeId): Edition {
   };
 }
 
+describe('Poster links and phone stories', () => {
+  it('does not turn a calendar date or a time into an unsupported figure', () => {
+    const evidence = '2026-12-17. Lunch is $12 at 12 PM. The project runs for 2 years.';
+    expect(supportsFigures('She retires after 12 years.', evidence)).toBe(false);
+    expect(supportsFigures('The rate is 12%.', evidence)).toBe(false);
+    expect(supportsFigures('Lunch costs $12.', evidence)).toBe(true);
+    expect(supportsFigures('The project lasts 2 years.', evidence)).toBe(true);
+  });
+
+  function reader(edition: Edition, readings?: WhatsOnPageProps['readings']) {
+    return renderWhatsOnHtml({
+      events: [],
+      generatedAt: edition.generatedAt,
+      nowIso: edition.generatedAt,
+      fullView: { edition, parallel: { decisions: { hasSchoolDisruption: false } } } as FullDataView,
+      readings,
+    });
+  }
+
+  it('pairs each clickable destination with a public HTTPS QR and a matching page anchor', () => {
+    const ed = makeFixtureEdition('broadsheet');
+    const page = reader(ed);
+    expect(page).toContain('href="/">Cornwall Market</a>');
+    expect(page).toContain('href="/dispatch?frame=1">E-ink display</a>');
+    const destinations: Record<ArchetypeId, string> = {
+      broadsheet: storyPath(ed),
+      poster: storyPath(ed),
+      dispatch: '/whats-on#weather',
+      handbill: '/whats-on#calendar',
+      almanac: '/whats-on#calendar',
+    };
+    for (const arch of Object.keys(destinations) as ArchetypeId[]) {
+      const path = destinations[arch];
+      const html = renderEditionHtml({ ...ed, archetype: arch });
+      const scan = html.match(/<a class="scan-link" href="([^"]+)">\s*(<svg.*?<\/svg>)/s);
+      expect(scan?.[1], arch).toBe(path);
+      expect(scan?.[2], arch).toBe(renderSVG('https://trmnl-image-agent.vercel.app' + path, {
+        ecc: 'M', border: 4, pixelSize: 3, blackColor: '#000', whiteColor: '#fff',
+      }));
+      expect(html, arch).toMatch(new RegExp(`<h[12]><a href="${path}">`));
+      expect(page, arch).toContain(`id="${path.split('#')[1]}"`);
+    }
+  });
+
+  it('keeps distinct headline links valid after the poster rotates or a new edition arrives', () => {
+    const ed = makeFixtureEdition('broadsheet');
+    const next = {
+      ...ed,
+      generatedAt: '2026-11-15T13:00:00.000Z',
+      leadStory: { ...ed.leadStory, body: 'The new portal also lists board meetings.' },
+    };
+    const paths = [ed.leadStory, ...ed.dispatches].map((_, i) => storyPath(ed, i));
+    expect(new Set(paths).size).toBe(4);
+    expect(storyPath({ ...ed, archetype: 'poster' })).toBe(paths[0]);
+    expect(paths).not.toContain(storyPath(next));
+    const html = renderEditionHtml(ed);
+    const page = reader(next, [{ generatedAt: ed.generatedAt, stories: publishStories(ed) }]);
+    for (const path of paths) {
+      expect(html).toContain(`<a href="${path}">`);
+      expect(page).toContain(`<article id="${path.split('#')[1]}"`);
+    }
+    // The new edition has no published readings yet. Its original body must still be readable.
+    expect(page).toContain(`<article id="${storyPath(next).split('#')[1]}"`);
+    expect(page).toContain(`<p>${next.leadStory.body}</p>`);
+  });
+
+  it('dates each story and forecast from its own source and keeps the calendar filters collapsible', () => {
+    const ed = makeFixtureEdition('broadsheet');
+    const archivedAt = '2026-11-14T11:30:00.000Z';
+    ed.weather.fetchedAt = '2026-11-15T12:25:00.000Z';
+    const page = reader(ed, [{ generatedAt: archivedAt, stories: publishStories(ed) }]);
+    const article = page.split('<article id="')[1].split('</article>')[0];
+    expect(article).toContain(`datetime="${archivedAt}"`);
+    expect(article).toContain('6:30 AM ET');
+    expect(article).not.toContain(ed.generatedAt);
+    const forecast = page.split('id="weather"')[1].split('<h3>Weather and wind')[0];
+    expect(forecast).toContain(`datetime="${ed.weather.fetchedAt}"`);
+    const filters = page.split('<details class="calendar-filters">')[1].split('</details>')[0];
+    expect(filters).toContain('<summary>Search and filter');
+    expect(filters).toContain('id="whats-on-search"');
+    expect(filters).not.toContain('id="events-list"');
+  });
+
+  it('upgrades town documents but never accepts untrusted HTTP, credentials or an index as an original', () => {
+    const path = '/DocumentCenter/View/359?bidId=#page=2';
+    expect(storySource('', 'http://www.cornwallct.gov' + path)).toEqual({
+      label: 'Town of Cornwall', url: 'https://www.cornwallct.gov' + path,
+    });
+    for (const url of [
+      'http://cornwallct.gov.example.org/news', 'http://www.cornwallct.gov:8080/news',
+      'http://user@cornwallct.gov/news', 'https://u:p@www.cornwallct.gov/story', 'javascript:void(0)',
+      'https://cornwallct.org/', 'https://cornwallct.org/events/list/', 'https://cornwallct.org/organizer/library/',
+      'https://www.cornwallct.gov/m/newsflash', 'https://www.instagram.com/cornwallmarket/',
+    ]) expect(storySource('', url)).toBeUndefined();
+    expect(storySource('', 'https://www.cornwallct.gov/Calendar.aspx?EID=482')).toBeDefined();
+    expect(storySource('', 'https://www.instagram.com/reel/abc_123/')).toBeDefined();
+  });
+
+  it('keeps the reviewed source on a current QR even when history is temporarily missing', () => {
+    const ed = makeFixtureEdition('broadsheet');
+    ed.generatedAt = '2026-12-21T15:04:21.322Z';
+    const page = reader(ed);
+    expect(page.match(/class="reader-source"/g)).toHaveLength(4);
+    expect(page.split('id="smxxeocay"')[1].split('</article>')[0]).toContain('Town-Hall-News#page=2');
+    expect(page.split('id="smxxeocay-3"')[1].split('</article>')[0]).toContain('/Home/Detail/31');
+    expect(page).toContain('Read original');
+  });
+
+  it('escapes and deduplicates phone-only paragraphs and only links approved HTTPS sources', () => {
+    const ed = makeFixtureEdition('broadsheet');
+    ed.leadStory.headline = 'Library adds <new> hours';
+    const sources = new Map([
+      ['web0', sourceLink('Town & <Library>', 'https://cornwallct.gov/news?a=1&b=2')],
+      ['web1', sourceLink('Invalid', 'http://example.org/unsafe')],
+    ]);
+    const stories = publishStories(ed, [
+      { sourceId: 'web0', more: ed.leadStory.body + '\n\n<script>extra</script>\nOpen at noon.' },
+      { sourceId: 'https://example.org/not-in-evidence', more: 'Bring a book & a friend.' },
+      { sourceId: 'web1' },
+    ], sources);
+    expect(stories[0].paragraphs).toEqual([ed.leadStory.body, '<script>extra</script>', 'Open at noon.']);
+    expect(stories[1].source).toBeUndefined();
+    expect(stories[2].source).toBeUndefined();
+    stories[3].source = { label: 'Unsafe stored link', url: 'javascript:alert(1)' };
+    const page = reader(ed, [{ generatedAt: ed.generatedAt, stories }]);
+    expect(page).toContain('<h1>Library adds &lt;new&gt; hours</h1>');
+    expect(page).toContain('<p>&lt;script&gt;extra&lt;/script&gt;</p>');
+    expect(page).toContain('<p>Bring a book &amp; a friend.</p>');
+    expect(page).toContain('href="https://cornwallct.gov/news?a=1&amp;b=2"');
+    expect(page).toContain('Town &amp; &lt;Library&gt;');
+    expect(page).not.toContain('<script>extra</script>');
+    expect(page).not.toContain('javascript:alert(1)');
+    expect(renderEditionHtml(ed)).not.toContain('Open at noon.');
+  });
+});
+
 describe('800x480 Room-Readable Single-Focus Posters (ADR 0002)', () => {
   const expectations: Array<{ arch: ArchetypeId; mustInclude: string }> = [
     { arch: 'dispatch', mustInclude: 'HOUSATONIC RIVER' },
@@ -155,6 +296,102 @@ describe('800x480 Room-Readable Single-Focus Posters (ADR 0002)', () => {
     const html = renderEditionHtml(ed, { previewFrame: true });
     expect(html).toContain('preview-mode eink-sim');
     expect(html).toContain('archetype=handbill');
+  });
+
+  it('prints the observation time in Cornwall and uses daylight when the flow is missing', () => {
+    const ed = makeFixtureEdition('dispatch');
+    const sky = renderEditionHtml(ed);
+    expect(sky).toContain('2.84 FT · 7:15 AM');
+    ed.river = { ...ed.river, statusLabel: 'UNAVAILABLE', dischargeCfs: null, observedAt: null };
+    const daylight = renderEditionHtml(ed);
+    expect(daylight).toContain('DAYLIGHT');
+    expect(daylight).toContain('SUNRISE 6:43 AM');
+    expect(daylight).toContain('SUNSET 4:34 PM');
+    expect(daylight).not.toContain('UNAVAILABLE');
+    const poster = renderEditionHtml({ ...ed, archetype: 'poster' });
+    expect(poster).toContain('SUNSET<strong>4:34 PM');
+    expect(poster).not.toContain('UNAVAILABLE');
+  });
+
+  it('scales only the interactive preview and keeps the raw poster at print size', () => {
+    const ed = makeFixtureEdition('poster');
+    const raw = renderEditionHtml(ed);
+    expect(raw).toContain('content="width=800, initial-scale=1"');
+    expect(raw).not.toContain('class="preview-viewport"');
+    expect(raw).not.toContain('href="/">Cornwall Market');
+    const preview = renderEditionHtml(ed, { previewFrame: true });
+    expect(preview).toContain('class="preview-viewport"');
+    expect(preview).toContain('width=device-width');
+    expect(preview).toContain('href="/dispatch">Raw 800×480');
+    expect(preview).toContain('href="/dispatch?frame=1&amp;eink=1&amp;archetype=dispatch');
+    expect(preview).toContain('href="/">Cornwall Market');
+  });
+
+  it('keeps complete sentences through synthesis and rendering, including the final word', () => {
+    const ed = makeFixtureEdition('broadsheet');
+    ed.leadStory.deck =
+      'In the November 2026 state midterm election, 870 of 1,160 registered town voters cast ballots.';
+    ed.dispatches[0].body =
+      'Barbara Russ joins town offices as the new land-use clerk following recent staff changes.';
+    ed.almanacFeature.note =
+      'The Cornwall Library opens its doors on Pine Street for an evening of stories, cider, and carols at 7:30 PM.';
+    const copy = prepareEditionCopy(ed, 'winter_hearth', false, 2026);
+    const html = renderEditionHtml({ ...ed, ...copy });
+    expect(html).toContain(ed.leadStory.deck);
+    expect(html).toContain(ed.dispatches[0].body);
+    expect(html).toContain(ed.dispatches[2].headline);
+    expect(html).not.toContain(ed.leadStory.body);
+    expect(renderEditionHtml({ ...ed, ...copy, archetype: 'almanac' })).toContain(ed.almanacFeature.note);
+    expect(html).not.toContain('line-clamp');
+  });
+
+  it('shows a fourth event with the complete venue and time, and escapes copy', () => {
+    const ed = makeFixtureEdition('handbill');
+    ed.upcomingEvents[3] = {
+      whenLabel: 'SAT DEC 5',
+      title: 'Cornwall Reads Cornwall <Winter Edition>',
+      whereAndTime: 'Cornwall Consolidated School • 6:30 PM',
+    };
+    const copy = prepareEditionCopy(ed, 'winter_hearth', false, 2026);
+    const html = renderEditionHtml({ ...ed, ...copy });
+    expect(html).toContain('Cornwall Reads Cornwall &lt;Winter Edition&gt;');
+    expect(html).toContain('Cornwall Consolidated School • 6:30 PM');
+    expect(html.indexOf('Holiday Artisans Fair')).toBeLessThan(html.indexOf('Cornwall Reads Cornwall'));
+  });
+
+  it('keeps the full advisory and second sentence only on the Special Poster', () => {
+    const ed = makeFixtureEdition('poster');
+    ed.alertBanner = 'Wind Advisory today with 50 mph gusts through 11 PM Wednesday';
+    const copy = prepareEditionCopy(ed, 'winter_hearth', true, 2026);
+    const html = renderEditionHtml({ ...ed, ...copy });
+    expect(html).toContain(ed.alertBanner);
+    expect(html).toContain(ed.leadStory.body);
+    expect(prepareEditionCopy(ed, 'winter_hearth', false, 2026).alertBanner).toBeNull();
+  });
+
+  it('preserves a qualified forecast from the NWS hourly feed to the display', async () => {
+    const shortForecast = 'Slight Chance Rain And Snow Showers';
+    const periods = [{ startTime: '2026-11-15T13:00:00Z', temperature: 33, shortForecast }];
+    const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      Response.json({ properties: { periods } }),
+    );
+    try {
+      const ed = makeFixtureEdition('poster');
+      ed.weather = await fetchCornwallWeather();
+      expect(renderEditionHtml(ed)).toContain(shortForecast);
+      expect(renderEditionHtml({ ...ed, archetype: 'dispatch' })).toContain(shortForecast);
+    } finally {
+      request.mockRestore();
+    }
+  });
+
+  it('renders both outlook lines and avoids duplicate copy', () => {
+    const ed = makeFixtureEdition('dispatch');
+    const html = renderEditionHtml(ed);
+    expect(html).toContain(ed.weatherCallout.summaryLine);
+    expect(html).toContain('Clear &amp; frosty tonight');
+    ed.weatherCallout.lookaheadLine = ed.weatherCallout.summaryLine;
+    expect(renderEditionHtml(ed).split(ed.weatherCallout.summaryLine)).toHaveLength(2);
   });
 
   it('enforces >= 14px font-size floor and >= 2.5px SVG stroke-width floor across all 5 raw posters', () => {

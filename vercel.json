@@ -7,8 +7,20 @@
   },
   "rewrites": [
     {
-      "source": "/",
+      "source": "/shell",
+      "destination": "/api/shell"
+    },
+    {
+      "source": "/shell/",
+      "destination": "/api/shell"
+    },
+    {
+      "source": "/dispatch",
       "destination": "/api"
+    },
+    {
+      "source": "/",
+      "destination": "/api/market"
     },
     {
       "source": "/admin",
@@ -31,10 +43,6 @@
     {
       "path": "/api/cron",
       "schedule": "0 11 * * *"
-    },
-    {
-      "path": "/api/calendar-ingest",
-      "schedule": "0 12 * * 1"
     }
   ]
 }

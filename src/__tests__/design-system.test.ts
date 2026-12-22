@@ -279,6 +279,9 @@ describe('Cornwall Ledger Design System Rollout', () => {
     };
 
     const adminHtml = renderAdminHtml(payload);
+    expect(adminHtml).toContain('href="/">Cornwall Market');
+    expect(adminHtml).toContain('href="/dispatch?frame=1">E-ink simulator');
+    expect(adminHtml).toContain('href="/dispatch">Raw 800×480');
     expect(adminHtml).toContain(LEDGER_TOKENS.bg);
     expect(adminHtml).toContain(LEDGER_TOKENS.accent);
     expect(adminHtml).toContain('Newsreader');
@@ -286,7 +289,7 @@ describe('Cornwall Ledger Design System Rollout', () => {
     expect(adminHtml).not.toContain('transition: all');
   });
 
-  it('applies Cornwall Ledger gallery stage to /?frame=1 without altering raw 1-bit canvas', () => {
+  it('applies Cornwall Ledger gallery stage to /dispatch?frame=1 without altering raw 1-bit canvas', () => {
     const edition = makeMinimalEdition();
     const previewHtml = renderEditionHtml(edition, { previewFrame: true });
     expect(previewHtml).toContain('#fafaf8');

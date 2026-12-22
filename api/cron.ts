@@ -1,5 +1,7 @@
 import 'dotenv/config';
 import { timingSafeEqual } from 'node:crypto';
+import { habitatEnabled } from '../src/publication.js';
+import { DISPLAY_PATH } from '../src/render/navigation.js';
 import { buildStorefrontEdition } from '../src/synthesize.js';
 
 function isAuthorizedCronRequest(request: Request, cronSecret: string): boolean {
@@ -25,9 +27,11 @@ export async function GET(request: Request): Promise<Response> {
   const startedAt = Date.now();
   const isRemote = !url.origin.includes('localhost') && !url.origin.includes('127.0.0.1');
 
-  if (isRemote) {
-    // 1. Prime the 24h Edge-cached /api/chronicle route first so synthesis hits CDN in <50ms.
-    const chronRes = await fetch(`${url.origin}/api/chronicle`, {
+  const habitat = habitatEnabled();
+  if (isRemote || habitat) {
+    // Only the standalone publisher needs a primed Chronicle. The Habitat
+    // schedule owns all collection and generation once the cutover is live.
+    const chronRes = habitat ? null : await fetch(`${url.origin}/api/chronicle`, {
       headers: { 'User-Agent': 'CornwallDispatch-CronWarmer/1.0' },
     }).catch(() => null);
     const chronJson =
@@ -35,28 +39,32 @@ export async function GET(request: Request): Promise<Response> {
         ? ((await chronRes.json().catch(() => null)) as { issueLabel?: string } | null)
         : null;
 
-    // 2. Prime the public root route on Vercel Edge CDN (single synthesis pass, zero duplicate LLM calls).
-    const rootRes = await fetch(`${url.origin}/`, {
+    // Warm the same URL the TRMNL devices request. A 200 homepage is not a poster.
+    const displayRes = await fetch(`${url.origin}${DISPLAY_PATH}`, {
       headers: { 'User-Agent': 'CornwallDispatch-CronWarmer/1.0' },
     });
-    await rootRes.text();
+    await displayRes.text();
+    const archetype = displayRes.headers.get('x-dispatch-archetype');
+    const source = displayRes.headers.get('x-dispatch-source');
+    const ok = displayRes.ok && Boolean(archetype) && (!habitat || source === 'habitat');
 
     return Response.json(
       {
-        ok: rootRes.ok,
+        ok,
         elapsedMs: Date.now() - startedAt,
-        chronicleCache: chronRes?.headers.get('x-vercel-cache') ?? 'MISS',
-        edgeCache: rootRes.headers.get('x-vercel-cache') ?? 'MISS',
-        dateLabel: rootRes.headers.get('x-dispatch-date'),
-        editionLabel: rootRes.headers.get('x-dispatch-edition'),
-        archetype: rootRes.headers.get('x-dispatch-archetype'),
-        seasonalSpotlight: rootRes.headers.get('x-dispatch-spotlight'),
-        decisionProvider: rootRes.headers.get('x-dispatch-provider'),
+        chronicleCache: habitat ? 'SKIPPED' : chronRes?.headers.get('x-vercel-cache') ?? 'MISS',
+        ...(habitat && { source, generatedAt: displayRes.headers.get('x-dispatch-generated') }),
+        edgeCache: displayRes.headers.get('x-vercel-cache') ?? 'MISS',
+        dateLabel: displayRes.headers.get('x-dispatch-date'),
+        editionLabel: displayRes.headers.get('x-dispatch-edition'),
+        archetype,
+        seasonalSpotlight: displayRes.headers.get('x-dispatch-spotlight'),
+        decisionProvider: displayRes.headers.get('x-dispatch-provider'),
         chronicleIssue:
-          rootRes.headers.get('x-dispatch-chronicle') || chronJson?.issueLabel || null,
+          displayRes.headers.get('x-dispatch-chronicle') || chronJson?.issueLabel || null,
       },
       {
-        status: rootRes.ok ? 200 : 502,
+        status: ok ? 200 : 502,
         headers: { 'Cache-Control': 'no-store' },
       },
     );

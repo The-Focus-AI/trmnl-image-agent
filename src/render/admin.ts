@@ -3,6 +3,7 @@ import {
   LEDGER_FONTS_HEAD_TAGS,
 } from '../design/ledger-tokens.js';
 import type { AdminDataPayload, DispatchHistoryEntry } from '../types.js';
+import { DISPLAY_PATH, PREVIEW_PATH } from './navigation.js';
 import { escapeHtml, renderCoveredBridgeEmblemSvg } from './svg.js';
 
 function formatCornwallTimestamp(iso: string): string {
@@ -161,7 +162,7 @@ export function renderAdminLoginHtml(options?: {
     </div>
     ${
       options?.secretMissingInProd
-        ? `<div class="err-box">ADMIN_SECRET is not configured in this production environment. Set ADMIN_SECRET in Vercel / fnox to enable sign-in.</div>`
+        ? `<div class="err-box">ADMIN_SECRET is not configured in this production environment. Set ADMIN_SECRET in Vercel or your local environment to enable sign-in.</div>`
         : ''
     }
     ${options?.error ? `<div class="err-box">${escapeHtml(options.error)}</div>` : ''}
@@ -189,6 +190,7 @@ export function renderAdminHtml(
   options?: { activeDaypartOverride?: string | null; authEnabled?: boolean },
 ): string {
   const { storage, currentView, history } = payload;
+  const local = Boolean(process.env.CORNWALL_LOCAL_DIR);
   const { edition, parallel, eligibleWindows, upcomingChronicleEvents } = currentView;
   const chronicleDigest = parallel.chronicle.digest;
   const upcomingKeySet = new Set(
@@ -809,12 +811,13 @@ export function renderAdminHtml(
       </div>
     </div>
     <div class="nav-actions">
+      <a class="nav-link" href="/">Cornwall Market</a>
       <a class="nav-link" href="/whats-on">What's happening</a>
-      <a class="nav-link" href="/?frame=1">E-ink simulator</a>
+      <a class="nav-link" href="${PREVIEW_PATH}">E-ink simulator</a>
       <a class="nav-link" href="/mockups">Design system</a>
-      <a class="nav-link" href="/">Raw 800×480</a>
+      <a class="nav-link" href="${DISPLAY_PATH}">Raw 800×480</a>
       <a class="nav-link" href="/admin?format=json">Admin JSON</a>
-      <a class="nav-link" href="/api/state">Edition JSON</a>
+      <a class="nav-link" href="${local ? '/api/dispatch/edition' : '/api/state'}">Edition JSON</a>
       <a class="nav-link" href="/api/chronicle">Chronicle JSON</a>
       <form method="POST" action="/api/admin" style="margin:0;display:inline-flex;gap:8px;align-items:center;" onsubmit="const b=this.querySelector('button');if(b){b.disabled=true;b.textContent='Extracting...';}">
         <input type="hidden" name="refresh" value="1" />
@@ -955,7 +958,7 @@ export function renderAdminHtml(
           ${archetypes
             .map(
               (a) =>
-                `<a class="pill-link ${a === edition.archetype ? 'active' : ''}" href="/?frame=1&amp;archetype=${a}">${a}</a>`,
+                `<a class="pill-link ${a === edition.archetype ? 'active' : ''}" href="${PREVIEW_PATH}&amp;archetype=${a}">${a}</a>`,
             )
             .join('')}
         </div>

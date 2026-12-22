@@ -1,0 +1,7 @@
+{
+  "id": "cornwall-dispatch-replay",
+  "name": "Cornwall Dispatch offline replay",
+  "plugin": "./plugin.mjs",
+  "autostart": false,
+  "keys": []
+}

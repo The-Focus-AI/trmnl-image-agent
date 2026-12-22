@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../synthesize.js', () => ({
-  buildStorefrontEdition: vi.fn(async () => ({
+vi.mock('../synthesize.js', () => {
+  const edition = {
     dateLabel: 'SUNDAY, NOV 15, 2026',
     editionLabel: 'MORNING EDITION',
     archetype: 'dispatch',
@@ -10,7 +10,17 @@ vi.mock('../synthesize.js', () => ({
       decisionProvider: 'parallel',
       chronicleIssue: 'NOVEMBER 2026',
     },
-  })),
+  };
+  return {
+    buildStorefrontEdition: vi.fn(async () => edition),
+    buildStorefrontFullView: vi.fn(async () => ({
+      edition, capturedAt: new Date().toISOString(), leadArchetype: 'dispatch',
+    })),
+  };
+});
+
+vi.mock('../history.js', () => ({
+  getStorageStatus: () => ({ persistentInCloud: false }),
 }));
 
 vi.mock('../render/archetypes.js', () => ({
@@ -19,7 +29,8 @@ vi.mock('../render/archetypes.js', () => ({
 
 import { GET as handleCron } from '../../api/cron.js';
 import { GET as handleHealth } from '../../api/health.js';
-import { computeSlotAlignedSMaxAge, GET as handleIndex } from '../../api/index.js';
+import { GET as handleIndex } from '../../api/index.js';
+import { computeSlotAlignedSMaxAge } from '../display.js';
 
 describe('/api/health and /api/cron contracts', () => {
   const originalEnv = { ...process.env };
@@ -75,11 +86,12 @@ describe('/api/health and /api/cron contracts', () => {
     expect(body.archetype).toBe('dispatch');
   });
 
-  it('computes 15-minute slot-aligned s-maxage clamped to [30, 900]', () => {
+  it('expires the cache at the next quarter hour even in the last 30 seconds', () => {
     expect(computeSlotAlignedSMaxAge(Date.UTC(2026, 10, 25, 12, 0, 0))).toBe(900);
     expect(computeSlotAlignedSMaxAge(Date.UTC(2026, 10, 25, 12, 5, 0))).toBe(600);
     expect(computeSlotAlignedSMaxAge(Date.UTC(2026, 10, 25, 12, 14, 30))).toBe(30);
-    expect(computeSlotAlignedSMaxAge(Date.UTC(2026, 10, 25, 12, 14, 50))).toBe(30);
+    expect(computeSlotAlignedSMaxAge(Date.UTC(2026, 10, 25, 12, 14, 50))).toBe(10);
+    expect(computeSlotAlignedSMaxAge(Date.UTC(2026, 10, 25, 12, 14, 59, 10))).toBe(0);
   });
 
   it('sets slot-aligned Cache-Control on GET /api and private no-store for custom queries', async () => {
@@ -89,7 +101,7 @@ describe('/api/health and /api/cron contracts', () => {
       const publicRes = await handleIndex(new Request('http://localhost:3000/api'));
       expect(publicRes.status).toBe(200);
       expect(publicRes.headers.get('cache-control')).toBe(
-        'public, s-maxage=300, stale-while-revalidate=86400',
+        'public, max-age=0, s-maxage=300, must-revalidate',
       );
 
       const customRes = await handleIndex(
@@ -97,6 +109,10 @@ describe('/api/health and /api/cron contracts', () => {
       );
       expect(customRes.status).toBe(200);
       expect(customRes.headers.get('cache-control')).toBe('private, no-store');
+      expect(customRes.headers.get('x-dispatch-archetype')).toBe('poster');
+      vi.setSystemTime(Date.UTC(2026, 10, 25, 12, 14, 59, 999));
+      const lastMs = await handleIndex(new Request('http://localhost:3000/dispatch'));
+      expect(lastMs.headers.get('cache-control')).toBe('private, no-store');
     } finally {
       vi.useRealTimers();
     }

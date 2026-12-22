@@ -1,0 +1,22 @@
+{
+  "id": "cornwall-dispatch",
+  "name": "The Cornwall Dispatch",
+  "description": "Newsroom for Cornwall, Connecticut. Review sources, events and the next storefront edition.",
+  "plugin": "habitat/plugin.mjs",
+  "keys": ["parallel", "apify"],
+  "shellModel": "parallel:speed",
+  "frontDoorModel": "parallel:speed",
+  "shellHome": {
+    "eyebrow": "CORNWALL, CONNECTICUT",
+    "title": "The Cornwall Dispatch",
+    "subtitle": "Manage the local edition and review incoming reports.",
+    "cards": [
+      { "title": "Story review", "eyebrow": "NEWSROOM", "subtitle": "Review duplicate stories and source health", "href": "/api/dispatch/newsroom" },
+      { "title": "Instagram photos", "eyebrow": "SOURCES", "subtitle": "Inspect feed checks, photos and original posts", "href": "/api/dispatch/newsroom/instagram" },
+      { "title": "Cornwall Market", "eyebrow": "FRONT DOOR", "subtitle": "Visit the market and read The Cornwall Dispatch", "href": "/" },
+      { "title": "Display preview", "eyebrow": "EDITION", "subtitle": "Try the five storefront layouts", "href": "/dispatch?frame=1" },
+      { "title": "Pressroom", "eyebrow": "SOURCES", "subtitle": "Review the calendar and feeds", "href": "/api/admin" },
+      { "title": "Terminal", "eyebrow": "WORKSPACE", "subtitle": "Open the Habitat terminal", "targetPanel": "terminal" }
+    ]
+  }
+}

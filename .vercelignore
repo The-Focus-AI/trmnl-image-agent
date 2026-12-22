@@ -7,6 +7,13 @@ scripts/
 src/__tests__/
 *.md
 .markdownlint-cli2.jsonc
-fnox.toml
+habitat/
+habitat.json
+devenv.*
+nix/
+logs/
+.env
+.env.*
+.fnox/
 mise.toml
 skills-lock.json
