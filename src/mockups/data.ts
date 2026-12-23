@@ -1,6 +1,8 @@
 import { listCalendarEvents } from '../calendar/store.js';
 import type { CalendarEventRecord } from '../calendar/types.js';
 import { getLatestFullDataView } from '../history.js';
+import { habitatEnabled, readPublication } from '../publication.js';
+import type { ReaderView } from '../render/whats-on.js';
 import { buildStorefrontFullView } from '../synthesize.js';
 import type { FullDataView } from '../types.js';
 import type {
@@ -53,13 +55,13 @@ function formatShortDateParts(ymd: string): { dateLabel: string; dayShort: strin
 }
 
 export function buildTownPublicationDataFromView(
-  fullView: FullDataView,
+  fullView: FullDataView | ReaderView,
   storedEvents: CalendarEventRecord[],
   now: Date = new Date(),
 ): TownPublicationData {
   const { edition, parallel } = fullView;
   const issueDate = formatLongDate(now);
-  const chronicle = parallel.chronicle.digest;
+  const chronicle = 'chronicle' in parallel ? parallel.chronicle.digest : undefined;
 
   const approvedEvents: TownEventItem[] =
     storedEvents.length > 0
@@ -222,6 +224,10 @@ export function buildTownPublicationDataFromView(
 export async function loadTownPublicationData(
   now: Date = new Date(),
 ): Promise<TownPublicationData> {
+  if (habitatEnabled()) {
+    const { fullView, events } = await readPublication();
+    return buildTownPublicationDataFromView(fullView, events, now);
+  }
   const [persistedView, storedEvents] = await Promise.all([
     getLatestFullDataView(),
     listCalendarEvents({ status: 'approved' }),

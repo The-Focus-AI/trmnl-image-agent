@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for the Cornwall domain cutover
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=cornwall-routing.service
+
+[Install]
+WantedBy=timers.target

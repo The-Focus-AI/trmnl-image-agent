@@ -1,0 +1,32 @@
+[Unit]
+Description=Cornwall Market public reader
+After=gaia-hub.service
+
+[Service]
+Type=simple
+DynamicUser=true
+WorkingDirectory=/opt/cornwall-market/current
+ExecStart=/usr/local/bin/node --import tsx habitat/public-server.mjs
+Environment=NODE_ENV=production
+Environment=PORT=7464
+Environment=CORNWALL_PUBLICATION_FILE=/run/cornwall-edition/edition.json
+Environment=CORNWALL_HABITAT_ORIGIN=https://cornwall-dispatch.gaia.thefocus.ai
+BindReadOnlyPaths=/var/lib/gaia/agents/cornwall-dispatch/data/dispatch/public:/run/cornwall-edition
+InaccessiblePaths=/var/lib/gaia
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

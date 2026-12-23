@@ -1,5 +1,6 @@
 import { createPublicKey, verify } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
+import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { get, head, put } from '@vercel/blob';
 import type { CalendarEventRecord } from './calendar/types.js';
@@ -19,7 +20,8 @@ export interface Publication {
 const path = 'cornwall-dispatch/habitat-publication-v1.json';
 
 export function habitatEnabled() {
-  return !process.env.CORNWALL_LOCAL_DIR && Boolean(process.env.CORNWALL_PUBLISHER_KEY);
+  return Boolean(process.env.CORNWALL_PUBLICATION_FILE) ||
+    (!process.env.CORNWALL_LOCAL_DIR && Boolean(process.env.CORNWALL_PUBLISHER_KEY));
 }
 
 export function publicationHeaders(pub: Publication): Record<string, string> {
@@ -47,6 +49,13 @@ async function latest() {
 }
 
 export async function readPublication(): Promise<Publication> {
+  const file = process.env.CORNWALL_PUBLICATION_FILE;
+  if (file) {
+    const pub: Publication = JSON.parse(await readFile(file, 'utf8'));
+    // A verified edition stays readable during worker maintenance.
+    checkPublication(pub, false);
+    return pub;
+  }
   const stored = await latest();
   if (!stored) throw new Error('Waiting for a verified edition');
   return stored.value;
@@ -54,10 +63,10 @@ export async function readPublication(): Promise<Publication> {
 
 const iso = (s: string) => typeof s === 'string' && Number.isFinite(Date.parse(s)) && new Date(s).toISOString() === s;
 
-function checkPublication(pub: Publication) {
+export function checkPublication(pub: Publication, requireFresh = true) {
   const { edition, capturedAt, parallel } = pub.fullView;
   if (pub.frontPhoto !== undefined && !validFrontPhoto(pub.frontPhoto)) throw new Error('Invalid front photo');
-  if (!iso(pub.publishedAt) || Math.abs(Date.now() - Date.parse(pub.publishedAt)) > 300_000 ||
+  if (!iso(pub.publishedAt) || (requireFresh && Math.abs(Date.now() - Date.parse(pub.publishedAt)) > 300_000) ||
       !iso(capturedAt) || capturedAt !== edition.generatedAt || capturedAt > pub.publishedAt ||
       typeof parallel.decisions.hasSchoolDisruption !== 'boolean' ||
       !Array.isArray(pub.events) || pub.events.some(e => e.status !== 'approved' ||
@@ -76,12 +85,17 @@ function checkPublication(pub: Publication) {
   return editions;
 }
 
+export function preservesArchive(old: Publication, pub: Publication, editions: ReturnType<typeof checkPublication>) {
+  return old.publishedAt < pub.publishedAt && old.fullView.capturedAt <= pub.fullView.capturedAt &&
+    old.readings.every(r => isDeepStrictEqual(r.stories, editions.get(r.generatedAt)));
+}
+
 export async function receivePublication(req: Request): Promise<Response> {
   const reply = (status: number) => Response.json({ ok: status === 200 }, {
     status, headers: { 'Cache-Control': 'no-store' },
   });
   const key = process.env.CORNWALL_PUBLISHER_KEY;
-  if (!habitatEnabled() || !key) return reply(404);
+  if (process.env.CORNWALL_PUBLICATION_FILE || !habitatEnabled() || !key) return reply(404);
   const signature = req.headers.get('x-dispatch-signature');
   if (!signature || !/^[A-Za-z0-9_-]{86}$/.test(signature)) return reply(401);
   const bytes = Buffer.from(await req.arrayBuffer());
@@ -104,8 +118,7 @@ export async function receivePublication(req: Request): Promise<Response> {
   const previous = await latest();
   if (previous) {
     const old = previous.value;
-    if (old.publishedAt >= pub.publishedAt || old.fullView.capturedAt > pub.fullView.capturedAt ||
-        old.readings.some(r => !isDeepStrictEqual(r.stories, editions.get(r.generatedAt)))) return reply(409);
+    if (!preservesArchive(old, pub, editions)) return reply(409);
     // Conditional writes require the storage ETag. A download can have a
     // weak tag for a compressed representation. Verify the original version
     // is still current before using its storage tag as a write precondition.

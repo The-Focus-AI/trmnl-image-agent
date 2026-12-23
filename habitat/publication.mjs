@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { chmod, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gzipSync } from 'node:zlib';
-import { PUBLIC_ORIGIN } from '../src/render/navigation.ts';
+import { checkPublication, preservesArchive } from '../src/publication.ts';
 import { sourceLink } from '../src/stories.ts';
 
 // The private signing identity lives only in this Habitat's data directory.
@@ -68,8 +69,40 @@ export function publicCopy(snapshot, events, currentView = snapshot.view, frontP
   };
 }
 
-export async function deliver(copy, identity, transport, origin = PUBLIC_ORIGIN) {
-  assert(origin === PUBLIC_ORIGIN || /^https:\/\/trmnl-image-agent-[a-z0-9]+-thefocusai\.vercel\.app$/.test(origin));
+// Only the sanitized edition crosses the read-only bind mount into the
+// public process. The private parent directory stays with the Habitat.
+export async function publishLocal(dir, copy) {
+  const folder = join(dir, 'public');
+  const path = join(folder, 'edition.json');
+  const publishedAt = new Date().toISOString();
+  const text = JSON.stringify({ ...copy, publishedAt });
+  const pub = JSON.parse(text);
+  const editions = checkPublication(pub);
+  await mkdir(folder, { recursive: true });
+  await chmod(folder, 0o755);
+  try {
+    const old = JSON.parse(await readFile(path, 'utf8'));
+    assert(preservesArchive(old, pub, editions), 'Publication would rewind or change the archive');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const temp = path + '.' + randomUUID();
+  await writeFile(temp, text, { flag: 'wx', mode: 0o600, flush: true });
+  try {
+    await chmod(temp, 0o644);
+    await rename(temp, path);
+  } catch (error) {
+    await unlink(temp).catch(() => {});
+    throw error;
+  }
+  return { publishedAt, edition: pub.fullView.capturedAt, events: pub.events.length,
+    articles: pub.readings.reduce((n, r) => n + r.stories.length, 0) };
+}
+
+// Legacy transport is retained solely for testing the prior signed receiver.
+const legacyOrigin = 'https://trmnl-image-agent.vercel.app';
+export async function deliver(copy, identity, transport, origin = legacyOrigin) {
+  assert(origin === legacyOrigin || /^https:\/\/trmnl-image-agent-[a-z0-9]+-thefocusai\.vercel\.app$/.test(origin));
   const publishedAt = new Date().toISOString();
   const body = gzipSync(JSON.stringify({ publishedAt, ...copy }));
   const signature = sign(null, body, identity).toString('base64url');
@@ -84,15 +117,15 @@ export async function deliver(copy, identity, transport, origin = PUBLIC_ORIGIN)
 }
 
 // Delivery has its own retry loop. A transient outage never re-runs the
-// collectors or regenerates copy, and Vercel retains the previous publication.
-export function createPublisher({ identity, copy, transport }) {
+// collectors or regenerates copy. The last complete edition stays in place.
+export function createPublisher({ copy, publish }) {
   let sent, pending, timer;
   async function send() {
     const next = await copy();
     if (!next) return;
     const digest = createHash('sha256').update(JSON.stringify(next)).digest('hex');
     if (sent === digest) return;
-    const receipt = await deliver(next, identity, transport);
+    const receipt = await publish(next);
     sent = digest;
     console.log('Dispatch published', JSON.stringify(receipt));
   }

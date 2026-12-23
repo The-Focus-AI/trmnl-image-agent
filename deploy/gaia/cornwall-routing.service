@@ -1,0 +1,15 @@
+[Unit]
+Description=Include Cornwall Market in Gaia's generated Caddy configuration
+After=gaia-hub.service cornwall-market.service
+
+[Service]
+Type=oneshot
+User=wschenk
+ExecStart=/usr/bin/python3 /opt/cornwall-market/current/deploy/gaia/include-site.py
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/gaia/caddy
+PrivateTmp=true
+ProtectHome=true
+Environment=XDG_DATA_HOME=/tmp/caddy-validate
+Environment=XDG_CONFIG_HOME=/tmp/caddy-config

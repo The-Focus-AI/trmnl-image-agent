@@ -1,13 +1,13 @@
 // Capture the old public reader before promoting a release. Fragments never
 // reach the server, so verify every destination in the same HTML document.
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { renderSVG } from 'uqr';
 
-const production = 'https://trmnl-image-agent.vercel.app';
+// The old host can still be passed to capture. Even a loopback candidate
+// must embed the public Market address in every QR code.
+const production = 'https://cornwallmarket.com';
 const baseline = resolve('logs/habitat/cutover-before.json');
 const [mode, origin = production, option] = process.argv.slice(2);
 assert(['capture', 'verify'].includes(mode) && (option === undefined || mode === 'verify' && option === '--baseline-only'),
@@ -15,26 +15,8 @@ assert(['capture', 'verify'].includes(mode) && (option === undefined || mode ===
 const url = new URL(origin);
 assert(url.origin === origin && (url.protocol === 'https:' || url.hostname === '127.0.0.1'), 'Expected a public origin');
 
-async function request(path) {
-  if (!/^https:\/\/trmnl-image-agent-[a-z0-9]+-thefocusai\.vercel\.app$/.test(origin)) {
-    return fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(20_000) });
-  }
-  // CLI handles authentication to unpromoted builds. Never save cookies or
-  // access credentials in a baseline or send them to a redirect target.
-  const { stdout } = await promisify(execFile)('vercel', ['curl', path, '--deployment', origin, '--',
-    '-sS', '--max-time', '20', '--include'], { maxBuffer: 16 * 1024 * 1024, timeout: 45_000 });
-  const header = stdout.match(/^HTTP\/[\d.]+ (\d+)[^\n]*\n([\s\S]*?)\r?\n\r?\n/);
-  assert(header, 'Missing HTTP headers on ' + path);
-  const headers = new Headers();
-  for (const line of header[2].split(/\r?\n/)) {
-    const [name, ...values] = line.split(':');
-    if (/^(x-dispatch-.+|content-type|cache-control|date)$/i.test(name)) headers.set(name, values.join(':').trim());
-  }
-  return new Response(stdout.slice(header[0].length), { status: Number(header[1]), headers });
-}
-
 async function get(path, type = 'text/html') {
-  const res = await request(path);
+  const res = await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(20_000) });
   assert.equal(res.status, 200, path + ' returned ' + res.status);
   assert(res.headers.get('content-type')?.startsWith(type), 'Wrong content type on ' + path);
   return res;
@@ -178,6 +160,6 @@ async function verifySurfaces() {
   assert(market.body === cafe.body, 'Different raw posters within a slot');
   for (const archetype of Object.keys(targets)) await display(archetype, '/dispatch?archetype=' + archetype);
   console.log({ generated, lead, slot: market.slot, poster: state.archetype,
-    identicalDisplayResponses: true, checkedPosters: Object.keys(targets), homepage: true, readerJson: true,
+    identicalDisplayResponses: true, checkedPosters: Object.keys(targets), qrOrigin: production, homepage: true, readerJson: true,
     calendarEvents: page.events.length, subscription: true, preview: true });
 }

@@ -19,8 +19,7 @@ import { claimOnboarding } from './instagram-onboarding.mjs';
 import { createFrontPage } from './front-photo.mjs';
 import { frontPhotoBytes } from '../src/front-photo.ts';
 import { createSchedule, calendarDue } from './schedule.mjs';
-import { createPublisher, publicCopy, signingIdentity } from './publication.mjs';
-import { existsSync } from 'node:fs';
+import { createPublisher, publicCopy, publishLocal } from './publication.mjs';
 import { linkedReadings, originalSources } from './coverage.mjs';
 
 const routes = new Set(['/','/dispatch','/dispatch/','/api','/api/index','/whats-on','/api/whats-on',
@@ -53,9 +52,8 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
   const readRiver = createRiverReader();
   const front = createFrontPage(dir);
   const schedule = createSchedule({ dir, run: mode => run(mode, false, true) });
-  const publisher = scheduled && existsSync(join(dir, 'publisher.sqlite')) ? createPublisher({
-    identity: signingIdentity(dir),
-    transport: proxyFetch,
+  const publisher = scheduled ? createPublisher({
+    publish: copy => publishLocal(dir, copy),
     async copy() {
       const snapshot = active;
       if (!snapshot?.view || job) return;

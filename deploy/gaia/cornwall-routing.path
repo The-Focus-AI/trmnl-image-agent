@@ -1,0 +1,9 @@
+[Unit]
+Description=Restore the Cornwall site after Gaia regenerates its fleet routes
+
+[Path]
+PathChanged=/var/lib/gaia/caddy/Caddyfile
+Unit=cornwall-routing.service
+
+[Install]
+WantedBy=multi-user.target

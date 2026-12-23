@@ -165,6 +165,11 @@ export async function serveDispatch(req: IncomingMessage, res: ServerResponse, f
     const buf = Buffer.from(await webRes.arrayBuffer());
     res.end(buf);
   } catch (err) {
+    if (process.env.CORNWALL_PUBLICATION_FILE) {
+      res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' });
+      res.end('The latest Dispatch is temporarily unavailable. Please try again.');
+      return;
+    }
     if (process.env.CORNWALL_LOCAL_DIR) {
       res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('The local request failed. Check /newsroom for feed and edition status.');

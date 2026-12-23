@@ -1,11 +1,14 @@
 import sharp from 'sharp';
 import { GET as reader } from '../api/whats-on.ts';
 import { createHash, generateKeyPairSync } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { get, head, put } from '@vercel/blob';
 import { POST } from '../api/publication.ts';
 import { readPublication } from '../src/publication.ts';
-import { createPublisher, deliver, publicCopy, verificationKey } from './publication.mjs';
+import { createPublisher, deliver, publicCopy, publishLocal, verificationKey } from './publication.mjs';
 
 vi.mock('@vercel/blob', () => ({ get: vi.fn(), put: vi.fn(), head: vi.fn() }));
 const { privateKey } = generateKeyPairSync('ed25519');
@@ -38,6 +41,26 @@ beforeEach(() => {
   put.mockImplementation(async (_path, text) => { file = text; });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.clearAllMocks(); });
+
+it('serves a durable local edition without a Vercel client or a second sync', async ({ onTestFinished }) => {
+  const dir = await mkdtemp(join(tmpdir(), 'dispatch-site-'));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  vi.stubEnv('CORNWALL_PUBLICATION_FILE', join(dir, 'public/edition.json'));
+  vi.stubEnv('CORNWALL_PUBLISHER_KEY', '');
+  await expect(readPublication()).rejects.toMatchObject({ code: 'ENOENT' });
+  await publishLocal(dir, copy());
+  const first = await readPublication();
+  vi.advanceTimersByTime(86_400_000);
+  expect(await readPublication()).toEqual(first);
+  const lost = copy();
+  lost.readings.shift();
+  await expect(publishLocal(dir, lost)).rejects.toThrow('archive');
+  expect(await readPublication()).toEqual(first);
+  await publishLocal(dir, copy());
+  expect((await readPublication()).publishedAt).not.toBe(first.publishedAt);
+  expect(get).not.toHaveBeenCalled();
+  expect(put).not.toHaveBeenCalled();
+});
 
 it('sends only reader data and conditionally replaces only the private Habitat publication', async () => {
   await deliver(copy(), privateKey, send);
@@ -82,7 +105,7 @@ it('retries delivery without recollecting and stops resending unchanged copy', a
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'log').mockImplementation(() => {});
   const transport = vi.fn(send).mockRejectedValueOnce(new Error('offline'));
-  const publisher = createPublisher({ identity: privateKey, copy, transport });
+  const publisher = createPublisher({ copy, publish: next => deliver(next, privateKey, transport) });
   await Promise.all([publisher.tick(), publisher.tick()]);
   await publisher.tick();
   await publisher.tick();
