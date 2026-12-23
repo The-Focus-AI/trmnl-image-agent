@@ -421,6 +421,10 @@ export const DISPATCH_STYLES = `
   .bulletins { flex: 0 0 180px; margin-inline: -12px; }
   .bulletins article { padding-inline: 12px; }
   .bulletins article + article { border-left: 3px solid #000; }
+  .bulletins article.bulletin-event { font-size: 20px; gap: 8px; }
+  .bulletin-event .tag-inv { font-size: 16px; }
+  .bulletin-event p { font-family: var(--font-mono); font-weight: 600; }
+  .town-lead:last-child { border-bottom: none; }
 
   .bulletins article, .almanac-notes article {
     justify-content: flex-start;

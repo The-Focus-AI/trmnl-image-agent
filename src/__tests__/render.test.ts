@@ -291,6 +291,65 @@ describe('800x480 Room-Readable Single-Focus Posters (ADR 0002)', () => {
     });
   }
 
+  it.each([0, 1, 2, 3])('keeps %i story briefs and fills only vacant Town Bulletin columns with events', count => {
+    const ed = makeFixtureEdition('broadsheet');
+    ed.dispatches = ed.dispatches.slice(0, count);
+    const before = structuredClone(ed);
+    const html = renderEditionHtml(ed);
+    const row = html.split('<section class="bulletins">')[1].split('</section>')[0];
+    const links = [...row.matchAll(/<h2><a href="([^"]+)">/g)].map(m => m[1]);
+    expect(links).toEqual([
+      ...ed.dispatches.map((_, i) => storyPath(ed, i + 1)),
+      ...Array(3 - count).fill('/whats-on#calendar'),
+    ]);
+    expect(html).toContain(`class="scan-link" href="${storyPath(ed)}"`);
+    expect(row).toContain('data-extra hidden');
+    expect(row.includes('Sunday Author Talk &amp; Cider')).toBe(count === 0);
+    if (count < 3) {
+      expect(row).toContain('Community Potluck Supper');
+      expect(row).toContain('FRI NOV 20');
+      expect(row).toContain('Town Hall • 6 PM');
+    }
+    expect(ed).toEqual(before);
+  });
+
+  it('skips earlier Cornwall times but keeps later and future events in the same rotation slot', () => {
+    const ed = makeFixtureEdition('broadsheet');
+    ed.dispatches = [];
+    ed.upcomingEvents = [
+      { whenLabel: 'TODAY', title: 'Lap swim', whereAndTime: 'Pool • 11:00 AM' },
+      { whenLabel: 'SUN NOV 15', title: 'Lunch', whereAndTime: 'Hall • 12 p.m.' },
+      { whenLabel: 'TODAY', title: 'Recital', whereAndTime: 'Library • 1:30 PM' },
+      { whenLabel: 'MON NOV 16', title: 'Breakfast – Hall', whereAndTime: 'Hall • 8 AM' },
+    ];
+    const html = renderEditionHtml(ed, { slotStart: '2026-11-15T18:15:00Z', previewFrame: true });
+    expect(html).not.toContain('Lap swim');
+    expect(html).not.toContain('Lunch');
+    expect(html).toContain('Recital');
+    expect(html).toContain('>Breakfast</a>');
+    expect(html).toContain('Hall • 8 AM');
+    expect(renderEditionHtml(ed, { slotStart: '2026-11-15T18:45:00Z' })).not.toContain('Recital');
+  });
+
+  it('avoids duplicate or incomplete listings, escapes calendar text and collapses an empty row', () => {
+    const ed = makeFixtureEdition('broadsheet');
+    ed.dispatches = [];
+    ed.upcomingEvents = [
+      { whenLabel: 'TODAY', title: ed.leadStory.headline, whereAndTime: 'Town Hall • 4 PM' },
+      { whenLabel: '', title: 'Missing date', whereAndTime: 'Library • 3 PM' },
+      { whenLabel: 'FRI NOV 20', title: 'Crafts & <Cider>', whereAndTime: 'Hall <B> • 2 PM' },
+      { whenLabel: 'FRI NOV 20', title: 'CRAFTS & CIDER', whereAndTime: 'Hall • 2 PM' },
+    ];
+    const html = renderEditionHtml(ed);
+    expect(html.match(/class="bulletin-event"/g)).toHaveLength(1);
+    expect(html).toContain('Crafts &amp; &lt;Cider&gt;');
+    expect(html).toContain('Hall &lt;B&gt; • 2 PM');
+    ed.upcomingEvents = [];
+    const leadOnly = renderEditionHtml(ed);
+    expect(leadOnly).not.toContain('<section class="bulletins">');
+    expect(leadOnly).toContain(ed.leadStory.body);
+  });
+
   it('includes interactive switcher toolbar and 1-bit simulator in preview mode', () => {
     const ed = makeFixtureEdition('broadsheet');
     const html = renderEditionHtml(ed, { previewFrame: true });

@@ -9,7 +9,7 @@ export async function GET(request: Request): Promise<Response> {
   const display = await currentDisplay(request);
   if (display instanceof Response) return display;
   const { edition, headers } = display;
-  const html = renderEditionHtml(edition, { previewFrame, einkSim });
+  const html = renderEditionHtml(edition, { previewFrame, einkSim, slotStart: headers['X-Dispatch-Slot'] });
 
   return new Response(html, {
     status: 200,

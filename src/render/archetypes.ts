@@ -1,6 +1,6 @@
 import { renderSVG } from 'uqr';
 import { LEDGER_FONTS_HEAD_TAGS } from '../design/ledger-tokens.js';
-import { CORNWALL_TZ } from '../seasonal.js';
+import { CORNWALL_TZ, getCornwallClock } from '../seasonal.js';
 import { storyPath } from '../stories.js';
 import type { ArchetypeId, Daypart, Edition } from '../types.js';
 import { DISPLAY_PATH, PREVIEW_PATH, PUBLIC_ORIGIN } from './navigation.js';
@@ -94,7 +94,52 @@ function renderSkyAndRiverPoster(ed: Edition): string {
   </main>`;
 }
 
-function renderTownBulletinPoster(ed: Edition): string {
+// Keep the original story indices. Calendar listings are display-only and
+// must never claim a story's permanent QR destination.
+function bulletinItems(ed: Edition, slotStart: string) {
+  const items = ed.dispatches.slice(0, 3).map((brief, i) => ({
+    ...brief, path: storyPath(ed, i + 1),
+  }));
+  if (items.length === 3 || !ed.upcomingEvents.length) return items;
+
+  const clock = getCornwallClock(new Date(slotStart));
+  const titleKey = (text: string) => text.toLowerCase()
+    .replace(/^(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+/, '')
+    .replace(/\s+at\s+\d{1,2}(:\d\d)?\s*[ap]m\b/i, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const covered = new Set([ed.leadStory, ...items].map(item => titleKey(item.headline)));
+  const today = [ed.dateLabel, ed.almanac.monthDayLabel, 'TODAY', 'TONIGHT'].filter(Boolean)
+    .map(label => label.toUpperCase().replace(',', ''));
+  for (const event of ed.upcomingEvents) {
+    const { whenLabel, whereAndTime } = event;
+    if (!event.title?.trim() || !whenLabel?.trim() || !whereAndTime?.trim()) continue;
+    // The calendar sometimes includes the venue in both title and detail.
+    const venue = whereAndTime.split(/[•·]/, 1)[0].trim();
+    const parts = event.title.match(/^(.+)\s+[-–—]\s+(.+)$/);
+    const title = parts && parts[2].trim() === venue ? parts[1] : event.title;
+    const key = titleKey(title);
+    if (!key || covered.has(key)) continue;
+
+    // Compare against the slot, so Market and Cafe make the same choice
+    // even if one screenshot is taken a few minutes later.
+    const label = whenLabel.trim().toUpperCase().replace(',', '');
+    if (today.includes(label)) {
+      if (clock.dateIso !== ed.almanac.dateIso) continue;
+      const time = /\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([AP])\.?M\.?$/i.exec(whereAndTime.trim());
+      if (time) {
+        const hour = Number(time[1]) % 12 + (time[3].toUpperCase() === 'P' ? 12 : 0);
+        if (hour * 60 + Number(time[2] ?? 0) < clock.hour * 60 + clock.minute) continue;
+      }
+    }
+    items.push({ kicker: whenLabel, headline: title, body: whereAndTime, path: CALENDAR });
+    covered.add(key);
+    if (items.length === 3) break;
+  }
+  return items;
+}
+
+function renderTownBulletinPoster(ed: Edition, slotStart: string) {
+  const items = bulletinItems(ed, slotStart);
   return `<main class="screen card-town">
     ${renderTopBar(ed)}
     <section class="town-lead with-scan">
@@ -105,16 +150,18 @@ function renderTownBulletinPoster(ed: Edition): string {
         </div>
         <h1>${headline(ed.leadStory.headline, storyPath(ed))}</h1>
         <p>${escapeHtml(ed.leadStory.deck)}</p>
+        ${!items.length && ed.leadStory.body && ed.leadStory.body !== ed.leadStory.deck
+          ? `<p data-extra>${escapeHtml(ed.leadStory.body)}</p>` : ''}
       </div>
       ${scanLink(storyPath(ed), 'Full story')}
     </section>
-    <section class="bulletins">
-      ${ed.dispatches.slice(0, 3).map((d, i) => `<article data-fit${i === 2 ? ' data-extra hidden' : ''}>
-        <div><span class="tag-outline">${escapeHtml(d.kicker)}</span></div>
-        <h2>${headline(d.headline, storyPath(ed, i + 1))}</h2>
+    ${items.length ? `<section class="bulletins">
+      ${items.map((d, i) => `<article data-fit${d.path === CALENDAR ? ' class="bulletin-event"' : ''}${i === 2 ? ' data-extra hidden' : ''}>
+        <div><span class="${d.path === CALENDAR ? 'tag-inv' : 'tag-outline'}">${escapeHtml(d.kicker)}</span></div>
+        <h2>${headline(d.headline, d.path)}</h2>
         <p>${escapeHtml(d.body)}</p>
       </article>`).join('')}
-    </section>
+    </section>` : ''}
   </main>`;
 }
 
@@ -321,7 +368,7 @@ const FIT_COPY = `<script>
 
 export function renderEditionHtml(
   edition: Edition,
-  options?: { previewFrame?: boolean; einkSim?: boolean },
+  options?: { previewFrame?: boolean; einkSim?: boolean; slotStart?: string },
 ): string {
   const previewFrame = Boolean(options?.previewFrame);
   const einkSim = options?.einkSim ?? true;
@@ -342,7 +389,7 @@ export function renderEditionHtml(
       break;
     case 'broadsheet':
     default:
-      screenMarkup = renderTownBulletinPoster(edition);
+      screenMarkup = renderTownBulletinPoster(edition, options?.slotStart ?? edition.generatedAt);
       break;
   }
 
