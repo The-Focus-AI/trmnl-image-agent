@@ -209,6 +209,17 @@ describe('Instagram public originals', () => {
     expect(JSON.stringify(result)).not.toContain('sensitive');
   });
 
+  it('retries a transient CDN failure once without another Apify request', async ({ onTestFinished }) => {
+    const input = await options(onTestFinished, [post('one', { images: [address, address] })]);
+    const timeout = Object.assign(new Error('timed out'), { code: 'ABORT_ERR' });
+    input.readPhoto.mockRejectedValueOnce(timeout).mockRejectedValueOnce(timeout).mockRejectedValueOnce(timeout);
+    const result = await collect(input);
+    expect(input.readPhoto).toHaveBeenCalledTimes(4);
+    expect(input.proxyFetch).toHaveBeenCalledTimes(1);
+    expect(result.observations[0].media).toHaveLength(1);
+    expect(result.observations[0].mediaErrors).toBe(1);
+  });
+
   it('retains a post and reports failed images without leaking vendor errors or fetching arbitrary URLs', async ({ onTestFinished }) => {
     const input = await options(onTestFinished, [post('one', { images: [
       'https://cdninstagram.com.example.com/a', 'http://scontent.cdninstagram.com/a', 'https://user@fbcdn.net/a',

@@ -70,7 +70,9 @@ function download(url, signal) {
     get(url, { agent: false, signal, headers: { Accept: 'image/jpeg,image/png,image/webp' } }, response => {
       if (response.statusCode !== 200) {
         response.destroy(); // Includes redirects. Do not follow a second host.
-        reject(new Error('Photo unavailable'));
+        const error = new Error('Photo unavailable');
+        if ([502, 503, 504].includes(response.statusCode)) error.code = 'CDN_TEMPORARY';
+        reject(error);
         return;
       }
       resolve(new Response(Readable.toWeb(response), { headers: response.headers }));
@@ -130,10 +132,18 @@ export async function archivePosts(dataDir, posts, readPhoto = download) {
   const deadline = AbortSignal.timeout(120_000);
   async function worker() {
     while (queue.length) {
-      const { observation, position, url } = queue.shift();
+      const task = queue.shift();
+      const { observation, position, url } = task;
       try {
         observation.media.push(await fetchPhoto(dir, url, position, readPhoto, deadline));
-      } catch {
+      } catch (error) {
+        // Give a stalled CDN one more chance after the other slides. Keep
+        // the original deadline and never retry a paid actor or a bad URL.
+        if (!task.retried && !deadline.aborted &&
+            ['ABORT_ERR', 'ETIMEDOUT', 'ECONNRESET', 'EAI_AGAIN', 'CDN_TEMPORARY'].includes(error?.code)) {
+          queue.push({ ...task, retried: true });
+          continue;
+        }
         observation.mediaErrors = (observation.mediaErrors ?? 0) + 1;
       }
     }
