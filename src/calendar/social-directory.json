@@ -1,0 +1,527 @@
+[
+  {
+    "name": "Town of Cornwall",
+    "town": "Cornwall",
+    "instagram": "cornwall_ct",
+    "facebook": "https://www.facebook.com/cornwallconnecticut/",
+    "proof": "https://www.cornwallct.gov/",
+    "notes": "Municipal notices, town events and service changes.",
+    "instagramCategory": "town"
+  },
+  {
+    "name": "Cornwall Chronicle",
+    "town": "Cornwall",
+    "instagram": "cornwallchronicle",
+    "facebook": "https://www.facebook.com/CornwallChronicle/",
+    "proof": "https://cornwallchronicle.org/",
+    "notes": "Local reporting, photos and calls for community submissions.",
+    "instagramCategory": "community"
+  },
+  {
+    "name": "Cornwall Conservation Trust",
+    "town": "Cornwall",
+    "instagram": "cornwallconservationtrust",
+    "facebook": "",
+    "proof": "https://cornwallconservationtrust.org/",
+    "notes": "Guided hikes, land stewardship and volunteer opportunities.",
+    "instagramCategory": "outdoors"
+  },
+  {
+    "name": "Cornwall Historical Society",
+    "town": "Cornwall",
+    "instagram": "cornwallhistory",
+    "facebook": "",
+    "proof": "https://cornwallhistoricalsociety.org/",
+    "notes": "Exhibitions, talks and local history programs.",
+    "instagramCategory": "community"
+  },
+  {
+    "name": "Housatonic Valley Association",
+    "town": "Cornwall Bridge",
+    "instagram": "hvatoday",
+    "facebook": "https://www.facebook.com/hvatoday/",
+    "proof": "https://hvatoday.org/",
+    "notes": "River cleanups, watershed events and paddling programs.",
+    "instagramCategory": "outdoors"
+  },
+  {
+    "name": "The Little Guild",
+    "town": "West Cornwall",
+    "instagram": "littleguild",
+    "facebook": "https://www.facebook.com/littleguildanimals/",
+    "proof": "https://www.littleguild.org/",
+    "notes": "Animal adoption events, volunteer needs and the Run & Wag 5K.",
+    "instagramCategory": "community"
+  },
+  {
+    "name": "Explore Cornwall CT",
+    "town": "Cornwall",
+    "instagram": "explore_cornwall_ct",
+    "facebook": "https://www.facebook.com/explorecornwallct/",
+    "proof": "https://www.explorecornwallct.com/welcome",
+    "notes": "Town festivals, seasonal events and local businesses.",
+    "instagramCategory": "community"
+  },
+  {
+    "name": "Cornwall Co-op Farm Market",
+    "town": "Cornwall",
+    "instagram": "cornwallcoopfarm",
+    "facebook": "",
+    "proof": "https://litchfieldmagazine.com/cornwall/",
+    "notes": "Village Green market dates and vendor updates. Handle listed by Litchfield Magazine and the Cornwall Chronicle.",
+    "instagramCategory": "business"
+  },
+  {
+    "name": "Clover Hill Alpacas",
+    "town": "Cornwall",
+    "instagram": "cloverhillalpacas",
+    "facebook": "",
+    "proof": "https://cornwallct.org/business/business-directory/business-listing/clover-hill-alpacas-2/",
+    "notes": "Cornwall Hollow farm and locally made fiber goods.",
+    "instagramCategory": "business"
+  },
+  {
+    "name": "The Pink House AM",
+    "town": "West Cornwall",
+    "instagram": "pinkhouse.am",
+    "facebook": "",
+    "proof": "https://www.thepinkhousect.com/",
+    "notes": "Coffee shop specials and events. Same venue as @thepinkhousect, with this handle linked on its current site.",
+    "instagramCategory": "business"
+  },
+  {
+    "name": "Clay Way Studio Tour",
+    "town": "West Cornwall",
+    "instagram": "claywaystudiotour",
+    "facebook": "https://www.facebook.com/claywaystudiotour/",
+    "proof": "https://www.clayway.net/",
+    "notes": "Regional fall ceramics tour with participating Cornwall studios.",
+    "instagramCategory": "arts"
+  },
+  {
+    "name": "Jane Herold Pottery",
+    "town": "West Cornwall",
+    "instagram": "janeheroldpotterydinnerware",
+    "facebook": "",
+    "proof": "https://www.janeherold.com/",
+    "notes": "Kiln openings, studio sales and guest potters.",
+    "instagramCategory": "arts"
+  },
+  {
+    "name": "Ian Ingersoll Cabinetmakers",
+    "town": "West Cornwall",
+    "instagram": "ian_ingersoll",
+    "facebook": "https://www.facebook.com/ianingersollcabinetmakers/",
+    "proof": "https://www.ianingersoll.com/",
+    "notes": "Local furniture makers and Toll House showroom.",
+    "instagramCategory": "business"
+  },
+  {
+    "name": "Michael Trapp",
+    "town": "West Cornwall",
+    "instagram": "michaeltrappinc",
+    "facebook": "",
+    "proof": "https://michaeltrapp.com/",
+    "notes": "River Road antiques, garden and design shop.",
+    "instagramCategory": "business"
+  },
+  {
+    "name": "Lauren Brinkers Shoes",
+    "town": "Cornwall Bridge",
+    "instagram": "laurenbrinkers",
+    "facebook": "",
+    "proof": "https://www.laurenbrinkers.com/",
+    "notes": "Handmade shoes and Cornwall Open Studio participant.",
+    "instagramCategory": "business"
+  },
+  {
+    "name": "David Willis Glass",
+    "town": "West Cornwall",
+    "instagram": "davidwillisglass",
+    "facebook": "",
+    "proof": "https://www.davidwillisglass.com/",
+    "notes": "Glass art and local open studios.",
+    "instagramCategory": "arts"
+  },
+  {
+    "name": "April Stewart Klausner",
+    "town": "West Cornwall",
+    "instagram": "april.stewart.klausner",
+    "facebook": "https://www.facebook.com/ASKillustration/",
+    "proof": "https://aprilstewartklausner.com/",
+    "notes": "Painting exhibitions and open studios.",
+    "instagramCategory": "arts"
+  },
+  {
+    "name": "Sally Van Doren Studio",
+    "town": "West Cornwall",
+    "instagram": "sallyvandoren",
+    "facebook": "",
+    "proof": "https://www.sallyvandoren.com/",
+    "notes": "Visual art, poetry and open studios.",
+    "instagramCategory": "arts"
+  },
+  {
+    "name": "David Colbert Sculpture Path",
+    "town": "Cornwall Bridge",
+    "instagram": "davidcolbertweeklyphoto",
+    "facebook": "",
+    "proof": "https://cornwallct.org/event/cornwall-open-studio-2026/",
+    "notes": "Sculpture and photography. Handle listed for the 2026 Cornwall Open Studio tour.",
+    "instagramCategory": "arts"
+  },
+  {
+    "name": "Jessica Landau Jewelry",
+    "town": "West Cornwall",
+    "instagram": "jessland",
+    "facebook": "",
+    "proof": "https://cornwallct.org/event/cornwall-open-studio-2026/",
+    "notes": "Jewelry studio. Handle listed for the 2026 Cornwall Open Studio tour.",
+    "instagramCategory": "arts"
+  },
+  {
+    "name": "Stephan Sagmiller",
+    "town": "Cornwall Bridge",
+    "instagram": "stephansagmiller",
+    "facebook": "",
+    "proof": "https://cornwallct.org/event/cornwall-open-studio-2026/",
+    "notes": "Cornwall Bridge artist. Handle listed for the 2026 Cornwall Open Studio tour.",
+    "instagramCategory": "arts"
+  },
+  {
+    "name": "Cornwall Farm Market",
+    "town": "West Cornwall",
+    "instagram": "",
+    "facebook": "https://www.facebook.com/cornwallfarmmarket.org/",
+    "proof": "https://www.cornwallfarmmarket.org/",
+    "notes": "Saturday market and seasonal events on the Wish House lawn."
+  },
+  {
+    "name": "Ridgway Farm",
+    "town": "West Cornwall",
+    "instagram": "",
+    "facebook": "https://www.facebook.com/RidgwayFarm/",
+    "proof": "https://ridgwayfarm.weebly.com/",
+    "notes": "Local produce, farm stand hours and CSA news."
+  },
+  {
+    "name": "Mohawk Mountain Ski Area",
+    "town": "Cornwall",
+    "instagram": "",
+    "facebook": "https://www.facebook.com/MohawkMountain/",
+    "proof": "https://www.mohawkmtn.com/",
+    "notes": "Lift schedules, weather updates and winter events."
+  },
+  {
+    "name": "Cornwall Bridge Pottery",
+    "town": "Cornwall Bridge",
+    "instagram": "",
+    "facebook": "https://www.facebook.com/Cornwall-Bridge-Pottery-Workshop-and-Store-118870361476998/",
+    "proof": "https://cbpots.com/",
+    "notes": "Kiln openings and workshop announcements."
+  },
+  {
+    "name": "Housatonic Art & Frame",
+    "town": "Cornwall Bridge",
+    "instagram": "",
+    "facebook": "https://www.facebook.com/Housatonic-Art-Frame-424040047676345/",
+    "proof": "https://www.explorecornwallct.com/welcome",
+    "notes": "Local artwork and exhibitions. Listed by Explore Cornwall CT."
+  },
+  {
+    "name": "Music Mountain",
+    "town": "Falls Village",
+    "instagram": "musicmountainct",
+    "facebook": "https://www.facebook.com/MusicMountainFestival",
+    "proof": "https://musicmountain.org/",
+    "notes": "Chamber music, jazz and community concerts. Official Facebook link differs from the current default."
+  },
+  {
+    "name": "The Center on Main",
+    "town": "Falls Village",
+    "instagram": "centeronmain",
+    "facebook": "https://www.facebook.com/TheCenterOnMainFV/",
+    "proof": "https://www.thecenteronmain.org/",
+    "notes": "Community theater, performances and workshops."
+  },
+  {
+    "name": "Twelve Moons Coffee House",
+    "town": "Falls Village",
+    "instagram": "twelvemoonscoffeehouse",
+    "facebook": "https://www.facebook.com/TwelveMoonsCoffeeHouse",
+    "proof": "https://www.twelvemoonscoffeehouse.com/",
+    "notes": "Live music at the Center on Main. Watch for shared listings."
+  },
+  {
+    "name": "Sharon Audubon Center",
+    "town": "Sharon",
+    "instagram": "sharonauduboncenter",
+    "facebook": "https://www.facebook.com/SharonAudubonCenter",
+    "proof": "https://www.audubon.org/sharon",
+    "notes": "Bird walks, wildlife education and nature programs."
+  },
+  {
+    "name": "Sharon Historical Society & Museum",
+    "town": "Sharon",
+    "instagram": "sharonhistoricalsociety",
+    "facebook": "https://www.facebook.com/sharonhistoricalsociety/",
+    "proof": "https://sharonhist.org/",
+    "notes": "Local exhibitions and history talks."
+  },
+  {
+    "name": "Paley’s Farm Market",
+    "town": "Sharon",
+    "instagram": "paleysfarmmarket",
+    "facebook": "https://www.facebook.com/PaleysFarm/",
+    "proof": "https://www.paleysmarket.com/",
+    "notes": "Seasonal produce and garden center news. Official Facebook link differs from the current default."
+  },
+  {
+    "name": "Friends of Goshen Agriculture",
+    "town": "Goshen",
+    "instagram": "friendsofgoshenag",
+    "facebook": "https://www.facebook.com/friendsofgoshenag/",
+    "proof": "https://www.goshenctagriculture.com/",
+    "notes": "Open Farm Tour and agricultural programs."
+  },
+  {
+    "name": "The Lakeville Journal",
+    "town": "Lakeville",
+    "instagram": "lakevillejournal",
+    "facebook": "https://www.facebook.com/thelakevillejournal",
+    "proof": "https://lakevillejournal.com/",
+    "notes": "Northwest Corner news including Cornwall and Region One."
+  },
+  {
+    "name": "Kent Memorial Library",
+    "town": "Kent",
+    "instagram": "kentmemoriallibrary",
+    "facebook": "https://www.facebook.com/Kent-Memorial-Library-121662369405/",
+    "proof": "https://www.kentmemoriallibrary.org/",
+    "notes": "Author talks, youth programs and book sales."
+  },
+  {
+    "name": "Kent Chamber of Commerce",
+    "town": "Kent",
+    "instagram": "visitkentct",
+    "facebook": "https://www.facebook.com/kentctchamberofcommerce",
+    "proof": "https://www.kentct.com/",
+    "notes": "Town events, local businesses and seasonal festivals."
+  },
+  {
+    "name": "The Kent Dispatch",
+    "town": "Kent",
+    "instagram": "kentdispatch",
+    "facebook": "https://www.facebook.com/kentdispatch/",
+    "proof": "https://kentdispatch.org/",
+    "notes": "Local reporting, town meetings and public notices."
+  },
+  {
+    "name": "Morrison Gallery",
+    "town": "Kent",
+    "instagram": "morrisongallery",
+    "facebook": "https://www.facebook.com/morrisonfineart/",
+    "proof": "https://www.morrisongallery.com/",
+    "notes": "Gallery exhibitions and receptions."
+  },
+  {
+    "name": "Scoville Memorial Library",
+    "town": "Salisbury",
+    "instagram": "scovillememorial",
+    "facebook": "https://www.facebook.com/pages/Scoville-Memorial-Library/332498544120",
+    "proof": "https://www.scovillelibrary.org/",
+    "notes": "Readings, family events and library programs."
+  },
+  {
+    "name": "Salisbury Association",
+    "town": "Salisbury",
+    "instagram": "salisburyassociation",
+    "facebook": "https://www.facebook.com/salisburyassociation",
+    "proof": "https://salisburyassociation.org/",
+    "notes": "Community programs, conservation and local history."
+  },
+  {
+    "name": "North Canaan Events Committee",
+    "town": "North Canaan",
+    "instagram": "nceventscommittee",
+    "facebook": "https://www.facebook.com/profile.php?id=61555714184321",
+    "proof": "https://www.northcanaaneventscommittee.org/",
+    "notes": "Railroad Days, vendor markets and family activities."
+  },
+  {
+    "name": "White Memorial Conservation Center",
+    "town": "Litchfield",
+    "instagram": "whitememorialcc",
+    "facebook": "https://www.facebook.com/whitememorialcc",
+    "proof": "https://whitememorialcc.org/",
+    "notes": "Wildlife, guided hikes and family nature programs."
+  },
+  {
+    "name": "Litchfield Community Center",
+    "town": "Litchfield",
+    "instagram": "litchfieldcommunitycenter",
+    "facebook": "",
+    "proof": "https://thecommunitycenter.org/",
+    "notes": "Community classes, concerts and family programs."
+  },
+  {
+    "name": "Arethusa Farm",
+    "town": "Litchfield",
+    "instagram": "arethusa_farm",
+    "facebook": "https://www.facebook.com/ArethusaFarm/",
+    "proof": "https://www.arethusafarm.com/",
+    "notes": "Regional dairy and food news, including Bantam."
+  },
+  {
+    "name": "Visit Litchfield CT",
+    "town": "Litchfield",
+    "instagram": "visitlitchfieldct",
+    "facebook": "https://www.facebook.com/VisitLitchfieldCT",
+    "proof": "https://visitlitchfieldct.com/",
+    "notes": "Town events, recreation and listings."
+  },
+  {
+    "name": "Steep Rock Association",
+    "town": "Washington",
+    "instagram": "steeprockassociation",
+    "facebook": "https://www.facebook.com/SteepRockAssociation",
+    "proof": "https://steeprockassoc.org/",
+    "notes": "Guided hikes, stewardship and trail notices."
+  },
+  {
+    "name": "The Judy Black Memorial Park and Gardens",
+    "town": "Washington Depot",
+    "instagram": "judyblackpark",
+    "facebook": "https://www.facebook.com/1005215292829608",
+    "proof": "https://judyblackpark.org/",
+    "notes": "Art shows, outdoor movies and community events."
+  },
+  {
+    "name": "Explore Washington CT",
+    "town": "Washington",
+    "instagram": "explorewashingtonct",
+    "facebook": "https://www.facebook.com/explorewashingtonct/",
+    "proof": "https://explorewashingtonct.com/",
+    "notes": "Washington village events and local businesses."
+  },
+  {
+    "name": "Northwest Connecticut Arts Council",
+    "town": "Torrington",
+    "instagram": "artsnwct",
+    "facebook": "https://www.facebook.com/ArtsNWCT/",
+    "proof": "https://www.artsnwct.org/",
+    "notes": "Regional exhibits, performances and artist opportunities."
+  },
+  {
+    "name": "Northwest Connecticut Community Foundation",
+    "town": "Torrington",
+    "instagram": "yournccf",
+    "facebook": "https://www.facebook.com/pages/The-Community-Foundation-of-Northwest-Connecticut/475663995816447",
+    "proof": "https://www.yournccf.org/",
+    "notes": "Grants, scholarships and local nonprofit initiatives."
+  },
+  {
+    "name": "Litchfield Magazine",
+    "town": "Litchfield County",
+    "instagram": "litchfieldmagazine",
+    "facebook": "https://www.facebook.com/LitchfieldMagazine/",
+    "proof": "https://litchfieldmagazine.com/",
+    "notes": "Regional arts, food and events coverage."
+  },
+  {
+    "name": "Goshen Fair",
+    "town": "Goshen",
+    "instagram": "",
+    "facebook": "https://www.facebook.com/GoshenFair",
+    "proof": "https://goshenfair.org/",
+    "notes": "Goshen Fair schedule and fairground notices."
+  },
+  {
+    "name": "Goshen Farmers Market",
+    "town": "Goshen",
+    "instagram": "",
+    "facebook": "https://www.facebook.com/1441608696069978",
+    "proof": "https://goshenfarmersmarket.com/",
+    "notes": "Market dates, vendors and crafts."
+  },
+  {
+    "name": "Kent Land Trust",
+    "town": "Kent",
+    "instagram": "",
+    "facebook": "https://www.facebook.com/kentlandtrust",
+    "proof": "https://www.kentlandtrust.org/",
+    "notes": "Local conservation and trail programs."
+  },
+  {
+    "name": "Cornwall Consolidated School",
+    "town": "West Cornwall",
+    "instagram": "",
+    "facebook": "https://www.facebook.com/cornwallschool/",
+    "proof": "https://region1schools.org/",
+    "notes": "School events, cancellations and parent notices. Manual review only.",
+    "manual": true
+  },
+  {
+    "name": "Region One School District",
+    "town": "Falls Village",
+    "instagram": "",
+    "facebook": "https://www.facebook.com/RegionOneSchoolDistrict/",
+    "proof": "https://region1schools.org/",
+    "notes": "Regional school calendar and closures. Manual review only.",
+    "manual": true
+  },
+  {
+    "name": "Housatonic Valley Regional High School",
+    "town": "Falls Village",
+    "instagram": "hvrhs_ct",
+    "facebook": "",
+    "proof": "https://region1schools.org/",
+    "notes": "Community performances, games and public programs. Manual review only.",
+    "manual": true
+  },
+  {
+    "name": "Salisbury Central School",
+    "town": "Salisbury",
+    "instagram": "salisburycentral",
+    "facebook": "https://www.facebook.com/salisburycentral/",
+    "proof": "https://region1schools.org/",
+    "notes": "School calendar and community programs. Manual review only.",
+    "manual": true
+  },
+  {
+    "name": "Kent Center School",
+    "town": "Kent",
+    "instagram": "",
+    "facebook": "https://www.facebook.com/KCSCougars/",
+    "proof": "https://region1schools.org/",
+    "notes": "School activities and public events. Manual review only.",
+    "manual": true
+  },
+  {
+    "name": "North Canaan Elementary School",
+    "town": "North Canaan",
+    "instagram": "",
+    "facebook": "https://www.facebook.com/NorthCanaanElementary/",
+    "proof": "https://region1schools.org/",
+    "notes": "Public events and school notices. Manual review only.",
+    "manual": true
+  },
+  {
+    "name": "Sharon Center School",
+    "town": "Sharon",
+    "instagram": "",
+    "facebook": "https://www.facebook.com/sharoncenterschool/",
+    "proof": "https://region1schools.org/",
+    "notes": "School and community events. Manual review only.",
+    "manual": true
+  },
+  {
+    "name": "Folks & Friends of Lee H. Kellogg School",
+    "town": "Falls Village",
+    "instagram": "",
+    "facebook": "https://www.facebook.com/people/Folks-Friends-of-Lee-H-Kellogg-School/100087516563478/",
+    "proof": "https://region1schools.org/",
+    "notes": "Parent group events and fundraisers. Manual review only.",
+    "manual": true
+  }
+]

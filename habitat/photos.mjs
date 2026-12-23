@@ -1,5 +1,6 @@
 import { LEDGER_CSS_VARS, sanitizeLedgerText } from '../src/design/ledger-tokens.ts';
 import { escapeHtml, renderCoveredBridgeEmblemSvg } from '../src/render/svg.ts';
+import { socialDirectory } from './social-directory.mjs';
 import { readInstagram } from './ontology/publish.mjs';
 
 const text = value => escapeHtml(sanitizeLedgerText(value));
@@ -46,7 +47,7 @@ function profile(feed, check) {
     <small>${text(feed.name)}${check?.detail ? ' · ' + text(check.detail) : ''}</small></li>`;
 }
 
-function gallery(post, slides) {
+function gallery(post, slides, front, edit) {
   const images = slides.filter(m => /^[a-f0-9]{64}$/.test(m.artifactId)
     && Number.isSafeInteger(m.position) && m.position >= 0)
     .toSorted((a, b) => a.position - b.position);
@@ -55,13 +56,19 @@ function gallery(post, slides) {
   if (!images.length) return warning || '<p class="meta">No archived photo</p>';
   return `<div class="photos" role="group" aria-label="Post photos">${images.map(m => {
     const path = '/api/dispatch/photo/' + m.artifactId;
-    return `<a href="${path}" target="_blank" rel="noopener noreferrer">
-      <img src="${path}" alt="${text(post.title)} · Photo ${m.position + 1}" loading="lazy" decoding="async">
-    </a>`;
+    const selected = front?.post === post.nativeId && front?.image === m.artifactId;
+    const pin = edit && original(post) && front && !(selected && front.mode === 'pin');
+    return `<div class="slide">
+      <a href="${path}" target="_blank" rel="noopener noreferrer">
+        <img src="${path}" alt="${text(post.title)} · Photo ${m.position + 1}" loading="lazy" decoding="async">
+      </a>
+      <div class="tools">${selected ? '<strong>On front page</strong>' : ''}
+        ${pin ? `<button type="button" data-choice="pin" data-post="${text(post.nativeId)}" data-image="${m.artifactId}">${selected ? 'Keep this photo' : 'Pin to front page'}</button>` : ''}
+      </div></div>`;
   }).join('')}</div>${warning}`;
 }
 
-function article(post, feed, slides, stories) {
+function article(post, feed, slides, stories, front, edit) {
   const published = date(post.publishedAt);
   return `<article>
     <div class="byline">
@@ -69,7 +76,7 @@ function article(post, feed, slides, stories) {
       ${original(post)}
     </div>
     <div class="meta">${[account(feed), published || 'Saved ' + date(post.fetchedAt)].filter(Boolean).join(' · ')}</div>
-    ${gallery(post, slides)}
+    ${gallery(post, slides, front, edit && feed?.enabled)}
     <p class="caption">${escapeHtml(post.text)}</p>
     ${stories.length ? `<div class="coverage"><strong>Dispatch coverage</strong>
       ${stories.map(item => `<a href="/whats-on#${encodeURIComponent(String(item.anchor).toWellFormed())}">${text(item.headline)}</a>`).join('')}
@@ -77,9 +84,30 @@ function article(post, feed, slides, stories) {
   </article>`;
 }
 
-export async function photos(dir, feeds, report, managed = false) {
+function frontPage(front, edit) {
+  const { photo, mode } = front;
+  const status = mode === 'pin' ? 'Pinned' : mode === 'bridge' ? 'Covered bridge' : mode === 'auto' ? 'Automatic' : 'Selection unavailable';
+  const reason = { lead: 'From the lead story', edition: 'From this edition', town: 'Around town' };
+  const byline = photo ? `${reason[photo.placement]} · <a href="${text(photo.url)}" target="_blank" rel="noreferrer">@${text(photo.handle)} ↗</a>`
+    : mode === 'bridge' ? 'Using the original illustration.' : 'No eligible photo. Showing the covered bridge.';
+  return `<section class="front-choice" aria-labelledby="front-title">
+    <a href="/whats-on" target="_blank" rel="noreferrer"><img src="${photo ? '/whats-on?photo=' + photo.id : '/mockup-assets/covered-bridge.png'}" alt="${text(photo?.alt || 'West Cornwall Covered Bridge')}"></a>
+    <div><h2 id="front-title">Front page · ${status}</h2><p>${byline}</p>
+      <p class="meta">${mode === 'pin' ? 'This choice stays pinned until you change it.' : mode === 'auto' ?
+        'The Dispatch looks for a lead story photo, then another story in the edition, then a recent local post.' : ''}
+      <a href="/whats-on" target="_blank" rel="noreferrer">View the front page ↗</a></p>
+      ${edit ? `<div class="tools">
+        ${mode !== 'auto' ? '<button type="button" data-choice="auto">Choose automatically</button>' : ''}
+        ${mode !== 'bridge' ? '<button type="button" data-choice="bridge">Use the bridge</button>' : ''}
+      </div>` : ''}
+    </div></section>`;
+}
+
+export async function photos(dir, feeds, report, managed = false, options = {}) {
   const review = managed ? '/api/dispatch/newsroom' : '/newsroom';
-  const { posts, media, subjects } = await readInstagram(dir);
+  const graph = await readInstagram(dir);
+  const { posts, media, subjects } = graph;
+  const front = await options.selection?.(graph);
   const profiles = new Map(feeds.filter(f => f.type === 'instagram').map(f => [f.id, f]));
   const checks = new Map((report?.checks ?? []).filter(c => profiles.has(c.sourceId)).map(c => [c.sourceId, c]));
   const attempted = [...checks.values()].filter(c => c.status !== 'skipped').length;
@@ -89,7 +117,7 @@ export async function photos(dir, feeds, report, managed = false) {
   // The query returns most recently captured first. Group before sorting by
   // publication so an older observation can't replace an updated caption.
   const byPost = Map.groupBy(posts, p => p.nativeId);
-  const show = p => article(p, profiles.get(p.sourceId), slides.get(p.observationId) ?? [], coverage.get(p.observationId) ?? []);
+  const show = p => article(p, profiles.get(p.sourceId), slides.get(p.observationId) ?? [], coverage.get(p.observationId) ?? [], front, options.edit);
   const rows = [...byPost.values()].sort(([a], [b]) =>
     Date.parse(b.publishedAt || b.fetchedAt) - Date.parse(a.publishedAt || a.fetchedAt)
   ).map(([latest, ...earlier]) =>
@@ -116,6 +144,9 @@ export async function photos(dir, feeds, report, managed = false) {
   <main>
     <h1>Instagram review</h1>
     <p class="meta">${plural(byPost.size, 'post')} · ${plural(new Set(media.map(m => m.artifactId)).size, 'archived photo')} · <a href="#accounts">Account checks</a></p>
+    ${front ? frontPage(front, options.edit) : ''}
+    ${options.nonce ? socialDirectory(feeds, options.edit) : ''}
+    <p role="status" id="result"></p>
     <div class="columns">
       <section><h2>Archived posts</h2>
         ${rows || '<p>No Instagram posts in the published graph yet.</p>'}
@@ -127,8 +158,55 @@ export async function photos(dir, feeds, report, managed = false) {
       </aside>
     </div>
   </main>
+  ${options.nonce ? `<script nonce="${options.nonce}">${controls}</script>` : ''}
 </body></html>`;
 }
+
+const controls = `
+  const search = document.getElementById('find-feed');
+  search.addEventListener('input', () => {
+    let matches = 0;
+    for (const item of document.querySelectorAll('#directory li')) {
+      item.hidden = !item.textContent.toLowerCase().includes(search.value.trim().toLowerCase());
+      if (!item.hidden) matches++;
+    }
+    document.getElementById('no-feeds').hidden = matches > 0;
+  });
+  const statusLine = document.getElementById('result');
+  let busy = false;
+  document.addEventListener('click', async event => {
+    const button = event.target.closest('button[data-choice],button[data-account]');
+    if (busy || !button) return;
+    const { choice, image, post, account, name, town } = button.dataset;
+    const params = new URLSearchParams({ mode: choice });
+    if (choice === 'pin') { params.set('image', image); params.set('post', post); }
+    const request = { method: 'POST', headers: { 'x-dispatch-local': '1' } };
+    if (account) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = JSON.stringify({ name, town, handleOrUrl: '@' + account, type: 'instagram', enabled: false, autoApprove: false });
+    }
+    const label = button.textContent;
+    busy = true;
+    button.disabled = true;
+    button.textContent = 'Saving…';
+    statusLine.textContent = '';
+    try {
+      const response = await fetch(account ? '/api/sources' : '/api/dispatch/front-photo?' + params, request);
+      if (!response.ok || !(await response.json()).ok) throw new Error();
+      if (account) {
+        button.textContent = 'Saved · disabled';
+      } else {
+        location.replace(location.pathname + '#front-title');
+        location.reload();
+      }
+    } catch {
+      statusLine.textContent = account ? 'Could not save the feed. Check Pressroom access.' : 'Could not save this photo choice. Check your access or try another image.';
+      button.after(statusLine);
+      button.textContent = label;
+      button.disabled = false;
+    } finally { busy = false; }
+  });
+`;
 
 const styles = `
   * { box-sizing:border-box }
@@ -156,8 +234,27 @@ const styles = `
   .byline { align-items:baseline; justify-content:space-between; font-size:var(--text-sm) }
   .meta,small { color:var(--ledger-muted); font-size:var(--text-sm); margin-top:4px }
   .photos { display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x proximity; margin-top:14px; padding:5px; background:var(--ledger-surface) }
-  .photos a { display:block; flex:0 0 86%; scroll-snap-align:start }
-  .photos a:only-child { flex-basis:100% }
+  .slide { min-width:0; flex:0 0 86%; scroll-snap-align:start }
+  .slide:only-child { flex-basis:100% }
+  .slide a { display:block }
+  .front-choice { display:grid; grid-template-columns:minmax(140px,22%) 1fr; gap:20px; margin-top:22px; padding:18px 0; border-block:1px solid var(--ledger-rule); align-items:center }
+  .front-choice img { height:140px; object-fit:contain; background:var(--ledger-surface) }
+  .front-choice h2 { border:0 }
+  .tools,.source-links { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; margin-top:8px; font-size:var(--text-sm) }
+  .tools:empty { display:none }
+  .tools strong { color:var(--ledger-accent) }
+  button,input { border:1px solid var(--ledger-accent); border-radius:4px; padding:10px 14px; font:inherit }
+  button { background:var(--ledger-accent); color:white; font-weight:600; cursor:pointer }
+  button:hover { background:var(--ledger-accent-hover) }
+  button:disabled { cursor:default; color:var(--ledger-ink); background:var(--ledger-surface) }
+  #directory label { display:block; margin:14px 0 0 }
+  #directory input { width:100%; margin-top:6px }
+  #directory p { margin-top:10px }
+  #directory li[hidden] { display:none }
+  #directory li > div { flex:1 1 65% }
+  #directory button { font-size:var(--text-sm) }
+  #result { color:var(--ledger-warn) }
+  @media(max-width:580px) { .front-choice { grid-template-columns:1fr; gap:12px } .front-choice img { height:200px } }
   img { display:block; width:100%; height:clamp(260px,55vh,480px); object-fit:contain }
   .caption { white-space:pre-wrap }
   .coverage { display:grid; gap:4px; margin-top:16px; padding-left:14px; border-left:3px solid var(--ledger-accent); font-size:var(--text-sm) }

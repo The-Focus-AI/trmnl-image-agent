@@ -64,7 +64,7 @@ flowchart LR
 
 ### Social collection
 
-The [collector](../habitat/collect.mjs) sends every enabled Instagram profile from the source registry to Apify through the Gaia proxy. The [default registry](../src/calendar/default-sources.ts) has 13 Instagram accounts. Each run requests up to three posts from the last 21 days per handle, with a USD 0.15 maximum total actor charge for the default batch. Accounts without a matching public post can return zero. The report separates errors, empty results and partial photo failures. Video posts contribute their preview images.
+The [collector](../habitat/collect.mjs) sends every enabled Instagram profile from the source registry to Apify through the Gaia proxy. The [default registry](../src/calendar/default-sources.ts) has 34 Instagram accounts. Each run requests up to three posts from the last 21 days per handle, with a USD 0.15 maximum total actor charge for the default batch. Accounts without a matching public post can return zero. The report separates errors, empty results and partial photo failures. Video posts contribute their preview images.
 
 Local runs are manual. Use **Sync Instagram** in Story review or run one of these commands. Only the first command starts a billable actor. Resume reads the last completed dataset again, which can retry missing slides until their CDN links expire.
 
@@ -83,6 +83,27 @@ The canonical managed worker checks Instagram every six hours and refreshes the 
 2. Commit verified Parquet batches to `lake/<batchId>/`. DuckDB exposes `bronze.observations`, `bronze.photo_occurrences` and `bronze.source_checks`. `silver.instagram_posts` resolves shortcodes. `silver.photos` deduplicates the bytes. `gold.photo_lineage` joins each occurrence to its exact fetch, account and original post.
 3. Fisher-style local Tesseract OCR caches text derivatives by photo digest under `lake/bronze/artifact_image_labels/`. A caption stays separate from imperfect OCR. Optional OCR failures leave the image intact. Only selected text is passed to Parallel.
 4. Resolve each Observation to an InstagramPost, its Capture, original JSON Artifact and ordered MediaOccurrence records linked to image Artifacts. The candidate graph must match the warehouse and every previous QR placement before merging. The next edition links unambiguous supporting posts to story subjects and preserves the Instagram permalink.
+
+### Dispatch front photo
+
+Open the Instagram review page to see the current selection and its origin. The selector checks the verified graph for photos from the lead story, another story in the current edition, then recent local posts. Within each group it prefers newer posts and earlier carousel slides. Automatic choices must be from enabled feeds and published within 21 days. A separate story gets its own linked headline. Unrelated photos appear under Around town.
+
+Editors can pin an individual slide across editions, choose the bridge, or return to automatic selection. The workspace saves the choice in its data directory. A disabled feed, missing photo or failed selection falls back to the covered bridge if no eligible image is available. The Market map and e-ink posters remain unchanged.
+
+The worker checks the archived post owner, shortcode, file type and SHA-256 before creating a static WebP of at most 180,000 bytes with Sharp. Install dependencies on the worker with the frozen lockfile. The signed publication carries that single rendition and its credit. Only the current rendition is available through the reader's photo query. Source files, CDN links and other slides stay in the private archive. Direct QR destinations skip the front image request. To remove a photo, use the bridge and verify delivery of the new publication.
+
+### Local feed directory
+
+The [local directory](../src/calendar/social-directory.json) records links from official sites and local directories. The 21 entries with an `instagramCategory` are enabled by default alongside the original 13 accounts. Other candidates stay out of the scheduled registry. In Instagram review, open **Local feed directory** and filter by town, name or subject. Saving an Instagram candidate adds a disabled record to the Pressroom. Check the original account, photo permissions and expected coverage before enabling it. School links and Facebook pages are for manual review. The collector only launches Instagram jobs. A verified website link does not establish whether Apify will return a post.
+
+Existing workspaces keep their saved sources when deploying new code. To add the 21 Cornwall, Cornwall Bridge and West Cornwall accounts to an existing registry, run the following in the Habitat workspace. Supply the absolute directory containing `calendar-state.json`. Review the dry run, stop the worker for the second command, then restart it. The migration enables already saved matches, preserves their IDs and editorial settings, and leaves other accounts unchanged. Neither command calls Apify.
+
+```sh
+node --import tsx scripts/habitat/add-cornwall-feeds.mjs /absolute/path/to/dispatch
+node --import tsx scripts/habitat/add-cornwall-feeds.mjs /absolute/path/to/dispatch --apply
+```
+
+For a separately approved first sync, append `--queue-sync` to the apply command only when all 21 feeds are new. Restart the canonical worker within 15 minutes. It claims the request once, sends those 21 URLs to Apify in one run with a USD 0.15 ceiling and up to two posts per account, and retains the earlier 13 accounts' checks. A restart cannot resubmit the batch. The private dataset receipt records the selected URLs and any usage total returned by Apify. The next scheduled pass covers the full registry.
 
 ## What was verified
 

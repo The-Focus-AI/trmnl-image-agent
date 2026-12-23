@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
 import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { originalBytes } from './warehouse/provenance.mjs';
@@ -14,6 +15,9 @@ import { hasDisplayParams, marketHome } from '../src/render/market.ts';
 import { DISPLAY_PATH } from '../src/render/navigation.ts';
 import { serveMarketAsset } from '../src/market-assets.ts';
 import { collect, restorePhotos } from './collect.mjs';
+import { claimOnboarding } from './instagram-onboarding.mjs';
+import { createFrontPage } from './front-photo.mjs';
+import { frontPhotoBytes } from '../src/front-photo.ts';
 import { createSchedule, calendarDue } from './schedule.mjs';
 import { createPublisher, publicCopy, signingIdentity } from './publication.mjs';
 import { existsSync } from 'node:fs';
@@ -47,6 +51,7 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
   let job = null;
   let status = { phase: 'ready' };
   const readRiver = createRiverReader();
+  const front = createFrontPage(dir);
   const schedule = createSchedule({ dir, run: mode => run(mode, false, true) });
   const publisher = scheduled && existsSync(join(dir, 'publisher.sqlite')) ? createPublisher({
     identity: signingIdentity(dir),
@@ -55,13 +60,14 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
       const snapshot = active;
       if (!snapshot?.view || job) return;
       const events = await listCalendarEvents({ status: 'approved' });
-      return publicCopy(snapshot, events, await withCurrentRiver(snapshot.view));
+      const { photo } = await front.current(snapshot, await listFollowedFeeds());
+      return publicCopy(snapshot, events, await withCurrentRiver(snapshot.view), photo);
     },
   }) : null;
 
   // An immediate transaction provides an OS-backed exclusive writer lease.
   // It is released on close or crash, including during an interrupted CLI sync.
-  function run(mode, refreshChronicle = false, automatic = false) {
+  function run(mode, refreshChronicle = false, automatic = false, requestedUrls) {
     if (job) return Promise.resolve(false);
     const lock = new DatabaseSync(join(dir, 'writer.sqlite'));
     try {
@@ -88,7 +94,7 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
           }
         }
       }
-      await refresh(mode, refreshChronicle);
+      await refresh(mode, refreshChronicle, requestedUrls);
       return true;
     })().catch(error => {
       const source = error.stack?.match(/\/(weather|river|chronicle|parallel|synthesize|stage|publish|collect|instagram-media)\.(?:ts|mjs):\d+/)?.[0];
@@ -110,7 +116,7 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     return { ...view, edition: { ...view.edition, river } };
   }
 
-  async function refresh(mode, refreshChronicle) {
+  async function refresh(mode, refreshChronicle, requestedUrls) {
     const feeds = await listFollowedFeeds();
     if (mode === 'restore') {
       const batch = await restorePhotos({ proxyFetch, feeds, batch: await load(incoming), dataDir: dir, readPhoto });
@@ -120,13 +126,17 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     }
     const social = mode === 'instagram' || mode === 'resume';
     if (mode === 'collect' || social || mode === 'refresh') {
-      const dataset = mode === 'resume' ? (await load(join(dir, 'instagram-dataset.json')))?.datasetId : undefined;
+      const receipt = mode === 'resume' ? await load(join(dir, 'instagram-dataset.json')) : undefined;
+      const dataset = receipt?.datasetId;
       if (mode === 'resume' && !dataset) throw new Error('No previous dataset to resume');
-      const handles = feeds.filter(f => f.enabled && f.type === 'instagram');
+      const urls = requestedUrls ?? receipt?.urls;
+      const handles = feeds.filter(f => f.enabled && f.type === 'instagram' && (!urls || urls.includes(f.url)));
+      if (requestedUrls && (handles.length !== requestedUrls.length ||
+          new Set(handles.map(f => f.url)).size !== requestedUrls.length)) throw new Error('Instagram registry changed');
       if (social && !handles.length) throw new Error('No enabled Instagram feeds');
       if (social) status = { phase: 'Collecting Instagram posts and photos' };
-      const data = await collect({ proxyFetch, readPhoto, feeds, websiteLimit: social ? 0 : 15,
-        dataDir: dir, instagramDatasetId: dataset,
+      const data = await collect({ proxyFetch, readPhoto, feeds: social ? handles : feeds, websiteLimit: social ? 0 : 15,
+        dataDir: dir, instagramDatasetId: dataset, instagramPostsPerHandle: requestedUrls ? 2 : 3,
         instagramLimit: social ? handles.length : 0, runInstagram: mode === 'instagram' });
       if (social) {
         const photos = data.observations.flatMap(o => o.media ?? []);
@@ -257,13 +267,28 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
       const { newsroom } = await import('./newsroom.mjs');
       return send(200, newsroom(active?.report, status, Boolean(job), managed), 'text/html');
     }
+    if (pathname === '/api/dispatch/front-photo') {
+      if (req.method !== 'POST' || req.headers['x-dispatch-local'] !== '1' ||
+          req.headers['sec-fetch-site'] === 'cross-site') return send(403, { error: 'Editor request required' });
+      const ok = await front.update(active, await listFollowedFeeds(), Object.fromEntries(url.searchParams));
+      if (!ok) return send(422, { error: 'Choose an available photo from an enabled Instagram feed.' });
+      void publisher?.tick();
+      return send(200, { ok: true });
+    }
     if (pathname === '/newsroom/instagram') {
-      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'");
+      const nonce = randomBytes(18).toString('base64');
+      res.setHeader('Content-Security-Policy', `default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`);
       res.setHeader('Referrer-Policy', 'no-referrer');
       const { photos } = await import('./photos.mjs');
       const last = await load(join(dir, 'instagram-check.json'));
-      const report = { ...active?.report, ...(last && { checks: last.checks, checkedAt: last.checkedAt }) };
-      return send(200, await photos(dir, await listFollowedFeeds(), report, managed), 'text/html');
+      // A targeted sync only updates its own profiles. Keep earlier results
+      // for the remaining accounts. The gallery uses the last check per ID.
+      const report = { ...active?.report, ...(last && {
+        checks: [...(active?.report?.checks ?? []), ...last.checks], checkedAt: last.checkedAt,
+      }) };
+      const feeds = await listFollowedFeeds();
+      const options = { edit: !managed || editor, nonce, selection: graph => front.current(active, feeds, graph) };
+      return send(200, await photos(dir, feeds, report, managed, options), 'text/html');
     }
     const image = /^\/api\/dispatch\/photo\/([a-f0-9]{64})$/.exec(pathname);
     if (image) {
@@ -276,6 +301,14 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
       res.end(bytes);
       return true;
     }
+    if (pathname === '/whats-on' && url.searchParams.has('photo')) {
+      const { photo } = await front.current(active, await listFollowedFeeds());
+      const bytes = frontPhotoBytes(photo, url.searchParams.get('photo'));
+      if (!bytes) return send(404, {});
+      res.writeHead(200, { 'Content-Type': 'image/webp', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' });
+      res.end(bytes);
+      return true;
+    }
     if (active?.view && ['/whats-on', '/api/whats-on'].includes(pathname)) {
       const snapshot = active;
       const [events, fullView] = await Promise.all([
@@ -284,7 +317,8 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
       const props = { fullView, events, generatedAt: new Date().toISOString() };
       if (url.searchParams.get('format') === 'json') return send(200, props);
       const resolveSource = originalSources(snapshot.view.parallel.snippetsSentToSynthesis, events);
-      return send(200, renderWhatsOnHtml({ ...props, readings: linkedReadings(snapshot, resolveSource) }), 'text/html');
+      const { photo: frontPhoto } = await front.current(snapshot, await listFollowedFeeds());
+      return send(200, renderWhatsOnHtml({ ...props, frontPhoto, readings: linkedReadings(snapshot, resolveSource) }), 'text/html');
     }
     if (!routes.has(pathname)
         && !pathname.startsWith('/mockups/') && !pathname.startsWith('/mockup-assets/')) return false;
@@ -318,6 +352,8 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     const { localGraph } = await import('./ontology/publish.mjs');
     execFileSync(duckdb(), ['--version'], { env: { HOME: dir, PATH: process.env.PATH }, timeout: 10000 });
     await localGraph(dir).run('--version');
+    const requested = await claimOnboarding(dir).catch(() => console.warn('Rejected Instagram onboarding request.'));
+    if (requested) void run('instagram', false, false, requested).catch(() => {});
     publisher?.start();
     void schedule.start();
   }

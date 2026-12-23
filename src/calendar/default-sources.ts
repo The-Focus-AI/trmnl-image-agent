@@ -1,4 +1,5 @@
 import type { FollowedFeedRecord } from './types.js';
+import directory from './social-directory.json' with { type: 'json' };
 
 interface SeedFeedSpec {
   id: string;
@@ -11,6 +12,35 @@ interface SeedFeedSpec {
   enabled: boolean;
   autoApprove: boolean;
   notes: string;
+}
+
+// Only explicitly categorized accounts in the directory are scheduled by default.
+export const CORNWALL_INSTAGRAM: readonly SeedFeedSpec[] = directory.flatMap(
+  ({ instagram, instagramCategory, manual, name, town, notes }): SeedFeedSpec[] => {
+    if (!instagram || !instagramCategory || manual) return [];
+    return [{
+      id: 'feed-ig-' + instagram.replace(/[._]/g, ''),
+      name,
+      type: 'instagram',
+      handleOrUrl: '@' + instagram,
+      url: `https://www.instagram.com/${instagram}/`,
+      town,
+      category: instagramCategory as SeedFeedSpec['category'],
+      enabled: true,
+      autoApprove: false,
+      notes,
+    }];
+  },
+);
+
+export function instagramHandle(value?: string): string | undefined {
+  const profile = value?.trim().toLowerCase();
+  if (!profile) return;
+  const url = URL.parse(profile);
+  if (!url) return /^@?([a-z0-9._]{1,30})$/.exec(profile)?.[1];
+  if (/^(?:www\.)?instagram\.com$/.test(url.hostname)) {
+    return /^\/([a-z0-9._]{1,30})\/?$/.exec(url.pathname)?.[1];
+  }
 }
 
 const DEFAULT_FEED_SPECS: SeedFeedSpec[] = [
@@ -210,7 +240,7 @@ const DEFAULT_FEED_SPECS: SeedFeedSpec[] = [
     notes: 'Chamber music concerts & weekend recitals',
   },
 
-  // Instagram (13)
+  // Instagram (13 original accounts and 21 local directory selections)
   {
     id: 'feed-ig-cornwallmarket',
     name: 'Cornwall Market',
@@ -367,6 +397,8 @@ const DEFAULT_FEED_SPECS: SeedFeedSpec[] = [
     autoApprove: false,
     notes: 'Taproom evenings, markets & speaker nights',
   },
+
+  ...CORNWALL_INSTAGRAM,
 
   // Facebook Pages (7)
   {

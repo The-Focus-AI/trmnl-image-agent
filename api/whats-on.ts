@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { frontPhotoBytes } from '../src/front-photo.js';
 import { getLatestFullDataView, listHistory, MAX_HISTORY_ITEMS } from '../src/history.js';
 import { habitatEnabled, publicationHeaders, publicationUnavailable, readPublication } from '../src/publication.js';
 import {
@@ -87,6 +88,14 @@ export async function GET(request: Request): Promise<Response> {
   const habitat = habitatEnabled();
   const publication = habitat ? await readPublication().catch(() => null) : null;
   if (habitat && !publication) return publicationUnavailable();
+  const photoId = url.searchParams.get('photo');
+  if (photoId !== null) {
+    const bytes = frontPhotoBytes(publication?.frontPhoto, photoId);
+    return new Response(bytes ? new Uint8Array(bytes) : null, {
+      status: bytes ? 200 : 404,
+      headers: { 'Content-Type': 'image/webp', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' },
+    });
+  }
   const props: WhatsOnPageProps = publication ? {
     events: publication.events,
     fullView: publication.fullView,
@@ -108,7 +117,7 @@ export async function GET(request: Request): Promise<Response> {
   const readings = publication ? publication.readings
     : (await listHistory(MAX_HISTORY_ITEMS)).flatMap(({ timestamp, stories }) =>
       stories?.length ? [{ generatedAt: timestamp, stories }] : []);
-  return new Response(renderWhatsOnHtml({ ...props, readings }), {
+  return new Response(renderWhatsOnHtml({ ...props, readings, frontPhoto: publication?.frontPhoto }), {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'private, no-store',

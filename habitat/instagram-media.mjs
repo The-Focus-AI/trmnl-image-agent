@@ -32,11 +32,17 @@ export function imageType(bytes) {
 
 // A completed run can be replayed after an interrupted download without
 // starting a second paid actor. This receipt stays outside the evidence lake.
-export async function rememberDataset(dataDir, datasetId) {
+export async function rememberDataset(dataDir, datasetId, urls, usageTotalUsd) {
   await mkdir(dataDir, { recursive: true, mode: 0o700 });
   const file = join(dataDir, 'instagram-dataset.json');
+  if (usageTotalUsd === undefined) {
+    try {
+      const prior = JSON.parse(await readFile(file, 'utf8'));
+      if (prior.datasetId === datasetId) return;
+    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
   const temp = file + '.' + randomUUID();
-  await writeFile(temp, JSON.stringify({ datasetId, capturedAt: new Date().toISOString() }), { flag: 'wx', mode: 0o600 });
+  await writeFile(temp, JSON.stringify({ datasetId, urls, usageTotalUsd, capturedAt: new Date().toISOString() }), { flag: 'wx', mode: 0o600 });
   await rename(temp, file);
 }
 

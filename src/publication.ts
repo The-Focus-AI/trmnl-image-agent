@@ -5,8 +5,10 @@ import { get, head, put } from '@vercel/blob';
 import type { CalendarEventRecord } from './calendar/types.js';
 import type { ReaderView, WhatsOnPageProps } from './render/whats-on.js';
 import { sourceLink } from './stories.js';
+import { validFrontPhoto, type FrontPhoto } from './front-photo.js';
 
 export interface Publication {
+  frontPhoto?: FrontPhoto;
   publishedAt: string;
   fullView: ReaderView;
   events: CalendarEventRecord[];
@@ -54,6 +56,7 @@ const iso = (s: string) => typeof s === 'string' && Number.isFinite(Date.parse(s
 
 function checkPublication(pub: Publication) {
   const { edition, capturedAt, parallel } = pub.fullView;
+  if (pub.frontPhoto !== undefined && !validFrontPhoto(pub.frontPhoto)) throw new Error('Invalid front photo');
   if (!iso(pub.publishedAt) || Math.abs(Date.now() - Date.parse(pub.publishedAt)) > 300_000 ||
       !iso(capturedAt) || capturedAt !== edition.generatedAt || capturedAt > pub.publishedAt ||
       typeof parallel.decisions.hasSchoolDisruption !== 'boolean' ||

@@ -24,6 +24,10 @@ if (mode === '--init') {
     console.log({ editions, verifiedPlacements });
   } finally { await worker.stop(); }
 } else {
-  const copy = publicCopy(await load('active.json'), (await load('calendar-state.json')).events);
+  const { createFrontPage } = await import('../../habitat/front-photo.mjs');
+  const { listFollowedFeeds } = await import('../../src/calendar/store.ts');
+  const snapshot = await load('active.json');
+  const { photo } = await createFrontPage(dir).current(snapshot, await listFollowedFeeds());
+  const copy = publicCopy(snapshot, (await load('calendar-state.json')).events, snapshot.view, photo);
   console.log(await deliver(copy, signingIdentity(dir), fetch, origin));
 }

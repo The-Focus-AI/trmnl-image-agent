@@ -8,6 +8,13 @@
       "skillPath": "skills/engineering/domain-modeling/SKILL.md",
       "computedHash": "b3eb40152b81f0c98fd2095a023c019452dbdce56f7540cc67fece2972db8369"
     },
+    "find-animation-opportunities": {
+      "source": "emilkowalski/skills",
+      "ref": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+      "sourceType": "github",
+      "skillPath": "skills/find-animation-opportunities/SKILL.md",
+      "computedHash": "8162dda54b3dfef95244c130ceef9bf2ddb0aab0aeeca620d4e6b18cb0f87a97"
+    },
     "gemini-frontend-design": {
       "source": "google-gemini/demolab",
       "ref": "cd0c1f8540c0186ec9592af972a0700fa20909d4",

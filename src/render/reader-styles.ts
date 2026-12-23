@@ -96,6 +96,24 @@ export const READER_STYLES = `
   }
   .reader-source a > span:first-child { text-decoration: underline; }
   .reader-source a > span:last-child { color: var(--ledger-muted); font-weight: 400; }
+  .reader-source [aria-hidden], .read-more [aria-hidden] { display: inline-block; }
+  @media (prefers-reduced-motion: no-preference) {
+    .reader-source [aria-hidden], .calendar-filters.pointer-toggle .filter-mark::after {
+      transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .reader-source a:active:not(:focus-visible) [aria-hidden] { transform: translate(2px, -2px); }
+  }
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .read-more [aria-hidden] { transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .read-more:hover:not(:focus-visible) [aria-hidden] { transform: translateX(2px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reader-source [aria-hidden], .read-more [aria-hidden], .filter-mark { opacity: .85; transition-property: opacity; }
+    .reader-source a:active [aria-hidden], .calendar-filters[open] .filter-mark { opacity: 1; }
+    @media (hover: hover) and (pointer: fine) {
+      .read-more:hover [aria-hidden] { opacity: 1; }
+    }
+  }
   .reader-briefs { margin-top: 22px; }
   .reader-briefs h2 { margin-bottom: 0; line-height: 1.2; }
   .reader-briefs a {
@@ -141,8 +159,11 @@ export const READER_STYLES = `
     list-style: none;
   }
   .calendar-filters summary::-webkit-details-marker { display: none; }
-  .calendar-filters summary::after { content: '+'; margin-left: auto; font-size: var(--text-heading); }
-  .calendar-filters[open] summary::after { content: '−'; }
+  .filter-mark { display: grid; place-items: center; margin-left: auto; }
+  .filter-mark::before, .filter-mark::after { content: ''; grid-area: 1 / 1; }
+  .filter-mark::before { width: 14px; border-top: 2px solid; }
+  .filter-mark::after { height: 14px; border-left: 2px solid; transform: scaleY(1); transition-property: none; }
+  .calendar-filters[open] .filter-mark::after { transform: scaleY(0); }
   #filter-status { font-weight: 400; color: var(--ledger-muted); }
   #calendar:target .search-input { width: 100%; min-width: 0; font-size: var(--text-body); }
   #calendar:target .seven-day-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }

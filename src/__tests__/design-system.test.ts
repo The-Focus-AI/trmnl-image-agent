@@ -5,6 +5,7 @@ import { renderNewsletterFormats } from '../calendar/newsletter.js';
 import { LEDGER_TOKENS } from '../design/ledger-tokens.js';
 import { renderAdminHtml, renderAdminLoginHtml } from '../render/admin.js';
 import { renderEditionHtml } from '../render/archetypes.js';
+import { marketHome } from '../render/market.js';
 import { renderWhatsOnHtml } from '../render/whats-on.js';
 import type { AdminDataPayload, Edition, FullDataView } from '../types.js';
 
@@ -202,6 +203,37 @@ describe('Cornwall Ledger Design System Rollout', () => {
     expect(html).not.toContain('transition: all');
     expect(html).not.toContain('—');
     expect(html).not.toContain(' – ');
+  });
+
+  it('keeps reader motion on decorative marks and the calendar on native controls', () => {
+    const edition = makeMinimalEdition();
+    const { generatedAt, leadStory } = edition;
+    const html = renderWhatsOnHtml({
+      events: [], generatedAt, nowIso: generatedAt,
+      fullView: {
+        edition, capturedAt: generatedAt, leadArchetype: 'broadsheet', upcomingChronicleEvents: [],
+        parallel: { decisions: { hasSchoolDisruption: false } },
+        readerStories: [{
+          ...leadStory, paragraphs: [leadStory.body],
+          source: { label: 'Town', url: 'https://cornwallct.gov/news/' },
+        }],
+      },
+    });
+    expect(html).toContain('Read the full story <span aria-hidden="true">→</span>');
+    expect(html).toContain('Read original <span aria-hidden="true">↗</span>');
+    expect(html).toMatch(/<details class="calendar-filters">\s*<summary>[^\n]*class="filter-mark" aria-hidden="true"/);
+    expect(html).toContain("classList.toggle('pointer-toggle', event.detail > 0)");
+    expect(html).toContain('.calendar-filters[open] .filter-mark::after { transform: scaleY(0)');
+    expect(html).toContain('@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+    expect(html).toContain('a:active:not(:focus-visible) [aria-hidden] { transform: translate(2px, -2px)');
+  });
+
+  it('limits Market arrow movement to precise hover and uses opacity for reduced motion', () => {
+    const styles = readFileSync(resolve(process.cwd(), 'public/market/market.css'), 'utf8');
+    expect(marketHome()).toContain('The Cornwall Dispatch <span aria-hidden="true">→</span>');
+    expect(styles).toContain('@media (hover: hover) and (pointer: fine)');
+    expect(styles).toContain('#dispatch a:hover:not(:focus-visible) span');
+    expect(styles).toMatch(/@media \(prefers-reduced-motion: reduce\)[^@]+transition: opacity 100ms[^@]+transform: none/);
   });
 
   it('applies Cornwall Ledger tokens across /admin login and pressroom', () => {

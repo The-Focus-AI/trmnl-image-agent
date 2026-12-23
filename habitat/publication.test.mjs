@@ -1,4 +1,6 @@
-import { generateKeyPairSync } from 'node:crypto';
+import sharp from 'sharp';
+import { GET as reader } from '../api/whats-on.ts';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { get, head, put } from '@vercel/blob';
 import { POST } from '../api/publication.ts';
@@ -10,7 +12,7 @@ const { privateKey } = generateKeyPairSync('ed25519');
 const generated = '2026-12-22T16:12:13.512Z';
 const story = { headline: 'Holiday hours', deck: 'Updated hours', paragraphs: [],
   source: { label: 'Library', url: 'https://cornwalllibrary.org/events/' } };
-function copy() {
+function copy(photo) {
   const current = { generatedAt: generated, stories: [story] };
   return publicCopy({
     view: {
@@ -20,7 +22,7 @@ function copy() {
     },
     readings: [{ ...current, generatedAt: '2026-12-21T01:02:03.004Z' }, current],
     report: { graph: { verifiedPlacements: 2, placements: 2 }, checks: ['private'] },
-  }, [{ status: 'hidden', title: 'private' }, { status: 'approved', title: 'Public', other: 'private' }]);
+  }, [{ status: 'hidden', title: 'private' }, { status: 'approved', title: 'Public', other: 'private' }], undefined, photo);
 }
 const send = (url, init) => POST(new Request(url, init));
 beforeEach(() => {
@@ -86,4 +88,27 @@ it('retries delivery without recollecting and stops resending unchanged copy', a
   await publisher.tick();
   expect(transport).toHaveBeenCalledTimes(2);
   expect(put).toHaveBeenCalledTimes(1);
+});
+
+it('publishes one bounded rendition and serves only its ID without exposing the archive to JSON readers', async () => {
+  const bytes = await sharp({ create: { width: 400, height: 320, channels: 3, background: 'navy' } }).webp().toBuffer();
+  const id = createHash('sha256').update(bytes).digest('hex');
+  const photo = { id, webp: bytes.toString('base64'), width: 400, height: 320, slot: -1, placement: 'town',
+    url: 'https://www.instagram.com/p/approved/', handle: 'farm', publishedAt: generated, alt: 'Farm',
+    artifactId: 'private', caption: 'private' };
+  const read = query => reader(new Request('https://example.org/whats-on?' + query));
+  await expect(deliver(copy({ ...photo, id: 'wrong' }), privateKey, send)).rejects.toThrow('422');
+  await expect(deliver(copy({ ...photo, url: 'https://example.org/p/approved/' }), privateKey, send)).rejects.toThrow('422');
+  await deliver(copy(photo), privateKey, send);
+  const publication = await readPublication();
+  expect(publication.frontPhoto).not.toHaveProperty('artifactId');
+  expect(publication.frontPhoto).not.toHaveProperty('caption');
+  expect((await read('photo=unknown')).status).toBe(404);
+  const image = await read('photo=' + id);
+  expect(image.headers.get('content-type')).toBe('image/webp');
+  expect(Buffer.from(await image.arrayBuffer())).toEqual(bytes);
+  expect(await (await read('format=json')).text()).not.toContain(photo.webp);
+  vi.advanceTimersByTime(1000);
+  await deliver(copy(), privateKey, send);
+  expect((await read('photo=' + id)).status).toBe(404);
 });

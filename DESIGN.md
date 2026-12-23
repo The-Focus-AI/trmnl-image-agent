@@ -66,7 +66,7 @@ Email newsletters use `LEDGER_EMAIL_PALETTE` in `src/design/ledger-tokens.ts` an
 
 | Surface | Route / Module | Design Implementation |
 | --- | --- | --- |
-| Public Town Front Page & Calendar | `/whats-on` ([`src/render/whats-on.ts`](./src/render/whats-on.ts)) | Broadsheet masthead, Lead Story + Covered Bridge photo + Valley Desk rail, 7-day strip, interactive filters, hairline event rows |
+| Public Town Front Page & Calendar | `/whats-on` ([`src/render/whats-on.ts`](./src/render/whats-on.ts)) | Broadsheet masthead, Lead story, credited Instagram photo with covered bridge fallback, Valley desk rail, 7-day strip, interactive filters, hairline event rows |
 | Weekly Email Newsletter | [`src/calendar/newsletter.ts`](./src/calendar/newsletter.ts) | `620px` Cornwall Ledger table email with double-rule masthead, optional live Weather/River strip, and day-by-day events table |
 | Pressroom Admin & Login | `/admin` ([`src/render/admin.ts`](./src/render/admin.ts)) | Light Ledger header with double rule, underline tabs, hairline panels, `Inter` tabular KPIs and tables, semantic badges |
 | E-Ink Preview Stage | `/dispatch?frame=1` ([`src/render/styles.ts`](./src/render/styles.ts), [`src/render/archetypes.ts`](./src/render/archetypes.ts)) | Gallery paper stage (`#fafaf8`), stone toolbar groups, hemlock active links, archival bezel surrounding the unmodified 1-bit `.screen` |

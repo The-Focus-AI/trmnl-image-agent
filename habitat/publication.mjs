@@ -31,9 +31,9 @@ function pick(value, fields) {
   return Object.fromEntries(fields.split(' ').filter(k => value[k] !== undefined).map(k => [k, value[k]]));
 }
 
-// Exclude graph internals, unapproved events, Apify media, and provider traces.
+// Exclude graph internals, unapproved events, original media, and provider traces.
 // Preserve the public edition time and the exact order of the graph placements.
-export function publicCopy(snapshot, events, currentView = snapshot.view) {
+export function publicCopy(snapshot, events, currentView = snapshot.view, frontPhoto) {
   const { graph } = snapshot.report;
   const { capturedAt, leadArchetype, edition, upcomingChronicleEvents, parallel } = currentView;
   assert(edition.generatedAt === capturedAt && capturedAt === snapshot.view.edition.generatedAt);
@@ -50,6 +50,7 @@ export function publicCopy(snapshot, events, currentView = snapshot.view) {
   const current = readings.find(r => r.generatedAt === capturedAt);
   assert(current && current.stories[0].headline === edition.leadStory.headline, 'Missing current reading');
   return {
+    ...(frontPhoto && { frontPhoto: pick(frontPhoto, 'id webp width height slot handle url alt publishedAt placement') }),
     fullView: {
       capturedAt, leadArchetype,
       edition: pick(edition, 'generatedAt dateLabel editionLabel volumeLabel daypart archetype alertBanner leadStory weatherCallout dispatches upcomingEvents seasonalSpotlight almanacFeature weather river almanac routingMeta'),

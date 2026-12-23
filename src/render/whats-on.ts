@@ -5,6 +5,7 @@ import {
 } from '../design/ledger-tokens.js';
 import { publishStories, sourceLink, storyAnchor } from '../stories.js';
 import { reviewedStories } from '../reviewed-sources.js';
+import type { FrontPhoto } from '../front-photo.js';
 import type { FullDataView, PublishedStory, UpcomingEventItem } from '../types.js';
 import { PREVIEW_PATH } from './navigation.js';
 import { READER_STYLES } from './reader-styles.js';
@@ -45,6 +46,7 @@ export type ReaderView = Pick<FullDataView,
 };
 
 export interface WhatsOnPageProps {
+  frontPhoto?: FrontPhoto;
   events: WhatsOnEvent[];
   fullView: ReaderView | null;
   generatedAt: string;
@@ -295,7 +297,31 @@ function calendarListings(props: WhatsOnPageProps, week: string[]) {
   return { events, undated };
 }
 
-function renderBroadsheetFront(fullView: ReaderView | null): string {
+function frontFigure(edition: ReaderView['edition'], photo?: FrontPhoto) {
+  if (!photo) return `<figure class="ledger-figure">
+    <img src="/mockup-assets/covered-bridge.png" alt="West Cornwall Covered Bridge spanning the Housatonic River in late autumn" loading="lazy" />
+    <figcaption class="ledger-caption">West Cornwall Covered Bridge</figcaption>
+  </figure>`;
+  const brief = photo.slot > 0 && edition.dispatches[photo.slot - 1];
+  const heading = brief ? `<h2 class="photo-heading"><a href="#${storyAnchor(edition.generatedAt, photo.slot)}">${escapeHtml(sanitizeLedgerText(brief.headline))} →</a></h2>`
+    : photo.placement === 'town' ? '<h2 class="photo-heading">Around town</h2>' : '';
+  const img = `<img src="/whats-on?photo=${escapeHtml(photo.id)}" alt="${escapeHtml(photo.alt)}" width="${photo.width}" height="${photo.height}" decoding="async">`;
+  const date = new Date(photo.publishedAt).toLocaleDateString('en-US', {
+    timeZone: CORNWALL_TZ, month: 'short', day: 'numeric', year: 'numeric',
+  });
+  return `${heading}<figure class="ledger-figure dispatch-photo">
+    <a href="${escapeHtml(photo.url)}" rel="noopener noreferrer" target="_blank">
+      <template>${img}</template><noscript>${img}</noscript>
+    </a>
+    <figcaption class="ledger-caption">
+      ${brief ? `<span class="photo-summary">${escapeHtml(sanitizeLedgerText(brief.body))}</span>` : ''}
+      <span>${escapeHtml(date)}</span>
+      <a href="${escapeHtml(photo.url)}" rel="noopener noreferrer" target="_blank">@${escapeHtml(photo.handle)} on Instagram ↗</a>
+    </figcaption>
+  </figure>`;
+}
+
+function renderBroadsheetFront(fullView: ReaderView | null, frontPhoto?: FrontPhoto): string {
   if (!fullView) {
     return `
     <section class="ledger-front" aria-label="Town edition front page">
@@ -346,7 +372,7 @@ function renderBroadsheetFront(fullView: ReaderView | null): string {
   const briefsHtml = edition.dispatches
     .slice(0, 3)
     .map(
-      (d, i) => `
+      (d, i) => frontPhoto?.slot === i + 1 ? '' : `
       <article class="ledger-brief">
         <h3><a href="#${storyAnchor(edition.generatedAt, i + 1)}">${escapeHtml(sanitizeLedgerText(d.headline))}</a></h3>
         <p>${escapeHtml(sanitizeLedgerText(d.body))}</p>
@@ -364,11 +390,8 @@ function renderBroadsheetFront(fullView: ReaderView | null): string {
       <article class="ledger-lead">
         <h1><a href="#${storyAnchor(edition.generatedAt)}">${escapeHtml(sanitizeLedgerText(edition.leadStory.headline))}</a></h1>
         <p class="ledger-deck">${escapeHtml(sanitizeLedgerText(edition.leadStory.deck))}</p>
-        <a class="ledger-details-link read-more" href="#${storyAnchor(edition.generatedAt)}">Read the full story →</a>
-        <figure class="ledger-figure">
-          <img src="/mockup-assets/covered-bridge.png" alt="West Cornwall Covered Bridge spanning the Housatonic River in late autumn" />
-          <figcaption class="ledger-caption">West Cornwall Covered Bridge</figcaption>
-        </figure>
+        <a class="ledger-details-link read-more" href="#${storyAnchor(edition.generatedAt)}">Read the full story <span aria-hidden="true">→</span></a>
+        ${frontFigure(edition, frontPhoto)}
         ${briefsHtml ? `<div class="ledger-briefs-row">${briefsHtml}</div>` : ''}
       </article>
 
@@ -656,6 +679,25 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
       aspect-ratio: 16 / 9;
       object-fit: cover;
     }
+    .photo-heading {
+      border-top: 1px solid var(--ledger-rule);
+      margin: 0 0 12px;
+      padding-top: 18px;
+      font: 700 var(--text-heading)/1.15 var(--ledger-serif);
+    }
+    .photo-heading a { color: inherit; text-decoration: none; }
+    .photo-heading a:hover { text-decoration: underline; }
+    .dispatch-photo img { aspect-ratio: auto; max-height: 72vh; object-fit: contain; background: var(--ledger-surface); }
+    .dispatch-photo > a { display: block; }
+    .dispatch-photo .ledger-caption {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 4px 14px;
+      max-width: none;
+    }
+    .photo-summary { flex-basis: 100%; color: var(--ledger-ink); line-height: 1.45; }
+    .dispatch-photo .ledger-caption a { font-weight: 600; color: var(--ledger-accent); overflow-wrap: anywhere; }
     .ledger-caption {
       font-size: var(--text-sm);
       color: var(--ledger-muted);
@@ -987,7 +1029,7 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
     <main>
       ${renderReadings(props)}
       <p id="expired-story" role="status" hidden>That story is no longer available. Here’s the latest edition.</p>
-      ${renderBroadsheetFront(props.fullView)}
+      ${renderBroadsheetFront(props.fullView, props.frontPhoto)}
 
       <section class="calendar-section" id="calendar" aria-label="Upcoming town calendar">
         <div class="reader-only">
@@ -997,7 +1039,7 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
         <h2 class="ledger-section-title">Upcoming town calendar</h2>
 
         <details class="calendar-filters">
-          <summary>Search and filter <span id="filter-status"></span></summary>
+          <summary>Search and filter <span id="filter-status"></span><span class="filter-mark" aria-hidden="true"></span></summary>
           <div class="seven-day-strip" aria-label="Next 7 days">
             ${sevenDays
               .map(
@@ -1082,12 +1124,26 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
 
   <script>
     (function () {
+      // QR destinations hide the front page. Defer its image request until
+      // the reader actually returns to the edition, including via Back.
+      const template = document.querySelector('.dispatch-photo template');
       const frontTitle = document.title;
       const filters = document.querySelector('.calendar-filters');
+      // Native summary activation keeps the controls immediate. Keyboard and
+      // assistive clicks have no pointer click count.
+      filters.querySelector('summary').addEventListener('click', event => {
+        filters.classList.toggle('pointer-toggle', event.detail > 0);
+      });
       function showDestination() {
         const target = document.getElementById(location.hash.slice(1));
+        if (template && template.isConnected && !target?.matches('.reader, .calendar-section, .ledger-desk-block')) {
+          const photo = template.content.querySelector('img');
+          photo.addEventListener('error', () => photo.closest('figure').hidden = true, { once: true });
+          template.replaceWith(photo);
+        }
         const title = target && target.querySelector('h1');
         document.title = title ? title.textContent + ' | The Cornwall Dispatch' : frontTitle;
+        filters.classList.remove('pointer-toggle');
         filters.open = location.hash !== '#calendar';
       }
       showDestination();

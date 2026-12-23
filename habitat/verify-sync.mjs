@@ -5,7 +5,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createDefaultFollowedFeeds } from '../src/calendar/default-sources.ts';
+import { CORNWALL_INSTAGRAM, createDefaultFollowedFeeds } from '../src/calendar/default-sources.ts';
 import { startDispatch } from './dispatch.mjs';
 import { readInstagram } from './ontology/publish.mjs';
 import { duckdb } from './warehouse/stage.mjs';
@@ -25,6 +25,7 @@ const dataset = feeds.flatMap(({ handleOrUrl }, i) => [0, 1, 2].map(n => {
       : { caption: 'Market update ' + shortCode }),
   };
 }));
+const occurrences = dataset.length + 1; // First post includes one extra carousel slide.
 
 async function get(handle, url, expected = 200, headers = {}, method = 'GET') {
   const result = { headers: {} };
@@ -49,7 +50,44 @@ function warehouseCounts(dir) {
     { cwd: dir, env: { PATH: process.env.PATH, HOME: dir }, encoding: 'utf8' }))[0];
 }
 
-test('Instagram sync, dataset resume and offline replay preserve all 13 accounts and gallery positions', async t => {
+test('onboarding and receipt replay keep the prior 13 results and charge at most once for 21 profiles', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dispatch-onboarding-'));
+  const previous = process.env.CORNWALL_LOCAL_DIR;
+  t.after(async () => {
+    if (previous == null) delete process.env.CORNWALL_LOCAL_DIR;
+    else process.env.CORNWALL_LOCAL_DIR = previous;
+    await rm(dir, { recursive: true, force: true });
+  });
+  const urls = CORNWALL_INSTAGRAM.map(f => f.url);
+  const prior = feeds.filter(f => !urls.includes(f.url)).map(f => ({ sourceId: f.id, status: 'empty', count: 0 }));
+  await writeFile(join(dir, 'incoming.json'), JSON.stringify({ observations: [], checks: prior }));
+  t.mock.method(console, 'log', () => {});
+  const proxyFetch = t.mock.fn(async (url, init) => {
+    if (init.method === 'POST') {
+      assert.equal(new URL(url).searchParams.get('maxTotalChargeUsd'), '0.15');
+      assert.equal(new URL(url).searchParams.get('maxItems'), '42');
+      assert.deepEqual(JSON.parse(init.body).directUrls.toSorted(), urls.toSorted());
+      assert.equal(JSON.parse(init.body).resultsLimit, 2);
+      return Response.json({ data: { status: 'SUCCEEDED', defaultDatasetId: 'new', usageTotalUsd: 0.06 } });
+    }
+    return Response.json([{ inputUrl: urls[0], error: 'no_items' }]);
+  });
+  const { run, stop } = await startDispatch({ dir, proxyFetch, managed: true });
+  try {
+    await run('instagram', false, false, urls);
+    await run('resume');
+    const saved = JSON.parse(await readFile(join(dir, 'incoming.json')));
+    assert.equal(saved.checks.length, 34);
+    assert.deepEqual(saved.checks.slice(0, 13), prior);
+    assert(saved.checks.every(c => c.status === 'empty'));
+    const receipt = JSON.parse(await readFile(join(dir, 'instagram-dataset.json')));
+    assert.equal(receipt.usageTotalUsd, 0.06);
+    assert.deepEqual(receipt.urls.sort(), urls.sort());
+    assert.deepEqual(proxyFetch.mock.calls.map(c => c.arguments[1].method), ['POST', 'GET', 'GET']);
+  } finally { await stop(); }
+});
+
+test('Instagram sync, dataset resume and offline replay preserve every default account and gallery positions', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dispatch-sync-'));
   const dir = join(root, 'habitat'); // Its parent is empty, so even legacy imports stay isolated.
   const previous = process.env.CORNWALL_LOCAL_DIR;
@@ -58,7 +96,7 @@ test('Instagram sync, dataset resume and offline replay preserve all 13 accounts
     else process.env.CORNWALL_LOCAL_DIR = previous;
     await rm(root, { recursive: true, force: true });
   });
-  assert.equal(feeds.length, 13);
+  assert.equal(feeds.length, 34);
   t.mock.method(console, 'log', () => {}); // Omit the two full account reports.
   const network = t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected fetch'));
   const proxyFetch = t.mock.fn(async (address, init) => {
@@ -70,7 +108,7 @@ test('Instagram sync, dataset resume and offline replay preserve all 13 accounts
       return Response.json({ data: { status: 'SUCCEEDED', defaultDatasetId: 'offline' } });
     }
     assert.equal(url.pathname, '/v2/datasets/offline/items');
-    assert.equal(url.searchParams.get('limit'), '39');
+    assert.equal(url.searchParams.get('limit'), String(dataset.length));
     return Response.json(dataset);
   });
   const readPhoto = t.mock.fn(async url => {
@@ -85,21 +123,21 @@ test('Instagram sync, dataset resume and offline replay preserve all 13 accounts
       assert.equal(await run(mode), true);
       const { report } = await load('active.json');
       assert.equal(report.mode, mode);
-      assert.equal(report.graph.instagramPosts, 39);
-      assert.equal(report.graph.instagramObservations, 39);
-      assert.equal(report.graph.rawArtifacts, 39);
+      assert.equal(report.graph.instagramPosts, dataset.length);
+      assert.equal(report.graph.instagramObservations, dataset.length);
+      assert.equal(report.graph.rawArtifacts, dataset.length);
       assert.equal(report.graph.mediaArtifacts, 1);
-      assert.equal(report.graph.mediaOccurrences, 40);
+      assert.equal(report.graph.mediaOccurrences, occurrences);
       assert.equal(report.graph.mediaErrors, 0);
       const checks = report.checks.filter(c => c.status === 'ok');
       assert.deepEqual(checks.map(c => c.sourceId).sort(), feeds.map(f => f.id).sort());
       assert(checks.every(c => c.count === 3));
       const counts = warehouseCounts(dir);
-      assert.deepEqual(counts, { posts: 39, photos: 1, occurrences: 40, profiles: 13, batches: mode === 'instagram' ? 1 : 2 });
+      assert.deepEqual(counts, { posts: dataset.length, photos: 1, occurrences, profiles: feeds.length, batches: mode === 'instagram' ? 1 : 2 });
       const { posts, media, originals } = await readInstagram(dir);
-      assert.equal(posts.length, 39);
-      assert.equal(originals.length, 39);
-      assert.equal(media.length, 40);
+      assert.equal(posts.length, dataset.length);
+      assert.equal(originals.length, dataset.length);
+      assert.equal(media.length, occurrences);
       assert(media.every(m => m.artifactId === imageId));
       assert.deepEqual(media.filter(m => m.nativeId === dataset[0].shortCode).map(m => m.position), [0, 1]);
       if (mode === 'resume') resumed = report;
@@ -109,12 +147,12 @@ test('Instagram sync, dataset resume and offline replay preserve all 13 accounts
       }
     }
     assert.deepEqual(proxyFetch.mock.calls.map(c => c.arguments[1].method), ['POST', 'GET', 'GET']);
-    assert.equal(readPhoto.mock.callCount(), 80);
+    assert.equal(readPhoto.mock.callCount(), 2 * occurrences);
     assert.equal(network.mock.callCount(), 0);
     assert.equal((await load('instagram-dataset.json')).datasetId, 'offline');
     const check = await load('instagram-check.json');
-    assert.deepEqual([check.profiles, check.posts, check.photos, check.uniquePhotos, check.failedPhotos], [13, 39, 40, 1, 0]);
-    assert.equal((await readdir(join(dir, 'lake/original'))).length, 40);
+    assert.deepEqual([check.profiles, check.posts, check.photos, check.uniquePhotos, check.failedPhotos], [feeds.length, dataset.length, occurrences, 1, 0]);
+    assert.equal((await readdir(join(dir, 'lake/original'))).length, dataset.length + 1);
     const raw = digest(JSON.stringify(dataset[0]));
     assert.deepEqual(await load('lake/original/' + raw + '.json'), dataset[0]);
     // Gaia streams even empty response bodies, so a 204 breaks its relay.
@@ -124,10 +162,10 @@ test('Instagram sync, dataset resume and offline replay preserve all 13 accounts
     assert.match((await get(handle, '/newsroom')).body, /href="\/newsroom\/instagram"/);
     const page = await get(handle, '/newsroom/instagram');
     assert.match(page.headers['Content-Security-Policy'], /img-src 'self'/);
-    assert.match(page.body, /13 of 13 accounts checked/);
+    assert.match(page.body, /34 of 34 accounts checked/);
     assert(page.body.includes('Instagram post by ' + feeds[0].handleOrUrl));
     assert(page.body.includes('href="' + dataset[0].url + '"'));
-    assert.equal(page.body.split('src="/api/dispatch/photo/' + imageId + '"').length - 1, 40);
+    assert.equal(page.body.split('src="/api/dispatch/photo/' + imageId + '"').length - 1, occurrences);
     assert.doesNotMatch(page.body, /cdninstagram|lake\/original/);
     const image = await get(handle, '/api/dispatch/photo/' + imageId);
     assert.equal(image.headers['Content-Type'], 'image/png');
@@ -166,6 +204,17 @@ test('Instagram sync, dataset resume and offline replay preserve all 13 accounts
     const galleryPage = await get(managed.handle, gallery, 200, viewer);
     assert(galleryPage.body.includes('href="/api/dispatch/newsroom"'));
     assert(!galleryPage.body.includes('Local newsroom'));
+    assert.doesNotMatch(galleryPage.body, /data-choice="pin"|data-account="/);
+    const choice = '/api/dispatch/front-photo?mode=bridge';
+    const editor = { ...viewer, 'x-gaia-agent-access': 'editor' };
+    await get(managed.handle, choice, 403, viewer, 'POST');
+    await get(managed.handle, choice, 403, { ...editor, 'sec-fetch-site': 'cross-site' }, 'POST');
+    await get(managed.handle, choice, 403, { ...editor, 'x-dispatch-local': '' }, 'POST');
+    await get(managed.handle, choice, 200, editor, 'POST');
+    assert.deepEqual(await load('front-photo.json'), { mode: 'bridge' });
+    await get(managed.handle, '/api/dispatch/front-photo?mode=pin&image=../foo', 422, editor, 'POST');
+    await get(managed.handle, '/api/dispatch/front-photo?mode=auto', 200, editor, 'POST');
+    assert.deepEqual(await load('front-photo.json'), { mode: 'auto' });
     const reviewPage = await get(managed.handle, '/api/dispatch/newsroom', 200, viewer);
     assert(reviewPage.body.includes(`href="${gallery}"`));
     assert(reviewPage.body.includes('href="/api/admin"'));

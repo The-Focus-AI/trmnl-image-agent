@@ -123,6 +123,24 @@ section nav a {
   border-bottom: 1px solid var(--rule);
 }
 section nav a::after { content: '→' / ''; color: var(--blue); font: bold 18px/1 Inter, Arial, sans-serif; }
+@media (hover: hover) and (pointer: fine) {
+  #dispatch a span { display: inline-block; }
+  #dispatch a span, section nav a::after, header .dispatch-link::after {
+    transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  #dispatch a:hover:not(:focus-visible) span,
+  section nav a:hover:not(:focus-visible)::after,
+  header .dispatch-link:hover:not(:focus-visible)::after { transform: translateX(2px); }
+  @media (prefers-reduced-motion: reduce) {
+    #dispatch a span, section nav a::after, header .dispatch-link::after {
+      opacity: .85;
+      transition: opacity 100ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    #dispatch a:hover:not(:focus-visible) span,
+    section nav a:hover:not(:focus-visible)::after,
+    header .dispatch-link:hover:not(:focus-visible)::after { transform: none; opacity: 1; }
+  }
+}
 footer {
   margin: 36px var(--margin) 0;
   padding: 28px 0 24px;

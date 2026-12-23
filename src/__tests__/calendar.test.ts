@@ -517,7 +517,8 @@ describe('Calendar backend, auth, ingest, newsletter, and API routes', () => {
   describe('Followed feeds registry, /api/sources, and feed-driven ingestion', () => {
     it('auto-seeds default Websites, Instagram handles, Facebook pages, and Chronicle', async () => {
       const feeds = await listFollowedFeeds();
-      expect(feeds.length).toBeGreaterThanOrEqual(30);
+      expect(feeds).toHaveLength(57);
+      expect(feeds.filter(f => f.type === 'instagram' && f.enabled)).toHaveLength(34);
       expect(feeds.some((f) => f.type === 'chronicle')).toBe(true);
       expect(feeds.some((f) => f.type === 'website' && f.url.includes('cornwalllibrary.org'))).toBe(true);
       expect(feeds.some((f) => f.type === 'instagram' && f.handleOrUrl === '@cornwallmarket')).toBe(true);

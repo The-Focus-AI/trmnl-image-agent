@@ -5,6 +5,53 @@
       "maxDuration": 60
     }
   },
+  "redirects": [
+    {
+      "source": "/cornwall",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/menus-1",
+      "destination": "https://cuboid-algae-fadn.squarespace.com/pastries-1",
+      "permanent": false
+    },
+    {
+      "source": "/pastries-1",
+      "destination": "https://cuboid-algae-fadn.squarespace.com/pastries-1",
+      "permanent": false
+    },
+    {
+      "source": "/lunch",
+      "destination": "https://cuboid-algae-fadn.squarespace.com/lunch",
+      "permanent": false
+    },
+    {
+      "source": "/contact",
+      "destination": "https://cuboid-algae-fadn.squarespace.com/contact",
+      "permanent": false
+    },
+    {
+      "source": "/cornwall-music-bowl",
+      "destination": "https://cuboid-algae-fadn.squarespace.com/cornwall-music-bowl",
+      "permanent": false
+    },
+    {
+      "source": "/store",
+      "destination": "https://cuboid-algae-fadn.squarespace.com/store",
+      "permanent": false
+    },
+    {
+      "source": "/store/p/:slug",
+      "destination": "https://cuboid-algae-fadn.squarespace.com/store/p/:slug",
+      "permanent": false
+    },
+    {
+      "source": "/cart",
+      "destination": "https://cuboid-algae-fadn.squarespace.com/cart",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/shell",
