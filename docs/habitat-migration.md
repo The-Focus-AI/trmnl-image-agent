@@ -1,6 +1,6 @@
 # Cornwall Dispatch on Habitat
 
-The Dispatch runs the native Habitat workbench and a Cornwall-specific version of Fisher's data pipeline. The [managed plugin](../habitat/plugin.mjs) adds it to a Gaia worker. Vercel renders the public Market site, storefront and phone reader from the verified Habitat edition.
+The Dispatch runs the native Habitat workbench and a Cornwall-specific version of Fisher's data pipeline. The [managed plugin](../habitat/plugin.mjs) adds it to a Gaia worker. A separate [public reader](../habitat/public-server.mjs) on the Gaia host renders Cornwall Market, the storefront display and the phone reader from the verified edition.
 
 ## Start it locally
 
@@ -30,9 +30,9 @@ The server defaults to 127.0.0.1 port 7461. Set `HABITAT_PORT` to change it. Kee
 
 The [Market home page](../src/render/market.ts) serves the wordmark and illustrated map from the [design preview](https://headless-mjqdoeiyopw-theelmiran-140a.wix-site-host.com/). The map links to directions. Menus and ordering open Toast. Catering and mailing list requests open the visitor's email app. Loading the page never starts a refresh. The Dispatch section links to the reader before an edition exists, then adds the lead story using its original QR fragment.
 
-Old Habitat preview bookmarks such as `/?frame=1` still work. The standalone server and Vercel redirect those bookmarks to `/dispatch` with the same controls.
+Old Habitat preview bookmarks such as `/?frame=1` still work. The standalone server and the public reader redirect those bookmarks to `/dispatch` with the same controls.
 
-The display and reader check the [Falls Village gauge](https://waterdata.usgs.gov/monitoring-location/USGS-01199000/) independently of story publication. The first request after 15 minutes checks USGS Water Data v1 again. A failed request retries on the next visit after one minute. Flow expires three hours after observation. The poster then shows daylight information, and the reader links to USGS. This leaves the saved edition and its QR links intact.
+The Habitat checks the [Falls Village gauge](https://waterdata.usgs.gov/monitoring-location/USGS-01199000/) independently of story publication. The worker caches a successful reading for 15 minutes and can retry a failed request after one minute. The public reader gets the measurement from the verified file. Flow expires three hours after observation. The poster then shows daylight information, and the reader links to USGS. This leaves the saved edition and its QR links intact.
 
 The [launcher](../habitat/server.mjs) copies the manifest into the local workspace. The [Dispatch plugin](../habitat/dispatch.mjs) seeds calendar, history and Chronicle cache from existing local files only when no Habitat copy exists. It isolates storage under `logs/habitat/` even if Redis or Vercel Blob settings are present. Nothing from that directory belongs in Git.
 
@@ -90,7 +90,7 @@ Open the Instagram review page to see the current selection and its origin. The 
 
 Editors can pin an individual slide across editions, choose the bridge, or return to automatic selection. The workspace saves the choice in its data directory. A disabled feed, missing photo or failed selection falls back to the covered bridge if no eligible image is available. The Market map and e-ink posters remain unchanged.
 
-The worker checks the archived post owner, shortcode, file type and SHA-256 before creating a static WebP of at most 180,000 bytes with Sharp. Install dependencies on the worker with the frozen lockfile. The signed publication carries that single rendition and its credit. Only the current rendition is available through the reader's photo query. Source files, CDN links and other slides stay in the private archive. Direct QR destinations skip the front image request. To remove a photo, use the bridge and verify delivery of the new publication.
+The worker checks the archived post owner, shortcode, file type and SHA-256 before creating a static WebP of at most 180,000 bytes with Sharp. Install dependencies on the worker with the frozen lockfile. The public file carries that single rendition and its credit. Only the current rendition is available through the reader's photo query. Source files, CDN links and other slides stay in the private archive. Direct QR destinations skip the front image request. To remove a photo, use the bridge and verify delivery of the new publication.
 
 ### Local feed directory
 
@@ -122,20 +122,20 @@ The last command needs a running local Habitat with at least one verified editio
 
 ## Production boundary
 
-Open the [production shell](https://trmnl-image-agent.vercel.app/shell) with an authorized Gaia account. Both `/shell` and `/shell/` redirect to [the managed Cornwall worker](https://cornwall-dispatch.gaia.thefocus.ai/shell/). Use [Instagram review](https://cornwall-dispatch.gaia.thefocus.ai/newsroom/instagram) to inspect original images and [Story review](https://cornwall-dispatch.gaia.thefocus.ai/newsroom) to check the verified edition. The [public reader](https://trmnl-image-agent.vercel.app/whats-on) and [storefront](https://trmnl-image-agent.vercel.app/dispatch) use the same publication as the Market headline, public calendar and ICS subscription.
+Open the [production shell](https://cornwall-dispatch.gaia.thefocus.ai/shell/) with an authorized Gaia account. Use [Instagram review](https://cornwall-dispatch.gaia.thefocus.ai/newsroom/instagram) to inspect original images and [Story review](https://cornwall-dispatch.gaia.thefocus.ai/newsroom) to check the verified edition. The [public reader](https://cornwall-market.gaia.thefocus.ai/whats-on) and [storefront](https://cornwall-market.gaia.thefocus.ai/dispatch) use the same publication as the Market headline, public calendar and ICS subscription.
 
-Gaia owns sign-in, `/shell/` and the terminal. The worker stores state at `$HABITAT_DATA_DIR/dispatch`. Newsroom bookmarks navigate in the browser to protected `/api/dispatch/` routes because the Gaia relay follows HTTP redirects internally. Only Gaia editors and administrators can write. A Vercel request cannot acquire those permissions by sending Gaia headers.
+Gaia owns sign-in, `/shell/` and the terminal. The worker stores state at `$HABITAT_DATA_DIR/dispatch`. Newsroom bookmarks navigate in the browser to protected `/api/dispatch/` routes because the Gaia relay follows HTTP redirects internally. Only Gaia editors and administrators can write. Keep the worker private with `publicFrontend: false`. The public service redirects `/shell`, `/shell/`, `/admin` and the newsroom pages to the protected worker. It accepts only GET and HEAD on permitted paths and discards incoming credentials and role headers.
 
-The [publisher](../habitat/publication.mjs) exports the edition, verified QR placements, original citations and approved calendar. Raw media, OCR, evidence, provider responses and unapproved calendar entries stay inside Gaia. After graph verification the canonical worker signs the compressed public data and POSTs to `/api/publication`. It also checks for changes every minute and retries delivery independently of collection. The weekly calendar job runs with the first Monday web refresh after noon UTC.
+The [publisher](../habitat/publication.mjs) exports verified stories, original citations, approved events, the selected front photo and the current display data. Raw images, OCR, evidence, provider responses and unapproved events stay private. After each job and every minute, the scheduled worker checks for changes. It validates the new copy against the previous archive and atomically replaces `$HABITAT_DATA_DIR/dispatch/public/edition.json` when content changes. If publication fails, the previous edition stays readable while the worker retries. The weekly calendar job runs with the first Monday web refresh after noon UTC.
 
-The [receiver](../src/publication.ts) verifies the signature, timestamp, printed headlines and prior QR copy before conditionally replacing a single private Blob. It keeps the previous publication if delivery fails. Public reads bypass the CDN and the legacy Vercel generator, including requests with `?refresh=1`. Verify that the worker log shows `Dispatch published` and compare the receipt time with `X-Dispatch-Published` on `/dispatch`. If delivery stalls, check the signing identity, private Blob access and HTTP status before rerunning any paid collection.
+The [public service](../deploy/gaia/cornwall-market.service) runs as a separate systemd user on `127.0.0.1:7464`. Its read-only mount exposes only the public directory. The [reader](../src/publication.ts) checks the file at `CORNWALL_PUBLICATION_FILE=/run/cornwall-edition/edition.json` on each read. It needs no provider credentials or Vercel storage. Even a request with `?refresh=1` cannot trigger collection.
 
 ### First managed deployment
 
-Run the export with the Vercel CLI authenticated to the Dispatch project. It only writes published headlines, decks, paragraphs, dates and sources to the release archive. Re-export immediately before installation to pick up the latest QR codes.
+Only use this procedure to provision a new worker. Follow the [release checks](../README.md#release-checks) to capture the current reader first. On a development machine with `HABITAT_DATA_DIR` unset, import the captured stories into the production seed and package the private workspace.
 
 ```sh
-mise exec -- vercel env run -e production -- env -u VERCEL_OIDC_TOKEN -u BLOB_STORE_ID vercel blob get cornwall-dispatch/admin-state.json --access private | mise exec -- node --import tsx scripts/habitat/import-archive.mjs
+mise exec -- node --import tsx scripts/habitat/import-archive.mjs < logs/habitat/cutover-before.json
 mise run habitat:package
 ```
 
@@ -143,6 +143,29 @@ Transfer the private bundle `logs/habitat/production-seed/cornwall-dispatch.tar.
 
 ### Public delivery
 
-Before migrating, capture the old reader with `mise exec -- node scripts/habitat/verify-cutover.mjs capture`. Save the public response of `/api/calendar?status=approved` as well. On the Hub, use the agent workspace and its existing `HABITAT_DATA_DIR`. Back up the current state. While the worker is stopped, pass the reader capture to `node --import tsx scripts/habitat/import-archive.mjs` and the approved events to `node scripts/habitat/import-approved.mjs` on stdin. The latter supports `--check`. Run `node --import tsx scripts/habitat/publish.mjs --replay` to verify the combined archive offline.
+For an existing worker, back up its state before an archive import. Run commands as the managed service user in the agent workspace with the existing absolute `HABITAT_DATA_DIR`. To migrate additional stories, stop the worker and pass the reader capture to `node --import tsx scripts/habitat/import-archive.mjs` on stdin. To import approved events, pass the saved public response of `/api/calendar?status=approved` to `node scripts/habitat/import-approved.mjs --check` on stdin, then repeat without `--check`. Use `node --import tsx scripts/habitat/publish.mjs --replay` to verify the combined archive offline after an import.
 
-Run `node --import tsx scripts/habitat/publish.mjs --init` on the managed host once to provision the dedicated signing identity. Only its public verification key belongs in Vercel as `CORNWALL_PUBLISHER_KEY`. Configure a private Vercel Blob store and set `CORNWALL_HABITAT_ORIGIN` to the agent's HTTPS origin. Keep the signing database in the private data directory and restart the canonical worker. Only this worker sends updates. For a one-time resend without collection, run `node --import tsx scripts/habitat/publish.mjs --send` on the managed host. Follow the [release checks](../README.md#1-verify-the-release-before-promoting-it) for each promotion. Rolling Vercel back leaves the managed sync running.
+To create the initial public file or republish the current edition without collection, run the following while the worker is stopped. Restart the worker afterward to resume scheduled updates.
+
+```sh
+node --import tsx scripts/habitat/publish.mjs --local
+```
+
+Stage the public application and [systemd units](../deploy/gaia/) from the same revision as the worker, with dependencies installed using `pnpm install --frozen-lockfile`. Point `/opt/cornwall-market/current` at that release. Install the units under `/etc/systemd/system/`, reload systemd, then enable and start `cornwall-market.service`, `cornwall-routing.path` and `cornwall-routing.timer`. Start `cornwall-routing.service` to apply the routes immediately. The private workspace bundle excludes these deployment files.
+
+Compare the latest `Dispatch published` log entry with `X-Dispatch-Published` on [the raw display](https://cornwall-market.gaia.thefocus.ai/dispatch). If they differ, check the public file, its read-only mount and the service status before running any new collection.
+
+### Web DNS and cutover
+
+Change only the two web records for `cornwallmarket.com` in [Squarespace DNS](https://account.squarespace.com/domains/managed/cornwallmarket.com/dns/dns-settings).
+
+| Host | Type | Target |
+| --- | --- | --- |
+| `@` | A | `35.225.100.231` |
+| `www` | CNAME | `cornwall-market.gaia.thefocus.ai.` |
+
+Replace the old web targets. Keep the nameservers, MX, SPF, DKIM, DMARC and verification records intact. Compare mail records with the pre-change values afterward.
+
+The [routing script](../deploy/gaia/include-site.py) validates the Caddy configuration before replacing it. It always includes `cornwall-market.gaia.thefocus.ai`. It adds each Market name once that name resolves only to the Gaia address from the server. The path unit handles Gaia regenerating the fleet routes, and the timer checks DNS every minute.
+
+Run the [release checks](../README.md#release-checks) over HTTPS, scan a poster to open [the Gaia reader](https://cornwall-market.gaia.thefocus.ai/whats-on), and check that both [TRMNL screens](../README.md#market-and-cafe-screens) receive the Gaia poster before retiring Vercel. Older QR codes that embed a Vercel hostname depend on that host. Some legacy store and contact links still redirect to Squarespace.

@@ -1,6 +1,6 @@
 # The Cornwall Dispatch
 
-The **Cornwall, Connecticut** storefront display serves 800×480 e-ink editions to the TRMNL Screenshot plugin. The [production Habitat](https://cornwall-dispatch.gaia.thefocus.ai/shell/) writes and verifies each edition. Vercel serves the signed public copy at stable URLs. [Cornwall Market](https://trmnl-image-agent.vercel.app/) is the homepage. The [TRMNL display](https://trmnl-image-agent.vercel.app/dispatch) serves the raw poster.
+The [Cornwall Dispatch Habitat](https://cornwall-dispatch.gaia.thefocus.ai/shell/) on Gaia collects local reporting and verifies each edition. A separate public service on the same host reads the latest verified file for [Cornwall Market](https://cornwall-market.gaia.thefocus.ai/), the [phone reader](https://cornwall-market.gaia.thefocus.ai/whats-on) and the [800×480 TRMNL display](https://cornwall-market.gaia.thefocus.ai/dispatch).
 
 ## Local Habitat
 
@@ -22,13 +22,13 @@ Run `mise run habitat:test` for temporary warehouse and graph checks. Run `mise 
 
 The Town Bulletin and Special Poster share a QR code for the lead story. The article links to the other briefs from that edition and to the reporting source when available. Coming Up and Almanac link to the calendar. Sky & River links to the forecast.
 
-Click a headline or code to try it on the current server. Scanning a code always opens [the public app](https://trmnl-image-agent.vercel.app/whats-on), so a local or preview-only article is only available by clicking. The reader uses fragments on `/whats-on` and includes the verified story archive from the Habitat. Each lead and brief has a **Read original** link. Parallel can only choose a source ID supplied in that edition’s evidence. The app resolves its URL and rejects unsupported IDs before publication. The production reader preserves every verified graph placement across editions. Only standalone development uses the rolling 100-run history.
+Click a headline or code to try it on the current server. Each QR code encodes [the Gaia reader](https://cornwall-market.gaia.thefocus.ai/whats-on) plus the destination fragment. Click through to test local or preview-only stories. The reader uses fragments on `/whats-on` and includes the verified story archive from the Habitat. Each lead and brief has a **Read original** link. Parallel can only choose a source ID supplied in that edition’s evidence. The app resolves its URL and rejects unsupported IDs before publication. The production reader preserves every verified graph placement across editions. Only standalone development uses the rolling 100-run history.
 
 See [GLOSSARY.md](GLOSSARY.md) and [`docs/adr/`](docs/adr/) for domain terms and architecture decisions.
 
 ---
 
-## Standalone Vercel development
+## Standalone development
 
 ```bash
 # 1. Install pinned tools, dependencies, and verify locked agent skills
@@ -58,25 +58,32 @@ mise run dev
 
 ---
 
-## Vercel Deployment & TRMNL Setup Recipe
+## Gaia deployment and TRMNL setup
 
-The [production storefront](https://trmnl-image-agent.vercel.app/) runs on the [Vercel project](https://vercel.com/thefocusai/trmnl-image-agent) linked to GitHub's `main` branch. The [desktop preview](https://trmnl-image-agent.vercel.app/dispatch?frame=1) uses the same deployment. To check the exact live revision, open the deployment serving the production domain in Vercel and compare its source commit to `git rev-parse HEAD`. Use `git status -sb` to see the checked-out branch and local edits.
+See [the production guide](docs/habitat-migration.md#production-boundary) for the private worker, public reader and DNS settings. The [desktop preview](https://cornwall-market.gaia.thefocus.ai/dispatch?frame=1) lets you inspect all five posters.
 
-### 1. Verify the release before promoting it
+### Market and Cafe screens
 
-See [managed publication](docs/habitat-migration.md#production-boundary) for the signing identity, private Blob store and one-time import. The production project must have CORNWALL_HABITAT_ORIGIN and CORNWALL_PUBLISHER_KEY configured. Keep the current domain in place until the staged deployment passes the archive comparison.
+1. Open the [shared Screenshot settings](https://trmnl.com/plugin_settings/542009/edit).
+2. Set **URL** to `https://cornwall-market.gaia.thefocus.ai/dispatch`. Leave off the preview parameter `?frame=1`.
+3. Set **Max refresh rate** to **Every 15 mins**. Check both signs in the [delivery timeline](https://trmnl.com/plugin_settings/542009/timeline#now).
+
+### Release checks
+
+Before switching traffic, capture the current reader by setting `CURRENT_ORIGIN` to its HTTPS origin without a trailing slash. Keep the same baseline in `logs/habitat/cutover-before.json` for all comparisons.
 
 ```sh
-mise exec -- node scripts/habitat/verify-cutover.mjs capture
-mise exec -- vercel deploy --prod --skip-domain
-mise exec -- node scripts/habitat/verify-cutover.mjs verify "$CANDIDATE_URL"
-mise exec -- vercel promote "$CANDIDATE_URL"
-mise exec -- node scripts/habitat/verify-cutover.mjs verify
+mise exec -- node scripts/habitat/verify-cutover.mjs capture "$CURRENT_ORIGIN"
+mise exec -- node scripts/habitat/verify-cutover.mjs verify https://cornwall-market.gaia.thefocus.ai
 ```
 
-Use the staged deployment's HTTPS origin for `CANDIDATE_URL`. The daily Vercel probe checks the live poster. Both signs use the same 15-minute rotation over the latest Habitat edition. The public handlers bypass CDN caches. Check `X-Dispatch-Source`, `X-Dispatch-Generated`, `X-Dispatch-Published` and `X-Dispatch-Slot` for the publisher, edition, delivery, and poster rotation respectively.
+After [changing web DNS](docs/habitat-migration.md#web-dns-and-cutover), repeat the check on both Market names.
 
-### 2. Point TRMNL Screenshot Plugin at Vercel
-1. Open [The Cornwall Dispatch Screenshot settings](https://trmnl.com/plugin_settings/542009/edit) shared by Market and Cafe.
-2. Set **URL** to `https://trmnl-image-agent.vercel.app/dispatch` (no `?frame=1`).
-3. Set **Max refresh rate** to **Every 15 mins**. Check both devices in the [delivery timeline](https://trmnl.com/plugin_settings/542009/timeline#now).
+```sh
+mise exec -- node scripts/habitat/verify-cutover.mjs verify https://cornwallmarket.com
+mise exec -- node scripts/habitat/verify-cutover.mjs verify https://www.cornwallmarket.com
+```
+
+The check compares archived articles and citations, all five QR codes, the homepage, calendar, ICS subscription and preview. It also checks that two display requests within a quarter hour return identical posters. Confirm the devices received them separately in the TRMNL timeline.
+
+On `/dispatch`, expect `X-Dispatch-Source: habitat`. The `X-Dispatch-Generated`, `X-Dispatch-Published` and `X-Dispatch-Slot` headers identify the edition, file publication time and current rotation slot respectively.

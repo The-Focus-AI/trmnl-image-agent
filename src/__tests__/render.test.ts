@@ -169,7 +169,7 @@ describe('Poster links and phone stories', () => {
       const html = renderEditionHtml({ ...ed, archetype: arch });
       const scan = html.match(/<a class="scan-link" href="([^"]+)">\s*(<svg.*?<\/svg>)/s);
       expect(scan?.[1], arch).toBe(path);
-      expect(scan?.[2], arch).toBe(renderSVG('https://cornwallmarket.com' + path, {
+      expect(scan?.[2], arch).toBe(renderSVG('https://cornwall-market.gaia.thefocus.ai' + path, {
         ecc: 'M', border: 4, pixelSize: 3, blackColor: '#000', whiteColor: '#fff',
       }));
       expect(html, arch).toMatch(new RegExp(`<h[12]><a href="${path}">`));

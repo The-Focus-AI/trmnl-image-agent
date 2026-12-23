@@ -58,10 +58,10 @@ description = "Run Vitest unit and HTTP handler tests"
 run = "pnpm run test"
 
 [tasks.deploy]
-description = "Guarded release path; fails until Vercel project/team IDs and owner release sign-off are configured"
+description = "Show the manual release procedure for the Gaia Habitat and public service"
 run = '''
 set -eu
-echo "Deployment is not automated from mise yet: link the Vercel project/team, configure CRON_SECRET + runtime keys, and record owner release approval first (see recipes/vercel.md and docs/testing.md)." >&2
+echo "Deployment requires owner approval. Follow the Gaia production procedure in docs/habitat-migration.md and the release checks in README.md." >&2
 exit 1
 '''
 

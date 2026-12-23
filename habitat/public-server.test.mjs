@@ -129,8 +129,9 @@ it('redirects editor bookmarks without query data and retains Market menu, conta
   for (const [path, destination] of [
     ['/shell?next=https://other.example', origin + '/shell/'], ['/admin?secret=test', origin + '/admin'],
     ['/newsroom/instagram', origin + '/newsroom/instagram'], ['/newsroom', origin + '/newsroom'],
-    ['/cornwall', '/'], ['/menus-1', old + '/pastries-1'], ['/contact', old + '/contact'],
-    ['/store/p/cornwall-music-bowl', old + '/store/p/cornwall-music-bowl'],
+    ['/cornwall', '/'], ['/menus-1', old + '/pastries-1'],
+    ...['/contact', '/pastries-1', '/lunch', '/cornwall-music-bowl', '/store',
+      '/store/p/cornwall-music-bowl', '/cart'].map(path => [path, old + path]),
   ]) {
     const result = await get(path);
     expect(result.status, path).toBe(307);

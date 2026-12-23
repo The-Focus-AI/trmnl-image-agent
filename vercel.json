@@ -1,95 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "functions": {
-    "api/*.ts": {
-      "maxDuration": 60
-    }
-  },
-  "redirects": [
-    {
-      "source": "/cornwall",
-      "destination": "/",
-      "permanent": false
-    },
-    {
-      "source": "/menus-1",
-      "destination": "https://cuboid-algae-fadn.squarespace.com/pastries-1",
-      "permanent": false
-    },
-    {
-      "source": "/pastries-1",
-      "destination": "https://cuboid-algae-fadn.squarespace.com/pastries-1",
-      "permanent": false
-    },
-    {
-      "source": "/lunch",
-      "destination": "https://cuboid-algae-fadn.squarespace.com/lunch",
-      "permanent": false
-    },
-    {
-      "source": "/contact",
-      "destination": "https://cuboid-algae-fadn.squarespace.com/contact",
-      "permanent": false
-    },
-    {
-      "source": "/cornwall-music-bowl",
-      "destination": "https://cuboid-algae-fadn.squarespace.com/cornwall-music-bowl",
-      "permanent": false
-    },
-    {
-      "source": "/store",
-      "destination": "https://cuboid-algae-fadn.squarespace.com/store",
-      "permanent": false
-    },
-    {
-      "source": "/store/p/:slug",
-      "destination": "https://cuboid-algae-fadn.squarespace.com/store/p/:slug",
-      "permanent": false
-    },
-    {
-      "source": "/cart",
-      "destination": "https://cuboid-algae-fadn.squarespace.com/cart",
-      "permanent": false
-    }
-  ],
+  "git": { "deploymentEnabled": false },
   "rewrites": [
     {
-      "source": "/shell",
-      "destination": "/api/shell"
-    },
-    {
-      "source": "/shell/",
-      "destination": "/api/shell"
-    },
-    {
-      "source": "/dispatch",
-      "destination": "/api"
-    },
-    {
       "source": "/",
-      "destination": "/api/market"
+      "destination": "https://cornwall-market.gaia.thefocus.ai/"
     },
     {
-      "source": "/admin",
-      "destination": "/api/admin"
-    },
-    {
-      "source": "/whats-on",
-      "destination": "/api/whats-on"
-    },
-    {
-      "source": "/mockups",
-      "destination": "/api/mockups"
-    },
-    {
-      "source": "/mockups/:slug",
-      "destination": "/api/mockups?edition=:slug"
-    }
-  ],
-  "crons": [
-    {
-      "path": "/api/cron",
-      "schedule": "0 11 * * *"
+      "source": "/:path*",
+      "destination": "https://cornwall-market.gaia.thefocus.ai/:path*"
     }
   ]
 }

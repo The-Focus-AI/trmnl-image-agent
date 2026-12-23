@@ -1,19 +1,4 @@
-.agents/
-.claude/
-.github/
-.pi/
-docs/
-scripts/
-src/__tests__/
-*.md
-.markdownlint-cli2.jsonc
-habitat/
-habitat.json
-devenv.*
-nix/
-logs/
-.env
-.env.*
-.fnox/
-mise.toml
-skills-lock.json
+# While DNS and the Screenshot plugin switch, forward paths to Gaia.
+# No functions, site files, dependencies or local data belong on Vercel.
+*
+!vercel.json

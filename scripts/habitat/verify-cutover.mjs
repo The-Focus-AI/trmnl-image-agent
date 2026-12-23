@@ -6,8 +6,8 @@ import { dirname, resolve } from 'node:path';
 import { renderSVG } from 'uqr';
 
 // The old host can still be passed to capture. Even a loopback candidate
-// must embed the public Market address in every QR code.
-const production = 'https://cornwallmarket.com';
+// must embed the direct public Gaia address in every QR code.
+const production = 'https://cornwall-market.gaia.thefocus.ai';
 const baseline = resolve('logs/habitat/cutover-before.json');
 const [mode, origin = production, option] = process.argv.slice(2);
 assert(['capture', 'verify'].includes(mode) && (option === undefined || mode === 'verify' && option === '--baseline-only'),
