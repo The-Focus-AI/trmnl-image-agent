@@ -166,6 +166,6 @@ Change only the two web records for `cornwallmarket.com` in [Squarespace DNS](ht
 
 Replace the old web targets. Keep the nameservers, MX, SPF, DKIM, DMARC and verification records intact. Compare mail records with the pre-change values afterward.
 
-The [routing script](../deploy/gaia/include-site.py) validates the Caddy configuration before replacing it. It always includes `cornwall-market.gaia.thefocus.ai`. It adds each Market name once that name resolves only to the Gaia address from the server. The path unit handles Gaia regenerating the fleet routes, and the timer checks DNS every minute.
+The [routing script](../deploy/gaia/include-site.py) validates the Caddy configuration before replacing it. It always includes `cornwall-market.gaia.thefocus.ai`. It activates each Market name once Gaia resolves it to the reserved address or two authoritative nameservers confirm the new target. The second check uses `dig` to avoid waiting for cached records to expire. The path unit handles Gaia regenerating the fleet routes, and the timer checks DNS every minute.
 
 Run the [release checks](../README.md#release-checks) over HTTPS, scan a poster to open [the Gaia reader](https://cornwall-market.gaia.thefocus.ai/whats-on), and check that both [TRMNL screens](../README.md#market-and-cafe-screens) receive the Gaia poster before retiring Vercel. Older QR codes that embed a Vercel hostname depend on that host. Some legacy store and contact links still redirect to Squarespace.

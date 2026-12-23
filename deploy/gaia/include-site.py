@@ -13,11 +13,26 @@ DOMAINS = ('cornwallmarket.com', 'www.cornwallmarket.com')
 ADDRESS = '35.225.100.231'
 
 
+def authoritative_target(host, server):
+    # Squarespace's authoritative servers can see the change hours before
+    # the host's recursive resolver expires the previous four-hour record.
+    try:
+        answer = subprocess.check_output(
+            ['/usr/bin/dig', '@' + server, '+time=2', '+tries=1', '+norecurse',
+             '+short', host + '.', 'A'], text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    values = answer.strip().lower().splitlines()
+    return values == [ADDRESS] or (host == 'www.cornwallmarket.com' and values == [ORIGIN + '.'])
+
+
 def at_gaia(host):
     try:
-        return {a[4][0] for a in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)} == {ADDRESS}
+        if {a[4][0] for a in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)} == {ADDRESS}:
+            return True
     except socket.gaierror:
-        return False
+        pass
+    return all(authoritative_target(host, f'ns-cloud-c{i}.googledomains.com') for i in (1, 2))
 
 
 def include_site(text):
