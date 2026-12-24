@@ -23,7 +23,7 @@ if (mode === '--replay') {
   const { createFrontPage } = await import('../../habitat/front-photo.mjs');
   const { listFollowedFeeds } = await import('../../src/calendar/store.ts');
   const snapshot = await load('active.json');
-  const { photo } = await createFrontPage(dir).current(snapshot, await listFollowedFeeds());
-  const copy = publicCopy(snapshot, (await load('calendar-state.json')).events, snapshot.view, photo);
+  const { photo, storyPhotos } = await createFrontPage(dir).current(snapshot, await listFollowedFeeds());
+  const copy = publicCopy(snapshot, (await load('calendar-state.json')).events, snapshot.view, photo, storyPhotos);
   console.log(await publishLocal(dir, copy));
 }

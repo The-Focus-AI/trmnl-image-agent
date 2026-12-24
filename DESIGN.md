@@ -1,8 +1,10 @@
-# DESIGN.md — The Cornwall Ledger Design System
+# The Cornwall Market Dispatch design system
 
-**The Cornwall Ledger** is the canonical visual and editorial design system for **The Cornwall Dispatch** (`trmnl-image-agent`). It unifies the public town front page (`/whats-on`), weekly email newsletter (`src/calendar/newsletter.ts`), Pressroom admin (`/admin`), e-ink interactive preview stage (`/dispatch?frame=1`), and reference mockup gallery (`/mockups`) around a classic American broadsheet built in TypeScript.
+**River Notebook** uses the [Cornwall Market palette](./public/market/market.css) on the Dispatch front page, calendar, QR articles, and e-ink preview. The [Cornwall Market Dispatch wordmark](./src/render/dispatch-wordmark.ts) echoes the stacked lettering of the Market logo. [Shared styles](./src/render/notebook.ts) pair ink on cream with cobalt links, Georgia headlines, Inter body text, and Courier New metadata. The reader keeps the taped photos and hand-drawn illustrations.
 
-> **Scope boundary**: The raw `800×480` 1-bit `#000000` / `#ffffff` TRMNL storefront e-ink canvas (`.screen` on `/dispatch`) remains governed by [ADR 0002](./docs/adr/0002-composable-print-archetypes-over-generative-media.md). The Cornwall Ledger governs every companion web surface, email newsletter, and the desktop `/dispatch?frame=1` bezel surrounding that 1-bit canvas.
+The five storefront posters use a single-line version of the wordmark beside the compass in black and white. The raw 800×480 screen follows [ADR 0002](./docs/adr/0002-composable-print-archetypes-over-generative-media.md). Both the preview and device render the same poster. Use the 1-bit simulator to check legibility and test with web fonts blocked.
+
+The Pressroom and weekly email share the Market palette with the reader. **The Cornwall Ledger** provides the underlying tokens for the admin tables, diagnostics, and reference gallery.
 
 ## 1. Editorial Philosophy & Voice
 
@@ -66,8 +68,8 @@ Email newsletters use `LEDGER_EMAIL_PALETTE` in `src/design/ledger-tokens.ts` an
 
 | Surface | Route / Module | Design Implementation |
 | --- | --- | --- |
-| Public Town Front Page & Calendar | `/whats-on` ([`src/render/whats-on.ts`](./src/render/whats-on.ts)) | Broadsheet masthead, Lead story, credited Instagram photo with covered bridge fallback, Valley desk rail, 7-day strip, interactive filters, hairline event rows |
-| Weekly Email Newsletter | [`src/calendar/newsletter.ts`](./src/calendar/newsletter.ts) | `620px` Cornwall Ledger table email with double-rule masthead, optional live Weather/River strip, and day-by-day events table |
-| Pressroom Admin & Login | `/admin` ([`src/render/admin.ts`](./src/render/admin.ts)) | Light Ledger header with double rule, underline tabs, hairline panels, `Inter` tabular KPIs and tables, semantic badges |
-| E-Ink Preview Stage | `/dispatch?frame=1` ([`src/render/styles.ts`](./src/render/styles.ts), [`src/render/archetypes.ts`](./src/render/archetypes.ts)) | Gallery paper stage (`#fafaf8`), stone toolbar groups, hemlock active links, archival bezel surrounding the unmodified 1-bit `.screen` |
+| Public Town Front Page & Calendar | `/whats-on` ([`src/render/whats-on.ts`](./src/render/whats-on.ts)) | River Notebook, credited Instagram photos, covered bridge fallback, local conditions, [month grid and agenda](./src/render/month-calendar.ts), source filters |
+| Weekly Email Newsletter | [`src/calendar/newsletter.ts`](./src/calendar/newsletter.ts) | 620px table email with the Market palette, selected stories, credited photos and approved events |
+| Pressroom Admin & Login | `/admin` ([`src/render/admin.ts`](./src/render/admin.ts)) | Market masthead, current edition with a separate searchable archive, weekly note and suggested events with live preview, separate diagnostics |
+| E-Ink Preview Stage | `/dispatch?frame=1` ([`src/render/styles.ts`](./src/render/styles.ts), [`src/render/archetypes.ts`](./src/render/archetypes.ts)) | River Notebook controls surrounding the monochrome `.screen` with compass masthead |
 | Design Mockup Gallery | `/mockups` ([`src/mockups/`](./src/mockups/)) | Reference edition `/mockups/the-cornwall-ledger` powered by `ledger-tokens.ts`, plus 9 exploratory alternatives |

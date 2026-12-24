@@ -41,7 +41,7 @@ fi
 '''
 
 [tasks.dev]
-description = "Start standalone Cornwall Dispatch server with dotenv"
+description = "Start the standalone Cornwall Market Dispatch server with dotenv"
 run = "pnpm run dev"
 
 [tasks.lint]

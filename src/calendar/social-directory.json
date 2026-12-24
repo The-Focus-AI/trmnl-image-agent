@@ -189,6 +189,47 @@
     "instagramCategory": "arts"
   },
   {
+    "name": "Cornwall Park & Recreation",
+    "town": "Cornwall",
+    "instagram": "",
+    "facebook": "https://www.facebook.com/CornwallRec/",
+    "proof": "https://cornwallparkrec.org/",
+    "notes": "Youth sports, senior programs, town beach activities and seasonal events. Manual review only.",
+    "manual": true
+  },
+  {
+    "name": "Housatonic River Commission",
+    "town": "West Cornwall",
+    "instagram": "housatonicrivercommission",
+    "facebook": "",
+    "proof": "https://www.housatonicrivercommission.org/",
+    "notes": "Regional river stewardship, public meetings and community grants."
+  },
+  {
+    "name": "Housatonic River Outfitters",
+    "town": "Cornwall Bridge",
+    "instagram": "housatonicriveroutfitters",
+    "facebook": "",
+    "proof": "https://www.dryflies.com/",
+    "notes": "Local fishing reports and updates from the kiosk at Cornwall Market."
+  },
+  {
+    "name": "Housatonic River Guides",
+    "town": "Cornwall",
+    "instagram": "housatonicriverguides",
+    "facebook": "",
+    "proof": "https://www.housatonicriverguides.com/",
+    "notes": "Guided trips, fly fishing lessons and seasonal river observations."
+  },
+  {
+    "name": "Cornwall Bridge Coffee",
+    "town": "Cornwall Bridge",
+    "instagram": "cornwallbridgecoffee",
+    "facebook": "",
+    "proof": "https://cornwallbridgecoffee.com/",
+    "notes": "Local coffee roaster and farmers market appearances."
+  },
+  {
     "name": "Cornwall Farm Market",
     "town": "West Cornwall",
     "instagram": "",
@@ -288,6 +329,8 @@
     "name": "The Lakeville Journal",
     "town": "Lakeville",
     "instagram": "lakevillejournal",
+    "instagramCategory": "community",
+    "instagramPolicy": "regional",
     "facebook": "https://www.facebook.com/thelakevillejournal",
     "proof": "https://lakevillejournal.com/",
     "notes": "Northwest Corner news including Cornwall and Region One."
@@ -457,7 +500,7 @@
     "town": "West Cornwall",
     "instagram": "",
     "facebook": "https://www.facebook.com/cornwallschool/",
-    "proof": "https://region1schools.org/",
+    "proof": "https://www.cornwallconsolidatedschool.com/calendar",
     "notes": "School events, cancellations and parent notices. Manual review only.",
     "manual": true
   },

@@ -119,3 +119,30 @@ it('probes the Habitat poster without warming a separate Chronicle or generating
   expect(fetch.mock.calls.map(([url]) => url)).toEqual(['https://store.example/dispatch']);
   expect(await response.json()).toMatchObject({ ok: true, source: 'habitat', generatedAt });
 });
+
+it('uses only matching posts on archived QR pages and lists each post once on the front', async () => {
+  const pub = structuredClone(snapshot);
+  const url = 'https://www.instagram.com/p/holiday/';
+  const image = {
+    handle: 'library', publishedAt: generatedAt, id: 'a'.repeat(64),
+    url, slot: -1, placement: 'town' as const, alt: 'Library & friends', width: 510, height: 530, webp: 'private',
+  };
+  pub.frontPhoto = { ...image, placement: 'lead', slot: 0, url: 'https://www.instagram.com/p/new/', id: 'b'.repeat(64) };
+  pub.storyPhotos = [image];
+  const article = pub.readings[0].stories[0];
+  article.source = { label: 'The Library', url: 'https://instagram.com/library/p/holiday/?ref=feed' };
+  pub.readings.unshift({ generatedAt: '2026-12-21T13:04:21.322Z', stories: [article, story] });
+  vi.mocked(readPublication).mockResolvedValue(pub);
+  const html = await (await reader(request('/whats-on'))).text();
+  const archived = html.split('id="smxxeocay"')[1].split('</article>')[0];
+  expect(archived).toContain('?photo=' + image.id);
+  expect(archived).toContain('Library &amp; friends');
+  expect(archived).not.toContain('?photo=' + pub.frontPhoto.id);
+  const unrelated = html.split('id="' + storyAnchor(pub.readings[0].generatedAt, 1) + '"')[1].split('</article>')[0];
+  expect(unrelated).not.toContain('dispatch-photo');
+  const around = html.split('<section class="around-town">')[1].split('</section>')[0];
+  expect(around.match(/class="print-image"/g)).toHaveLength(1);
+  expect(around).toContain('href="#smxxeocay"');
+  expect(html).not.toContain('private');
+  expect(await (await reader(request('/whats-on?format=json'))).text()).not.toContain('webp');
+});

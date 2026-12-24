@@ -3,52 +3,32 @@
 const focusedShell = '.ledger-shell:has(:is(.reader, .calendar-section, .ledger-desk-block):target)';
 
 export const READER_STYLES = `
-  .phone-links, .reader, .reader-only, .reader-navigation, .forecast-period,
-  .ledger-wordmark svg, .calendar-filters[open] > summary { display: none; }
-  #expired-story {
-    padding: 12px 14px;
-    background: var(--ledger-surface);
-    border-left: 3px solid var(--ledger-accent);
-    font-size: var(--text-sm);
+  .reader, .reader-only, .reader-navigation, .forecast-period, .calendar-filters > summary { display: none; }
+  .reader { font-size: var(--text-body); line-height: 1.67; }
+  .reader > p { margin-top: 15px; }
+  .reader .ledger-figure { width: fit-content; max-width: 94%; margin-block: 36px 32px; transform: rotate(-1.6deg); }
+  .reader .ledger-figure img { max-height: min(64vh, 485px); width: auto; max-width: 100%; object-fit: contain; }
+  .reader > h1::after, .reader-only > h1::after {
+    content: ''; display: block; height: 7px; margin-block: 7px 12px; width: 33%;
+    border-top: 3px solid var(--ledger-accent); border-radius: 55% 60% 0 0; transform: rotate(-1deg);
   }
-  @media (max-width: 768px) {
-    .publisher-links, .ledger-meta-left { display: none; }
-    .phone-links { display: flex; gap: 14px; }
-    .ledger-nav-links a { padding: 10px 0; }
-    .ledger-ics-link { padding: 8px 10px; }
-    .ledger-nav { padding: 4px 0; gap: 8px; }
-    .ledger-masthead { grid-template-columns: 1fr; gap: 8px; }
-    .ledger-meta-right { text-align: center; }
-    .ledger-wordmark { font-size: clamp(1.6rem, 8vw, 2.25rem); }
-    .search-input { font-size: var(--text-body); }
-  }
-
+  .reader-only h2 { font-size: var(--text-heading); margin: 22px 0 10px; }
+  .reader-only p { margin-bottom: 14px; }
+  .reader-only .day-length { margin-top: 24px; }
+  .reader-only .weather-now { margin-top: 20px; border-block: 1px solid var(--ledger-rule); }
   /* Keep the masthead visible when the browser jumps to a fragment. */
   :is(.reader, .calendar-section, .ledger-desk-block):target {
     scroll-margin-top: 100vh;
     overflow-wrap: anywhere;
   }
-  ${focusedShell} {
-    max-width: 44rem;
-    padding: 20px clamp(18px, 5vw, 36px) 36px;
-  }
-  ${focusedShell} :is(.ledger-meta-left, .ledger-meta-right, .ledger-nav, .footer-note),
+  ${focusedShell} { --sheet: 48rem; }
+  ${focusedShell} :is(.ledger-nav, .ledger-masthead > [href="/"], .footer-note),
   .ledger-shell:has(.reader:target, #calendar:target) :is(.ledger-front, .ledger-alert),
   .ledger-shell:has(.reader:target, .ledger-desk-block:target) .calendar-section { display: none; }
-  ${focusedShell} .ledger-masthead {
-    display: block;
-    padding-bottom: 12px;
-    border-bottom: 4px double var(--ledger-ink);
-  }
-  ${focusedShell} .ledger-wordmark {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 9px;
-    font-size: clamp(1.4rem, 7.2vw, 2.25rem);
-    line-height: 1.1;
-  }
-  ${focusedShell} .ledger-wordmark svg { display: block; flex: none; }
+  ${focusedShell} .ledger-masthead { display: flex; padding: 18px 0; gap: 12px; }
+  ${focusedShell} .ledger-wordmark { width: clamp(132px, 41vw, 198px); }
+  ${focusedShell} .edition-back { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; font-size: clamp(12px, 3vw, 15px); }
+  .reader-date { font-family: var(--mono); text-transform: uppercase; }
   .reader:target, .calendar-section:target, .ledger-front:has(.ledger-desk-block:target) {
     display: block;
     margin: 26px 0 0;
@@ -57,8 +37,8 @@ export const READER_STYLES = `
   }
   :target > .reader-only { display: block; }
   .reader h1, .reader-only h1 {
-    font: 700 clamp(2rem, 8.8vw, 2.85rem)/1.06 var(--ledger-serif);
-    letter-spacing: -0.025em;
+    font: 700 var(--text-title)/1.05 var(--font-display);
+    letter-spacing: var(--tracking);
     text-wrap: balance;
     margin: 0;
   }
@@ -115,7 +95,7 @@ export const READER_STYLES = `
     }
   }
   .reader-briefs { margin-top: 22px; }
-  .reader-briefs h2 { margin-bottom: 0; line-height: 1.2; }
+  .reader-briefs h2 { font-size: var(--text-heading); margin-bottom: 0; line-height: 1.2; }
   .reader-briefs a {
     display: flex;
     justify-content: space-between;
@@ -143,9 +123,11 @@ export const READER_STYLES = `
   .ledger-shell:has(#weather:target) .reader-navigation [href="#weather"] { display: none; }
 
   /* The schedule comes first on the sign's calendar link. */
-  #calendar:target > .ledger-section-title,
+  #calendar:target .calendar-heading h2,
   #calendar:target:has(#filter-status:not(:empty)) .posted-events,
   #calendar:target :is(.event-meta, .event-cta) { display: none; }
+  #calendar:target .calendar-heading { margin-top: 12px; }
+  #calendar:target .calendar-filters { margin: 12px 0; }
   #calendar:target .posted-events { margin-top: 26px; }
   #calendar:target .calendar-filters > summary {
     display: flex;
@@ -175,16 +157,17 @@ export const READER_STYLES = `
   }
   #calendar:target .event-date-col { display: flex; flex-direction: column-reverse; }
   #calendar:target .event-date-day { margin: 0 0 2px; line-height: 1.2; }
-  #calendar:target .event-title a::after { content: ' ↗'; color: var(--ledger-accent); font: 600 var(--text-sm) var(--ledger-sans); }
+  #calendar:target .event-title a::after { content: ' ↗'; color: var(--ledger-accent); font: 600 var(--text-sm) var(--font-sans); }
   #calendar:target .event-where-when { margin: 0; color: var(--ledger-accent); }
   #calendar:target .event-summary { margin-top: 6px; line-height: 1.45; }
 
   /* The valley desk has a separate, focused view for each sign. */
-  .ledger-front:has(.ledger-desk-block:target) :is(.ledger-lead, .ledger-section-title),
+  .ledger-front:has(.ledger-desk-block:target) :is(.ledger-lead, .around-town, .ledger-briefs-row),
   .ledger-rail:has(:target) .ledger-desk-block:not(:target, .river-level),
   .ledger-rail:has(#almanac:target) .river-level,
-  .ledger-desk-block:target > :is(h3, .ledger-desk-stat),
-  #weather:target:has(.forecast-period) > .ledger-desk-note { display: none; }
+  .ledger-desk-block:target > :is(h3, .ledger-desk-stat, .field-icon, .ledger-desk-note) { display: none; }
+  .ledger-rail:has(:target) { display: block; }
+  .ledger-rail:has(#weather:target) .river-level time { display: block; }
   .ledger-rail:has(:target), .ledger-rail:has(:target) .ledger-desk-block {
     border: none;
     padding: 0;
@@ -195,7 +178,7 @@ export const READER_STYLES = `
   .weather-now svg { flex: none; }
   .weather-now strong, #weather:target .forecast-period strong {
     display: block;
-    font: 700 var(--text-heading)/1.25 var(--ledger-serif);
+    font: 700 var(--text-heading)/1.25 var(--font-display);
   }
   #weather:target .forecast-period, .ledger-rail:has(#weather:target) .river-level {
     display: block;
@@ -203,5 +186,5 @@ export const READER_STYLES = `
     padding: 16px 0;
     border-top: 1px solid var(--ledger-rule);
   }
-  #almanac:target .ledger-desk-note { font-size: var(--text-body); color: var(--ledger-ink); }
+
 `;

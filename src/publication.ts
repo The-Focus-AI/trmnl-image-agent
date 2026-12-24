@@ -6,10 +6,13 @@ import { get, head, put } from '@vercel/blob';
 import type { CalendarEventRecord } from './calendar/types.js';
 import type { ReaderView, WhatsOnPageProps } from './render/whats-on.js';
 import { sourceLink } from './stories.js';
-import { validFrontPhoto, type FrontPhoto } from './front-photo.js';
+import { applyDisplayOrder } from './editorial-order.js';
+import { instagramPostCode, MAX_STORY_PHOTOS, validFrontPhoto, type FrontPhoto } from './front-photo.js';
 
 export interface Publication {
+  displayOrder?: string[];
   frontPhoto?: FrontPhoto;
+  storyPhotos?: FrontPhoto[];
   publishedAt: string;
   fullView: ReaderView;
   events: CalendarEventRecord[];
@@ -54,11 +57,12 @@ export async function readPublication(): Promise<Publication> {
     const pub: Publication = JSON.parse(await readFile(file, 'utf8'));
     // A verified edition stays readable during worker maintenance.
     checkPublication(pub, false);
-    return pub;
+    return { ...pub, fullView: applyDisplayOrder(pub.fullView, pub.readings, pub.displayOrder) };
   }
   const stored = await latest();
   if (!stored) throw new Error('Waiting for a verified edition');
-  return stored.value;
+  const pub = stored.value;
+  return { ...pub, fullView: applyDisplayOrder(pub.fullView, pub.readings, pub.displayOrder) };
 }
 
 const iso = (s: string) => typeof s === 'string' && Number.isFinite(Date.parse(s)) && new Date(s).toISOString() === s;
@@ -78,10 +82,24 @@ export function checkPublication(pub: Publication, requireFresh = true) {
           !sourceLink(s.source?.label ?? '', s.source?.url))) throw new Error('Invalid archive');
     editions.set(generatedAt, stories);
   }
+  if (pub.storyPhotos !== undefined) {
+    if (!pub.frontPhoto || !Array.isArray(pub.storyPhotos) || pub.storyPhotos.length > MAX_STORY_PHOTOS)
+      throw new Error('Invalid story photos');
+    const codes = new Set(pub.readings.flatMap(r => r.stories.map(s => instagramPostCode(s.source?.url))));
+    const ids = new Set([pub.frontPhoto.id]);
+    codes.delete(instagramPostCode(pub.frontPhoto.url));
+    for (const photo of pub.storyPhotos) {
+      if (!validFrontPhoto(photo) || ids.has(photo.id) || !codes.delete(instagramPostCode(photo.url)))
+        throw new Error('Invalid or uncited story photo');
+      ids.add(photo.id);
+    }
+  }
   const current = editions.get(capturedAt);
   const printed = [edition.leadStory, ...edition.dispatches];
   if (!current || printed.length !== current.length ||
       printed.some((item, index) => item.headline !== current[index].headline)) throw new Error('Missing QR target');
+  if (edition.storyAnchors !== undefined) throw new Error('Unexpected display override');
+  applyDisplayOrder(pub.fullView, pub.readings, pub.displayOrder);
   return editions;
 }
 

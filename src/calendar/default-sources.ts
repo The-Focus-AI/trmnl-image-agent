@@ -1,4 +1,4 @@
-import type { FollowedFeedRecord } from './types.js';
+import type { FeedPolicy, FollowedFeedRecord } from './types.js';
 import directory from './social-directory.json' with { type: 'json' };
 
 interface SeedFeedSpec {
@@ -10,13 +10,14 @@ interface SeedFeedSpec {
   town: string;
   category: FollowedFeedRecord['category'];
   enabled: boolean;
+  policy?: FeedPolicy;
   autoApprove: boolean;
   notes: string;
 }
 
 // Only explicitly categorized accounts in the directory are scheduled by default.
-export const CORNWALL_INSTAGRAM: readonly SeedFeedSpec[] = directory.flatMap(
-  ({ instagram, instagramCategory, manual, name, town, notes }): SeedFeedSpec[] => {
+const directorySeeds = directory.flatMap(
+  ({ instagram, instagramCategory, instagramPolicy, manual, name, town, notes }): SeedFeedSpec[] => {
     if (!instagram || !instagramCategory || manual) return [];
     return [{
       id: 'feed-ig-' + instagram.replace(/[._]/g, ''),
@@ -26,12 +27,17 @@ export const CORNWALL_INSTAGRAM: readonly SeedFeedSpec[] = directory.flatMap(
       url: `https://www.instagram.com/${instagram}/`,
       town,
       category: instagramCategory as SeedFeedSpec['category'],
+      policy: instagramPolicy === 'regional' ? 'regional' : 'local',
       enabled: true,
       autoApprove: false,
       notes,
     }];
   },
 );
+
+// Keep the original 21-profile onboarding batch independent of regional feeds.
+export const CORNWALL_INSTAGRAM = directorySeeds.filter(f => f.policy === 'local');
+export const REGIONAL_INSTAGRAM = directorySeeds.filter(f => f.policy === 'regional');
 
 export function instagramHandle(value?: string): string | undefined {
   const profile = value?.trim().toLowerCase();
@@ -41,6 +47,16 @@ export function instagramHandle(value?: string): string | undefined {
   if (/^(?:www\.)?instagram\.com$/.test(url.hostname)) {
     return /^\/([a-z0-9._]{1,30})\/?$/.exec(url.pathname)?.[1];
   }
+}
+
+export function isFeedPolicy(value: unknown): value is FeedPolicy {
+  return value === 'local' || value === 'regional' || value === 'monitor';
+}
+
+export function feedPolicy(feed: { policy?: FeedPolicy; url?: string; handleOrUrl?: string }): FeedPolicy {
+  if (isFeedPolicy(feed.policy)) return feed.policy;
+  const handle = instagramHandle(feed.url) ?? instagramHandle(feed.handleOrUrl);
+  return handle && REGIONAL_INSTAGRAM.some(f => instagramHandle(f.url) === handle) ? 'regional' : 'local';
 }
 
 const DEFAULT_FEED_SPECS: SeedFeedSpec[] = [
@@ -398,7 +414,7 @@ const DEFAULT_FEED_SPECS: SeedFeedSpec[] = [
     notes: 'Taproom evenings, markets & speaker nights',
   },
 
-  ...CORNWALL_INSTAGRAM,
+  ...directorySeeds,
 
   // Facebook Pages (7)
   {
@@ -490,6 +506,7 @@ const DEFAULT_FEED_SPECS: SeedFeedSpec[] = [
 export function createDefaultFollowedFeeds(nowIso = new Date().toISOString()): FollowedFeedRecord[] {
   return DEFAULT_FEED_SPECS.map((spec) => ({
     ...spec,
+    policy: feedPolicy(spec),
     lastCheckedAt: null,
     lastFoundCount: 0,
     createdAt: nowIso,

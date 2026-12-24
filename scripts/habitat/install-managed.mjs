@@ -37,7 +37,8 @@ const workspace = join(agent, 'workspace');
 const data = join(agent, 'data', 'dispatch');
 const readings = JSON.parse(await readFile('published-readings.json', 'utf8'));
 const expected = readings.flatMap(r => r.stories).length;
-assert(expected && JSON.parse(await readFile('habitat.json', 'utf8')).id === id);
+const manifest = JSON.parse(await readFile('habitat.json', 'utf8'));
+assert(expected && manifest.id === id && manifest.name);
 assert(!workspace.startsWith(resolve('.') + '/'), 'Unpack the bundle outside the agent directory');
 execFileSync('pnpm', ['install', '--frozen-lockfile'], { stdio: 'inherit' });
 await mkdir(agent, { mode: 0o700 }); // exclusive creation
@@ -62,7 +63,7 @@ const currentAgent = () => gaia('status').agents.find(a => a.id === id && a.node
   a.mode === 'managed' && a.environment === 'production' && a.publicFrontend === false);
 try {
   gaia('agent', 'create', id, '--node', 'local', '--env', 'production', '--model', 'parallel:speed',
-    '--name', 'The Cornwall Dispatch', '--no-public-frontend');
+    '--name', manifest.name, '--no-public-frontend');
 } catch (error) {
   // Gaia's registration RPC can expire while devenv is still building.
   // Never repeat a create or start a second actor on an ambiguous result.

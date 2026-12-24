@@ -135,3 +135,22 @@ it('publishes one bounded rendition and serves only its ID without exposing the 
   await deliver(copy(), privateKey, send);
   expect((await read('photo=' + id)).status).toBe(404);
 });
+
+it('requires a published citation for every extra photo and serves only the allowed digest', async () => {
+  const photo = async (background, post) => {
+    const bytes = await sharp({ create: { width: 420, height: 320, channels: 3, background } }).webp().toBuffer();
+    return { id: createHash('sha256').update(bytes).digest('hex'), webp: bytes.toString('base64'),
+      width: 420, height: 320, slot: -1, placement: 'town', handle: 'library', publishedAt: generated,
+      alt: 'A print', url: 'https://www.instagram.com/p/' + post + '/' };
+  };
+  const pub = copy(await photo('blue', 'first'));
+  const extra = await photo('green', 'second');
+  pub.storyPhotos = [extra];
+  await expect(deliver(pub, privateKey, send)).rejects.toThrow('422');
+  pub.readings[0].stories[0].source.url = extra.url;
+  await expect(deliver({ ...pub, storyPhotos: [extra, extra] }, privateKey, send)).rejects.toThrow('422');
+  await deliver(pub, privateKey, send);
+  const res = await reader(new Request('https://example.org/whats-on?photo=' + extra.id));
+  expect(Buffer.from(await res.arrayBuffer()).toString('base64')).toBe(extra.webp);
+  expect(await (await reader(new Request('https://example.org/whats-on?format=json'))).text()).not.toContain(extra.webp);
+});

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
-// Only this bounded rendition and the public credit cross the Habitat boundary.
-// Keep the image outside fullView and the QR JSON responses.
+// Only bounded renditions and public credits cross the Habitat boundary.
+// Keep images outside fullView and the QR JSON responses.
 export interface FrontPhoto {
   id: string;
   webp: string;
@@ -16,6 +16,13 @@ export interface FrontPhoto {
 }
 
 export const MAX_FRONT_BYTES = 180_000;
+export const MAX_STORY_PHOTOS = 6;
+
+export function instagramPostCode(url?: string) {
+  const parsed = url && URL.parse(url);
+  if (!parsed || parsed.username || parsed.password || !/^https:\/\/(?:www\.)?instagram\.com$/.test(parsed.origin)) return;
+  return /^\/(?:[\w.]+\/)?(?:p|reel|tv)\/([\w-]{1,64})\/?$/i.exec(parsed.pathname)?.[1];
+}
 
 export function validFrontPhoto(photo: FrontPhoto): boolean {
   if (!photo || typeof photo.webp !== 'string' || photo.webp.length > MAX_FRONT_BYTES * 4 / 3 ||
@@ -34,6 +41,7 @@ export function validFrontPhoto(photo: FrontPhoto): boolean {
 }
 
 // Never accept a Bronze ID or a remote URL as an image lookup.
-export function frontPhotoBytes(photo: FrontPhoto | undefined, id: string) {
+export function frontPhotoBytes(front: FrontPhoto | undefined, id: string, stories?: FrontPhoto[]) {
+  const photo = front?.id === id ? front : stories?.find(item => item.id === id);
   return photo && id === photo.id && validFrontPhoto(photo) ? Buffer.from(photo.webp, 'base64') : null;
 }

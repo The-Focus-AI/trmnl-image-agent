@@ -1,8 +1,14 @@
+import { dispatchWordmark } from './dispatch-wordmark.js';
+import { REVIEW_QUEUE, REVIEW_QUEUE_SCRIPT } from './review-queue.js';
+import { WEEKLY_EDITOR, WEEKLY_SCRIPT } from './weekly-editor.js';
+import { PRESSROOM_STYLES } from './pressroom-styles.js';
+import { DISPATCH_NAME } from '../brand.js';
 import {
   LEDGER_CSS_VARS,
   LEDGER_FONTS_HEAD_TAGS,
 } from '../design/ledger-tokens.js';
 import type { AdminDataPayload, DispatchHistoryEntry } from '../types.js';
+import { instagramStyles, renderInstagramPanel, type InstagramPanel } from './admin-instagram.js';
 import { DISPLAY_PATH, PREVIEW_PATH } from './navigation.js';
 import { escapeHtml, renderCoveredBridgeEmblemSvg } from './svg.js';
 
@@ -54,7 +60,7 @@ export function renderAdminLoginHtml(options?: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Sign In | The Cornwall Dispatch Admin</title>
+  <title>Sign In | ${DISPATCH_NAME} Admin</title>
   ${LEDGER_FONTS_HEAD_TAGS}
   <style>
     ${LEDGER_CSS_VARS}
@@ -156,7 +162,7 @@ export function renderAdminLoginHtml(options?: {
     <div class="login-brand">
       ${renderCoveredBridgeEmblemSvg(56, 24)}
       <div>
-        <h1>The Cornwall Dispatch</h1>
+        <h1>${DISPATCH_NAME}</h1>
         <div class="sub">Pressroom and Calendar Admin</div>
       </div>
     </div>
@@ -187,7 +193,7 @@ export function renderAdminLoginHtml(options?: {
 
 export function renderAdminHtml(
   payload: AdminDataPayload,
-  options?: { activeDaypartOverride?: string | null; authEnabled?: boolean },
+  options?: { activeDaypartOverride?: string | null; authEnabled?: boolean; instagram?: InstagramPanel },
 ): string {
   const { storage, currentView, history } = payload;
   const local = Boolean(process.env.CORNWALL_LOCAL_DIR);
@@ -236,7 +242,7 @@ export function renderAdminHtml(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Pressroom Admin | The Cornwall Dispatch</title>
+  <title>Pressroom Admin | ${DISPATCH_NAME}</title>
   ${LEDGER_FONTS_HEAD_TAGS}
   <style>
     ${LEDGER_CSS_VARS}
@@ -308,6 +314,15 @@ export function renderAdminHtml(
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
+    }
+    .press-tools { position:relative; margin:0; border:0; background:none }
+    .press-tools > summary { list-style:none }
+    .press-tools > summary::-webkit-details-marker { display:none }
+    .press-tools > summary::after { content:'▾' }
+    .press-tools[open] > summary::after { content:'▴' }
+    .press-tools > div {
+      position:absolute; top:calc(100% + 4px); left:0; z-index:31; width:max-content;
+      display:grid; padding:12px; gap:8px; background:var(--card); border:1px solid var(--border);
     }
     .nav-link, .btn {
       font-family: var(--sans);
@@ -648,6 +663,7 @@ export function renderAdminHtml(
     }
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
+    ${options?.instagram ? instagramStyles : ''}
     .health-strip {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -798,35 +814,37 @@ export function renderAdminHtml(
     @media (max-width: 760px) {
       .two-col, .three-col, .form-grid { grid-template-columns: 1fr; }
       .topbar, .container { padding-left: 14px; padding-right: 14px; }
+      .topbar { position:static }
+      .admin-tab-btn { padding:8px 6px }
+      .press-tools[open] { width:100% }
+      .press-tools > div { position:static; width:auto; margin-top:6px }
+      .nav-actions form { flex-wrap:wrap }
     }
+    ${PRESSROOM_STYLES}
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      ${renderCoveredBridgeEmblemSvg(56, 24)}
-      <div>
-        <div class="brand-title">The Cornwall Dispatch · Pressroom Admin</div>
-        <div class="brand-sub">Parallel Extraction Inspector, Calendar Curation, and Weekly Newsletter</div>
-      </div>
+      <a class="desk-logo" href="/whats-on">${dispatchWordmark()}</a>
+      <div class="brand-title">Pressroom</div>
     </div>
     <div class="nav-actions">
-      <a class="nav-link" href="/">Cornwall Market</a>
-      <a class="nav-link" href="/whats-on">What's happening</a>
+      <a class="nav-link" href="/whats-on">Reader ↗</a>
       <a class="nav-link" href="${PREVIEW_PATH}">E-ink simulator</a>
-      <a class="nav-link" href="/mockups">Design system</a>
-      <a class="nav-link" href="${DISPLAY_PATH}">Raw 800×480</a>
-      <a class="nav-link" href="/admin?format=json">Admin JSON</a>
-      <a class="nav-link" href="${local ? '/api/dispatch/edition' : '/api/state'}">Edition JSON</a>
-      <a class="nav-link" href="/api/chronicle">Chronicle JSON</a>
-      <form method="POST" action="/api/admin" style="margin:0;display:inline-flex;gap:8px;align-items:center;" onsubmit="const b=this.querySelector('button');if(b){b.disabled=true;b.textContent='Extracting...';}">
-        <input type="hidden" name="refresh" value="1" />
-        ${activeDayOverride ? `<input type="hidden" name="daypart" value="${escapeHtml(activeDayOverride)}" />` : ''}
-        <label style="font-size:13px;display:inline-flex;align-items:center;gap:4px;color:var(--muted);cursor:pointer;" title="Also clear cached Cornwall Chronicle PDF digest and re-parse">
-          <input type="checkbox" name="refreshChronicle" value="1" /> +PDF
-        </label>
-        <button type="submit" class="btn btn-primary">&#x21bb; Re-extract and synthesize</button>
-      </form>
+      <details class="press-tools">
+        <summary class="nav-link">More tools</summary>
+        <div>
+          <a class="nav-link" href="/">Cornwall Market</a>
+          ${options?.instagram ? `<a class="nav-link" href="${options.instagram.managed ? '/api/dispatch' : ''}/newsroom">Source reports</a>` : ''}
+          ${options?.instagram ? '<a href="#pressroom" class="nav-link">Diagnostics</a>' : ''}
+          <a class="nav-link" href="/mockups">Design system</a>
+          <a class="nav-link" href="${DISPLAY_PATH}">Raw 800×480</a>
+          <a class="nav-link" href="/admin?format=json">Admin JSON</a>
+          <a class="nav-link" href="${local ? '/api/dispatch/edition' : '/api/state'}">Edition JSON</a>
+          <a class="nav-link" href="/api/chronicle">Chronicle JSON</a>
+        </div>
+      </details>
       ${
         options?.authEnabled
           ? `<form method="POST" action="/api/admin" style="margin:0;">
@@ -840,15 +858,30 @@ export function renderAdminHtml(
 
   <main class="container">
     <nav class="admin-tabs" role="tablist" aria-label="Admin sections">
-      <button type="button" class="admin-tab-btn active" data-tab="pressroom" role="tab" aria-selected="true">Pressroom</button>
-      <button type="button" class="admin-tab-btn" data-tab="calendar" role="tab" aria-selected="false">Community Calendar</button>
-      <button type="button" class="admin-tab-btn" data-tab="sources" role="tab" aria-selected="false">Followed Feeds</button>
-      <button type="button" class="admin-tab-btn" data-tab="newsletter" role="tab" aria-selected="false">Weekly Newsletter</button>
+      ${options?.instagram ? '<button type="button" class="admin-tab-btn active" data-tab="review" role="tab" aria-selected="true" aria-controls="tab-review">Today</button>' : ''}
+      <button type="button" class="admin-tab-btn" data-tab="newsletter" role="tab" aria-selected="false">Weekly email</button>
+      <button type="button" class="admin-tab-btn" data-tab="calendar" role="tab" aria-selected="false">Calendar</button>
+      <button type="button" class="admin-tab-btn" data-tab="sources" role="tab" aria-selected="false">Feeds</button>
+      ${options?.instagram ? '<button type="button" class="admin-tab-btn" data-tab="instagram" role="tab" aria-selected="false" aria-controls="tab-instagram">Instagram<span> feeds</span></button>' : ''}
+      <button type="button" class="admin-tab-btn${options?.instagram ? '' : ' active'}" data-tab="pressroom" role="tab" aria-selected="${!options?.instagram}"${options?.instagram ? ' hidden' : ''}>Diagnostics</button>
     </nav>
 
-    <div id="tab-pressroom" class="tab-panel active">
+    ${options?.instagram ? REVIEW_QUEUE + renderInstagramPanel(options.instagram) : ''}
+
+    <div id="tab-pressroom" class="tab-panel${options?.instagram ? '' : ' active'}">
+    <div class="desk-head">
+      <h1>Edition diagnostics</h1>
+      <form method="POST" action="/api/admin" style="margin:0;display:inline-flex;gap:8px;align-items:center;" onsubmit="const b=this.querySelector('button');if(b){b.disabled=true;b.textContent='Extracting...';}">
+        <input type="hidden" name="refresh" value="1" />
+        ${activeDayOverride ? `<input type="hidden" name="daypart" value="${escapeHtml(activeDayOverride)}" />` : ''}
+        <label style="font-size:13px;display:inline-flex;align-items:center;gap:4px;color:var(--muted);cursor:pointer;" title="Also clear cached Cornwall Chronicle PDF digest and re-parse">
+          <input type="checkbox" name="refreshChronicle" value="1" /> +PDF
+        </label>
+        <button type="submit" class="btn btn-primary">&#x21bb; Re-extract and synthesize</button>
+      </form>
+    </div>
     ${
-      !storage.persistentInCloud
+      !local && !storage.persistentInCloud
         ? `<div class="notice-bar">
             <strong>History Store Notice:</strong> Running on local file fallback (<code>logs/dispatch-history.json</code> / <code>/tmp</code>). To persist history across serverless cold starts on Vercel, provision Upstash Redis (<code>UPSTASH_REDIS_REST_URL</code> + <code>UPSTASH_REDIS_REST_TOKEN</code>) or Vercel Blob (<code>BLOB_READ_WRITE_TOKEN</code>).
           </div>`
@@ -1631,11 +1664,11 @@ export function renderAdminHtml(
       <section class="section">
         <div class="section-header">
           <h2 class="section-title">
-            Community Calendar Curation
+            Calendar
             <span id="cal-total-badge" class="badge badge-muted">0 EVENTS</span>
           </h2>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            <button type="button" id="btn-run-ingest" class="btn btn-dark">&#x21bb; Run Weekly Ingestion</button>
+            <button type="button" id="btn-run-ingest" class="btn btn-dark">&#x21bb; Import events</button>
             <button type="button" id="btn-open-add-event" class="btn btn-primary">+ Add Event</button>
           </div>
         </div>
@@ -1644,6 +1677,10 @@ export function renderAdminHtml(
             <span id="cal-sources-summary-text">Loading followed feeds summary…</span>
             <button type="button" id="btn-jump-sources" class="btn-sm">Manage Followed Feeds &rarr;</button>
           </div>
+          <details id="cal-chronicle-notes" hidden>
+            <summary></summary>
+            <ul></ul>
+          </details>
           <div class="toolbar-row">
             <div style="display:flex;flex-wrap:wrap;gap:6px;" id="cal-filter-pills">
               <button type="button" class="pill-btn active" data-cal-filter="all">All</button>
@@ -1677,16 +1714,17 @@ export function renderAdminHtml(
 
     <!-- TAB 3: FOLLOWED FEEDS -->
     <div id="tab-sources" class="tab-panel">
-      <div id="src-toast" class="status-toast"></div>
+      <div id="src-toast" class="status-toast" role="status"></div>
       <section class="section">
         <div class="section-header">
           <h2 class="section-title">
-            Followed Feeds &amp; Social Accounts
-            <span id="src-total-badge" class="badge badge-muted">0 FEEDS</span>
+            Followed feeds
+            <span id="src-total-badge" class="badge badge-muted"></span>
           </h2>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            <button type="button" id="btn-src-run-ingest" class="btn btn-dark">&#x21bb; Ingest Enabled Feeds</button>
-            <button type="button" id="btn-open-add-feed" class="btn btn-primary">+ Add Feed</button>
+            ${options?.instagram ? `<a class="btn" href="${options.instagram.managed ? '/api/dispatch' : ''}/newsroom/instagram#directory">Local directory ↗</a>` : ''}
+            <button type="button" id="btn-src-run-ingest" class="btn btn-dark">&#x21bb; Import calendar events</button>
+            <button type="button" id="btn-open-add-feed" class="btn btn-primary">+ Add feed</button>
           </div>
         </div>
         <div class="section-body">
@@ -1699,22 +1737,28 @@ export function renderAdminHtml(
               <button type="button" class="pill-btn" data-src-filter="chronicle">Chronicle</button>
               <button type="button" class="pill-btn" data-src-filter="suppressed">Suppressed</button>
             </div>
-            <input id="src-search" class="filter-input" style="max-width:300px;" type="search" placeholder="Filter feeds by name, @handle, town…" />
+            <select id="src-policy" class="filter-input" aria-label="Filter by story policy">
+              <option value="">All policies</option>
+              <option value="local">Local</option>
+              <option value="regional">Regional</option>
+              <option value="monitor">Monitor only</option>
+            </select>
+            <input id="src-search" class="filter-input" style="max-width:300px;" aria-label="Search feeds" type="search" placeholder="Name, @handle or town" />
           </div>
+          <p id="feed-guidance" class="feed-guidance"><strong>Local</strong> stories can run automatically. <strong>Regional</strong> stories need a Cornwall connection and approval. <strong>Monitor only</strong> keeps posts for manual selection.</p>
           <div class="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Feed / Town</th>
-                  <th>Type</th>
-                  <th>Handle / URL</th>
-                  <th>Curation</th>
-                  <th>Status</th>
+                  <th>Feed</th>
+                  <th>Coverage</th>
+                  <th>Story policy</th>
+                  <th>Calendar events</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody id="src-table-body">
-                <tr><td colspan="6" style="color:var(--muted);font-family:var(--mono);font-size:12px;">Click "Followed Feeds" to load sources…</td></tr>
+                <tr><td colspan="5">Loading feeds…</td></tr>
               </tbody>
             </table>
           </div>
@@ -1722,65 +1766,7 @@ export function renderAdminHtml(
       </section>
     </div><!-- /#tab-sources -->
 
-    <!-- TAB 4: WEEKLY NEWSLETTER -->
-    <div id="tab-newsletter" class="tab-panel">
-      <div id="nl-toast" class="status-toast"></div>
-      <section class="section">
-        <div class="section-header">
-          <h2 class="section-title">
-            Weekly Community Newsletter
-            <span id="nl-status-badge" class="badge badge-muted">DRAFT</span>
-          </h2>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            <label style="font-family:var(--mono);font-size:12px;font-weight:700;">
-              Week:
-              <input id="nl-week-input" type="week" style="font-family:var(--mono);font-size:12px;padding:4px 8px;border:1.5px solid var(--border);margin-left:4px;" />
-            </label>
-            <button type="button" id="btn-nl-generate" class="btn btn-dark">&#x2728; Generate Draft</button>
-            <button type="button" id="btn-nl-save" class="btn btn-primary">Save Edits</button>
-            <button type="button" id="btn-nl-publish" class="btn btn-primary">Mark Published</button>
-          </div>
-        </div>
-        <div class="section-body">
-          <div class="two-col">
-            <div>
-              <div class="form-field" style="margin-bottom:12px;">
-                <label for="nl-subject">Email Subject</label>
-                <input id="nl-subject" type="text" placeholder="The Cornwall Dispatch — This Week in Cornwall" />
-              </div>
-              <div class="form-field" style="margin-bottom:12px;">
-                <label for="nl-intro">Editorial Intro Note</label>
-                <textarea id="nl-intro" rows="5" placeholder="Warm village opening note…"></textarea>
-              </div>
-              <div class="form-field">
-                <label>Included Events <span id="nl-included-count">0 selected</span></label>
-                <div id="nl-events-checklist" style="max-height:320px;overflow-y:auto;border:1.5px solid var(--border);padding:8px 10px;background:#faf8f3;">
-                  <div style="color:var(--muted);font-family:var(--mono);font-size:12px;">Generate or load a draft to select events.</div>
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <div class="toolbar-row" style="margin-bottom:8px;">
-                <div style="display:flex;gap:6px;flex-wrap:wrap;" id="nl-preview-tabs">
-                  <button type="button" class="pill-btn active" data-nl-view="preview">HTML Preview</button>
-                  <button type="button" class="pill-btn" data-nl-view="html">HTML Source</button>
-                  <button type="button" class="pill-btn" data-nl-view="md">Markdown</button>
-                  <button type="button" class="pill-btn" data-nl-view="txt">Plain Text</button>
-                </div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button type="button" class="btn-sm" id="copy-nl-html">Copy Email HTML</button>
-                  <button type="button" class="btn-sm" id="copy-nl-md">Copy Markdown</button>
-                  <button type="button" class="btn-sm" id="copy-nl-txt">Copy Plain Text</button>
-                </div>
-              </div>
-              <iframe id="nl-preview-iframe" class="nl-preview-frame" sandbox="allow-same-origin" title="Newsletter HTML preview"></iframe>
-              <pre id="nl-source-pre" style="display:none;min-height:460px;"></pre>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div><!-- /#tab-newsletter -->
+    ${WEEKLY_EDITOR}
   </main>
 
   <!-- ADD EVENT MODAL -->
@@ -1931,16 +1917,16 @@ export function renderAdminHtml(
   <div id="modal-add-feed" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="add-feed-title">
     <div class="modal-card">
       <div class="modal-head">
-        <h3 id="add-feed-title">+ Add Followed Feed</h3>
+        <h3 id="add-feed-title">Add a feed</h3>
         <button type="button" class="btn-sm" data-close-modal="modal-add-feed">Close</button>
       </div>
       <form id="form-add-feed" class="form-grid">
         <div class="form-field">
-          <label for="feed-name">Organization / Business Name</label>
+          <label for="feed-name">Organization or business</label>
           <input id="feed-name" name="name" type="text" required placeholder="e.g. The Local" />
         </div>
         <div class="form-field">
-          <label for="feed-type">Feed Type</label>
+          <label for="feed-type">Feed type</label>
           <select id="feed-type" name="type">
             <option value="instagram">Instagram</option>
             <option value="facebook">Facebook Page</option>
@@ -1949,11 +1935,11 @@ export function renderAdminHtml(
           </select>
         </div>
         <div class="form-field full">
-          <label for="feed-handle">Instagram @handle or Page/Website URL</label>
+          <label for="feed-handle">Instagram @handle or website address</label>
           <input id="feed-handle" name="handleOrUrl" type="text" required placeholder="@thelocaltheunion or https://..." />
         </div>
         <div class="form-field">
-          <label for="feed-town">Town / Village</label>
+          <label for="feed-town">Town or village</label>
           <input id="feed-town" name="town" type="text" value="Cornwall" placeholder="West Cornwall" />
         </div>
         <div class="form-field">
@@ -1969,17 +1955,25 @@ export function renderAdminHtml(
           </select>
         </div>
         <div class="form-field full">
+          <label for="feed-policy">Story policy</label>
+          <select id="feed-policy" name="policy">
+            <option value="local">Local · Eligible for automatic coverage</option>
+            <option value="regional">Regional · Review for a Cornwall connection</option>
+            <option value="monitor">Monitor only · Select posts manually</option>
+          </select>
+        </div>
+        <div class="form-field full">
           <label for="feed-notes">Notes (what they post)</label>
           <input id="feed-notes" name="notes" type="text" placeholder="Seasonal hours, pop-ups, live music…" />
         </div>
         <div class="form-field full">
           <label style="display:flex;gap:8px;align-items:center;cursor:pointer;text-transform:none;color:var(--ink);">
-            <input id="feed-auto-approve" name="autoApprove" type="checkbox" /> Auto-Approve events from this feed directly to What's Happening
+            <input id="feed-auto-approve" name="autoApprove" type="checkbox" /> Automatically approve calendar events from this local feed
           </label>
         </div>
         <div class="form-field full" style="flex-direction:row;justify-content:flex-end;gap:8px;margin-top:6px;">
           <button type="button" class="btn-sm" data-close-modal="modal-add-feed">Cancel</button>
-          <button type="submit" class="btn btn-dark">Save Feed</button>
+          <button type="submit" class="btn btn-dark">Save feed</button>
         </div>
       </form>
     </div>
@@ -1996,23 +1990,56 @@ export function renderAdminHtml(
           .replace(/'/g, '&#39;');
       }
 
+      const byId = id => document.getElementById(id);
+      function deskImage(path) {
+        return /^\\/api\\/dispatch\\/(?:editorial\\/)?photo\\/[a-f0-9]{64}$/.test(path) ? esc(path) : '';
+      }
+      function originalLink(value) {
+        if (!/^https?:\\/\\//i.test(value)) return '';
+        return '<a href="' + esc(value) + '" target="_blank" rel="noreferrer">Original source ↗</a>';
+      }
+      async function deskRequest(path, payload) {
+        const response = await fetch(path, payload ? {
+          method:'POST', headers:{'Content-Type':'application/json','X-Dispatch-Local':'1'}, body:JSON.stringify(payload)
+        } : {headers:{Accept:'application/json'}});
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result || result.ok === false) {
+          throw new Error(result?.error || 'Could not load the Pressroom. Please try again.');
+        }
+        return result;
+      }
+      ${REVIEW_QUEUE_SCRIPT}
+      ${WEEKLY_SCRIPT}
+      const weekly = weeklyEditor();
+      const review = reviewQueue();
+
       // 1. Tab Switching
       var tabBtns = Array.prototype.slice.call(document.querySelectorAll('.admin-tab-btn'));
       var tabPanels = {
+        review: byId('tab-review'),
         pressroom: document.getElementById('tab-pressroom'),
+        instagram: document.getElementById('tab-instagram'),
         calendar: document.getElementById('tab-calendar'),
         sources: document.getElementById('tab-sources'),
         newsletter: document.getElementById('tab-newsletter')
       };
       var calLoaded = false;
       var srcLoaded = false;
-      var nlLoaded = false;
       var followedFeeds = [];
       var calEvents = [];
       var calMeta = null;
+      var sourcesChanged = false;
 
       function switchTab(tabId) {
-        if (!tabPanels[tabId]) tabId = 'pressroom';
+        const tools = document.querySelector('.press-tools');
+        if (tools) tools.open = false;
+        if (!Object.hasOwn(tabPanels,tabId) || !tabPanels[tabId]) tabId = review ? 'review' : 'pressroom';
+        if (tabId === 'instagram' && sourcesChanged) {
+          // Rebuild coverage from the saved registry without re-running extraction.
+          history.replaceState(null, '', window.location.pathname + '#instagram');
+          window.location.reload();
+          return;
+        }
         tabBtns.forEach(function (b) {
           var active = b.getAttribute('data-tab') === tabId;
           b.classList.toggle('active', active);
@@ -2029,22 +2056,47 @@ export function renderAdminHtml(
           if (!srcLoaded) loadFollowedFeeds();
         }
         if (tabId === 'sources' && !srcLoaded) loadFollowedFeeds();
-        if (tabId === 'newsletter' && !nlLoaded) {
-          if (!calLoaded) loadCalendarEvents();
-          loadNewsletterDraft();
-        }
+        if (tabId === 'review') review.refresh();
+        if (tabId === 'newsletter') weekly.load();
       }
 
       tabBtns.forEach(function (b) {
         b.addEventListener('click', function () {
+          if (b.dataset.tab === 'review') review.today();
           switchTab(b.getAttribute('data-tab') || 'pressroom');
         });
       });
 
-      var initialTab = (new URLSearchParams(window.location.search)).get('tab')
-        || (window.location.hash || '').replace('#', '');
-      if (initialTab && tabPanels[initialTab]) {
-        switchTab(initialTab);
+      var initialTab = window.location.hash.slice(1) || (new URLSearchParams(window.location.search)).get('tab');
+      window.addEventListener('hashchange', function () {
+        var tabId = window.location.hash.slice(1);
+        if (Object.hasOwn(tabPanels, tabId) && tabPanels[tabId]) switchTab(tabId);
+      });
+
+      var igFilters = document.getElementById('ig-filters');
+      if (igFilters) {
+        var search = igFilters.querySelector('input');
+        var selects = igFilters.querySelectorAll('select');
+        function filterAccounts() {
+          var matches = 0;
+          var q = search.value.trim().toLowerCase();
+          document.querySelectorAll('#ig-accounts li').forEach(function (row) {
+            row.hidden = !row.textContent.toLowerCase().includes(q)
+              || (selects[0].value && row.dataset.area !== selects[0].value)
+              || (selects[1].value && row.dataset.result !== selects[1].value);
+            if (!row.hidden) matches++;
+          });
+          igFilters.querySelector('[role="status"]').textContent =
+            matches === 0 ? 'No matching accounts' : matches + (matches === 1 ? ' account' : ' accounts');
+        }
+        igFilters.addEventListener('input', filterAccounts);
+        document.getElementById('ig-manage').addEventListener('click', function () {
+          switchTab('sources');
+          srcSearch.value = '';
+          srcQuery = '';
+          srcPolicy.value = '';
+          document.querySelector('[data-src-filter="instagram"]').click();
+        });
       }
 
       // 2. Pressroom Filter & JSON Copy
@@ -2129,6 +2181,11 @@ export function renderAdminHtml(
           ? new Date(calMeta.lastIngestedAt).toLocaleString()
           : 'Not ingested yet';
         el.innerHTML = '<strong>Following:</strong> ' + webC + ' Websites &middot; ' + igC + ' Instagram &middot; ' + fbC + ' Facebook &nbsp;|&nbsp; <strong>Last Ingest:</strong> ' + esc(lastAt);
+        var notes = document.getElementById('cal-chronicle-notes');
+        var gaps = (calMeta?.errors || []).filter(function (note) { return /^chronicle /i.test(note); });
+        notes.hidden = !gaps.length;
+        notes.querySelector('summary').textContent = 'Review Cornwall Chronicle import (' + gaps.length + ')';
+        notes.querySelector('ul').innerHTML = gaps.map(function (note) { return '<li>' + esc(note) + '</li>'; }).join('');
       }
 
       function showCalToast(msg) {
@@ -2204,7 +2261,7 @@ export function renderAdminHtml(
             calMeta = data && data.meta ? data.meta : null;
             renderSourcesSummaryBar();
             renderCalendarTable();
-            renderNewsletterChecklist();
+            weekly.invalidate();
           })
           .catch(function (err) {
             if (calBody) {
@@ -2227,7 +2284,7 @@ export function renderAdminHtml(
             var item = updated.event || updated;
             calEvents = calEvents.map(function (e) { return e.id === id ? Object.assign({}, e, item) : e; });
             renderCalendarTable();
-            renderNewsletterChecklist();
+            weekly.invalidate();
           })
           .catch(function (err) {
             showCalToast('Update failed: ' + err.message);
@@ -2302,7 +2359,7 @@ export function renderAdminHtml(
       var ingestBtn = document.getElementById('btn-run-ingest');
       if (ingestBtn) {
         ingestBtn.addEventListener('click', function () {
-          runCalendarIngestion(ingestBtn, '↻ Run Weekly Ingestion', showCalToast);
+          runCalendarIngestion(ingestBtn, '↻ Import events', showCalToast);
         });
       }
 
@@ -2312,6 +2369,9 @@ export function renderAdminHtml(
       var srcToast = document.getElementById('src-toast');
       var srcBody = document.getElementById('src-table-body');
       var srcTotalBadge = document.getElementById('src-total-badge');
+      var srcPolicy = document.getElementById('src-policy');
+      srcPolicy.value = new URLSearchParams(location.search).get('policy') || '';
+      srcPolicy.addEventListener('change', renderFollowedFeedsTable);
 
       function showSrcToast(msg) {
         if (!srcToast) return;
@@ -2324,6 +2384,7 @@ export function renderAdminHtml(
         renderSourcesSummaryBar();
         if (!srcBody) return;
         var filtered = followedFeeds.filter(function (f) {
+          if (srcPolicy.value && srcPolicy.value !== f.policy) return false;
           if (srcFilter === 'suppressed' && f.enabled) return false;
           if (srcFilter !== 'all' && srcFilter !== 'suppressed' && f.type !== srcFilter) return false;
           if (srcQuery) {
@@ -2335,37 +2396,35 @@ export function renderAdminHtml(
 
         if (srcTotalBadge) {
           var enabledCount = followedFeeds.filter(function (f) { return f.enabled; }).length;
-          srcTotalBadge.textContent = enabledCount + ' / ' + followedFeeds.length + ' ACTIVE';
+          srcTotalBadge.textContent = enabledCount + ' of ' + followedFeeds.length + ' enabled';
         }
 
         if (filtered.length === 0) {
-          srcBody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);font-family:var(--mono);font-size:12px;">No followed feeds match this filter.</td></tr>';
+          srcBody.innerHTML = '<tr><td colspan="5">No followed feeds match this filter.</td></tr>';
           return;
         }
 
         srcBody.innerHTML = filtered.map(function (f) {
-          var typeCls = f.type === 'chronicle' ? 'badge-ink' : f.type === 'website' ? 'badge-ok' : 'badge-accent';
-          var statusBadge = f.enabled
-            ? '<span class="badge badge-ok">ACTIVE</span>'
-            : '<span class="badge badge-alert">SUPPRESSED</span>';
-          var curationBadge = f.autoApprove
-            ? '<span class="badge badge-ink">AUTO-APPROVE</span>'
-            : '<span class="badge badge-muted">REVIEW QUEUE</span>';
-          var lastInfo = f.lastCheckedAt
-            ? '<div style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:3px;">Checked · ' + (f.lastFoundCount || 0) + ' hits</div>'
-            : '';
+          var policy = f.policy || 'local';
+          var id = esc(f.id);
+          var policyChoices = Array.from(srcPolicy.options).slice(1).map(function (option) {
+            return '<option value="' + option.value + '"' + (option.value === policy ? ' selected' : '') + '>' + option.textContent + '</option>';
+          }).join('');
+          var calendar = policy === 'monitor' ? 'No import' : policy === 'regional' ? 'Review required' :
+            '<label><input type="checkbox" data-src-act="toggle-auto" data-id="' + id + '" ' +
+              (f.autoApprove ? 'checked ' : '') + 'aria-label="Auto-approve events from ' + esc(f.name) + '"> Auto-approve</label>';
+          var link = /^https?:/i.test(f.url) ? '<a href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer">' + esc(f.handleOrUrl) + '</a>' : esc(f.handleOrUrl);
+          var status = f.enabled ? '' : '<strong class="badge badge-alert">Suppressed</strong> ';
 
-          return '<tr data-feed-id="' + esc(f.id) + '">' +
-            '<td><strong>' + esc(f.name) + '</strong><div style="font-size:12px;color:var(--muted);">' + esc(f.town) + (f.notes ? ' · ' + esc(f.notes) : '') + '</div></td>' +
-            '<td><span class="badge ' + typeCls + '">' + esc(f.type).toUpperCase() + '</span>' + lastInfo + '</td>' +
-            '<td style="font-family:var(--mono);font-size:12px;"><a href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:underline;">' + esc(f.handleOrUrl) + '</a></td>' +
-            '<td>' + curationBadge + '</td>' +
-            '<td>' + statusBadge + '</td>' +
-            '<td style="white-space:nowrap;">' +
+          return '<tr data-feed-id="' + id + '">' +
+            '<td data-label="Feed">' + status + '<strong>' + esc(f.name) + '</strong><div style="overflow-wrap:anywhere">' + link + '</div></td>' +
+            '<td data-label="Coverage">' + esc(f.town) + ' · ' + esc(f.type) + (f.notes ? '<div class="feed-notes">' + esc(f.notes) + '</div>' : '') + '</td>' +
+            '<td data-label="Story policy"><select class="feed-policy" aria-label="Story policy for ' + esc(f.name) + '" data-id="' + id + '">' + policyChoices + '</select></td>' +
+            '<td data-label="Calendar events">' + calendar + '</td>' +
+            '<td data-label="Actions">' +
               '<div style="display:flex;flex-wrap:wrap;gap:4px;">' +
-                '<button type="button" class="btn-sm ' + (f.enabled ? 'btn-hide' : 'btn-approve') + '" data-src-act="toggle-enabled" data-id="' + esc(f.id) + '">' + (f.enabled ? 'Suppress' : 'Enable') + '</button>' +
-                '<button type="button" class="btn-sm" data-src-act="toggle-auto" data-id="' + esc(f.id) + '">' + (f.autoApprove ? 'Require Review' : 'Auto-Approve') + '</button>' +
-                '<button type="button" class="btn-sm btn-hide" data-src-act="delete" data-id="' + esc(f.id) + '">Delete</button>' +
+                '<button type="button" class="btn-sm" data-src-act="toggle-enabled" data-id="' + id + '">' + (f.enabled ? 'Suppress' : 'Enable') + '</button>' +
+                '<button type="button" class="btn-sm btn-hide" data-src-act="delete" data-id="' + id + '">Delete</button>' +
               '</div>' +
             '</td>' +
           '</tr>';
@@ -2385,12 +2444,17 @@ export function renderAdminHtml(
           })
           .catch(function (err) {
             if (srcBody) {
-              srcBody.innerHTML = '<tr><td colspan="6" style="color:var(--alert);font-family:var(--mono);font-size:12px;">Could not load /api/sources (' + esc(err.message) + ').</td></tr>';
+              srcBody.innerHTML = '<tr><td colspan="5">Could not load sources (' + esc(err.message) + ').</td></tr>';
             }
           });
       }
 
       if (srcBody) {
+        srcBody.addEventListener('change', function (e) {
+          if (!e.target.matches('.feed-policy')) return;
+          e.target.disabled = true;
+          patchFeed(e.target.dataset.id, { policy: e.target.value });
+        });
         srcBody.addEventListener('click', function (e) {
           var btn = e.target && e.target.closest ? e.target.closest('[data-src-act]') : null;
           if (!btn) return;
@@ -2398,16 +2462,18 @@ export function renderAdminHtml(
           var act = btn.getAttribute('data-src-act');
           var feed = followedFeeds.find(function (x) { return x.id === id; });
           if (!feed) return;
+          btn.disabled = true;
 
           if (act === 'delete') {
             fetch('/api/sources?id=' + encodeURIComponent(id), { method: 'DELETE' })
               .then(function (r) {
                 if (!r.ok) throw new Error('HTTP ' + r.status);
+                sourcesChanged = true; weekly.invalidate();
                 followedFeeds = followedFeeds.filter(function (x) { return x.id !== id; });
                 renderFollowedFeedsTable();
                 showSrcToast('Removed feed.');
               })
-              .catch(function (err) { showSrcToast('Delete failed: ' + err.message); });
+              .catch(function (err) { btn.disabled = false; showSrcToast('Delete failed: ' + err.message); });
             return;
           }
 
@@ -2415,22 +2481,28 @@ export function renderAdminHtml(
             ? { enabled: !feed.enabled }
             : { autoApprove: !feed.autoApprove };
 
-          fetch('/api/sources?id=' + encodeURIComponent(id), {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(patch)
-          })
-            .then(function (r) {
-              if (!r.ok) throw new Error('HTTP ' + r.status);
-              return r.json();
-            })
-            .then(function (res) {
-              var updated = res.feed || res;
-              followedFeeds = followedFeeds.map(function (x) { return x.id === id ? Object.assign({}, x, updated) : x; });
-              renderFollowedFeedsTable();
-            })
-            .catch(function (err) { showSrcToast('Update failed: ' + err.message); });
+          patchFeed(id, patch);
         });
+      }
+
+      function patchFeed(id, patch) {
+        fetch('/api/sources?id=' + encodeURIComponent(id), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch)
+        })
+          .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          })
+          .then(function (res) {
+            var updated = res.feed || res;
+            sourcesChanged = true; weekly.invalidate();
+            followedFeeds = followedFeeds.map(function (x) { return x.id === id ? Object.assign({}, x, updated) : x; });
+            renderFollowedFeedsTable();
+            showSrcToast(updated.name + ' updated.');
+          })
+          .catch(function (err) { renderFollowedFeedsTable(); showSrcToast('Update failed: ' + err.message); });
       }
 
       document.querySelectorAll('[data-src-filter]').forEach(function (btn) {
@@ -2454,13 +2526,19 @@ export function renderAdminHtml(
       var srcIngestBtn = document.getElementById('btn-src-run-ingest');
       if (srcIngestBtn) {
         srcIngestBtn.addEventListener('click', function () {
-          runCalendarIngestion(srcIngestBtn, '↻ Ingest Enabled Feeds', showSrcToast);
+          runCalendarIngestion(srcIngestBtn, '↻ Import calendar events', showSrcToast);
         });
       }
 
       var openAddFeedBtn = document.getElementById('btn-open-add-feed');
       var addFeedModal = document.getElementById('modal-add-feed');
       var addFeedForm = document.getElementById('form-add-feed');
+      var feedPolicy = document.getElementById('feed-policy');
+      var feedAuto = document.getElementById('feed-auto-approve');
+      feedPolicy.addEventListener('change', function () {
+        feedAuto.disabled = feedPolicy.value !== 'local';
+        if (feedAuto.disabled) feedAuto.checked = false;
+      });
       if (openAddFeedBtn && addFeedModal) {
         openAddFeedBtn.addEventListener('click', function () { addFeedModal.classList.add('open'); });
       }
@@ -2474,7 +2552,8 @@ export function renderAdminHtml(
             town: document.getElementById('feed-town').value.trim() || 'Cornwall',
             category: document.getElementById('feed-category').value,
             notes: document.getElementById('feed-notes').value.trim(),
-            autoApprove: document.getElementById('feed-auto-approve').checked
+            policy: feedPolicy.value,
+            autoApprove: feedAuto.checked
           };
           fetch('/api/sources', {
             method: 'POST',
@@ -2487,6 +2566,8 @@ export function renderAdminHtml(
             })
             .then(function () {
               addFeedForm.reset();
+              feedAuto.disabled = false;
+              sourcesChanged = true; weekly.invalidate();
               if (addFeedModal) addFeedModal.classList.remove('open');
               showSrcToast('Feed saved.');
               loadFollowedFeeds();
@@ -2604,6 +2685,7 @@ export function renderAdminHtml(
               calEvents = calEvents.filter(function (e) { return e.id !== id; });
               renderCalendarTable();
               if (editModal) editModal.classList.remove('open');
+              weekly.invalidate();
               showCalToast('Event deleted.');
             })
             .catch(function (err) {
@@ -2612,177 +2694,12 @@ export function renderAdminHtml(
         });
       }
 
-      // 5. Weekly Newsletter Tab
-      var nlDraft = null;
-      var nlViewMode = 'preview';
-      var nlWeekInput = document.getElementById('nl-week-input');
-      var nlSubject = document.getElementById('nl-subject');
-      var nlIntro = document.getElementById('nl-intro');
-      var nlChecklist = document.getElementById('nl-events-checklist');
-      var nlIframe = document.getElementById('nl-preview-iframe');
-      var nlSourcePre = document.getElementById('nl-source-pre');
-      var nlStatusBadge = document.getElementById('nl-status-badge');
-      var nlToast = document.getElementById('nl-toast');
-
-      function getCurrentIsoWeek() {
-        var now = new Date();
-        var d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-        var dayNum = d.getUTCDay() || 7;
-        d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-        var yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-        var weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
-        return d.getUTCFullYear() + '-W' + (weekNo < 10 ? '0' + weekNo : weekNo);
-      }
-
-      if (nlWeekInput && !nlWeekInput.value) {
-        nlWeekInput.value = getCurrentIsoWeek();
-      }
-
-      function showNlToast(msg) {
-        if (!nlToast) return;
-        nlToast.textContent = msg;
-        nlToast.classList.add('visible');
-        setTimeout(function () { nlToast.classList.remove('visible'); }, 4000);
-      }
-
-      function renderNewsletterChecklist() {
-        if (!nlChecklist) return;
-        var approved = calEvents.filter(function (e) { return e.status === 'approved'; });
-        if (approved.length === 0) {
-          nlChecklist.innerHTML = '<div style="color:var(--muted);font-family:var(--mono);font-size:12px;">No approved calendar events loaded yet.</div>';
-          return;
-        }
-        var includedSet = new Set((nlDraft && nlDraft.includedEventIds) || []);
-        nlChecklist.innerHTML = approved.map(function (ev) {
-          var checked = includedSet.size === 0 || includedSet.has(ev.id) ? 'checked' : '';
-          return '<label style="display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid #e5e0d4;cursor:pointer;font-size:13px;">' +
-            '<input type="checkbox" class="nl-ev-cb" value="' + esc(ev.id) + '" ' + checked + ' style="margin-top:3px;" />' +
-            '<span><strong>' + esc(ev.title) + '</strong> <span style="font-family:var(--mono);font-size:11px;color:var(--muted);">(' + esc(ev.date) + ' · ' + esc(ev.location) + ')</span></span>' +
-          '</label>';
-        }).join('');
-        updateIncludedCount();
-      }
-
-      function updateIncludedCount() {
-        var countEl = document.getElementById('nl-included-count');
-        var checked = document.querySelectorAll('.nl-ev-cb:checked').length;
-        if (countEl) countEl.textContent = checked + ' selected';
-      }
-      if (nlChecklist) {
-        nlChecklist.addEventListener('change', updateIncludedCount);
-      }
-
-      function renderNewsletterPreview() {
-        if (!nlDraft) return;
-        if (nlStatusBadge) {
-          nlStatusBadge.textContent = (nlDraft.status || 'draft').toUpperCase();
-          nlStatusBadge.className = 'badge ' + (nlDraft.status === 'published' ? 'badge-ok' : 'badge-warn');
-        }
-        if (nlViewMode === 'preview') {
-          if (nlIframe) {
-            nlIframe.style.display = 'block';
-            nlIframe.srcdoc = nlDraft.html || '<p style="font-family:sans-serif;padding:16px;">No HTML generated yet.</p>';
-          }
-          if (nlSourcePre) nlSourcePre.style.display = 'none';
-        } else {
-          if (nlIframe) nlIframe.style.display = 'none';
-          if (nlSourcePre) {
-            nlSourcePre.style.display = 'block';
-            nlSourcePre.textContent = nlViewMode === 'html'
-              ? (nlDraft.html || '')
-              : nlViewMode === 'md'
-                ? (nlDraft.markdown || '')
-                : (nlDraft.plainText || '');
-          }
-        }
-      }
-
-      function applyNewsletterDraft(draft) {
-        nlDraft = draft;
-        if (nlSubject && draft.subject) nlSubject.value = draft.subject;
-        if (nlIntro && draft.introNote != null) nlIntro.value = draft.introNote;
-        renderNewsletterChecklist();
-        renderNewsletterPreview();
-      }
-
-      function loadNewsletterDraft() {
-        nlLoaded = true;
-        var week = (nlWeekInput && nlWeekInput.value) || getCurrentIsoWeek();
-        fetch('/api/newsletter?week=' + encodeURIComponent(week), { headers: { Accept: 'application/json' } })
-          .then(function (r) {
-            if (r.status === 404) return null;
-            if (!r.ok) throw new Error('HTTP ' + r.status);
-            return r.json();
-          })
-          .then(function (data) {
-            if (data) applyNewsletterDraft(data.draft || data);
-          })
-          .catch(function (err) {
-            showNlToast('Could not load draft: ' + err.message);
-          });
-      }
-
-      function postNewsletter(action) {
-        var weekId = (nlWeekInput && nlWeekInput.value) || getCurrentIsoWeek();
-        var includedIds = Array.prototype.slice.call(document.querySelectorAll('.nl-ev-cb:checked')).map(function (cb) { return cb.value; });
-        return fetch('/api/newsletter', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            weekId: weekId,
-            action: action,
-            subject: nlSubject ? nlSubject.value : undefined,
-            introNote: nlIntro ? nlIntro.value : undefined,
-            includedEventIds: includedIds
-          })
-        })
-          .then(function (r) {
-            if (!r.ok) throw new Error('HTTP ' + r.status);
-            return r.json();
-          })
-          .then(function (data) {
-            applyNewsletterDraft(data.draft || data);
-            showNlToast(action === 'generate' ? 'Draft generated.' : action === 'publish' ? 'Newsletter marked published.' : 'Draft saved.');
-          })
-          .catch(function (err) {
-            showNlToast('Newsletter action failed: ' + err.message);
-          });
-      }
-
-      var btnGen = document.getElementById('btn-nl-generate');
-      var btnSave = document.getElementById('btn-nl-save');
-      var btnPub = document.getElementById('btn-nl-publish');
-      if (btnGen) btnGen.addEventListener('click', function () { postNewsletter('generate'); });
-      if (btnSave) btnSave.addEventListener('click', function () { postNewsletter('save'); });
-      if (btnPub) btnPub.addEventListener('click', function () { postNewsletter('publish'); });
-      if (nlWeekInput) nlWeekInput.addEventListener('change', loadNewsletterDraft);
-
-      document.querySelectorAll('[data-nl-view]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          nlViewMode = btn.getAttribute('data-nl-view') || 'preview';
-          document.querySelectorAll('[data-nl-view]').forEach(function (b) {
-            b.classList.toggle('active', b === btn);
-          });
-          renderNewsletterPreview();
-        });
-      });
-
-      function bindCopy(btnId, field) {
-        var b = document.getElementById(btnId);
-        if (!b) return;
-        b.addEventListener('click', function () {
-          var text = (nlDraft && nlDraft[field]) || '';
-          if (!text) { showNlToast('Generate a draft first.'); return; }
-          navigator.clipboard.writeText(text).then(function () {
-            var orig = b.textContent;
-            b.textContent = 'Copied!';
-            setTimeout(function () { b.textContent = orig; }, 1600);
-          });
-        });
-      }
-      bindCopy('copy-nl-html', 'html');
-      bindCopy('copy-nl-md', 'markdown');
-      bindCopy('copy-nl-txt', 'plainText');
+      // Install handlers and references before opening deep-linked tabs.
+      const initial = initialTab || (location.search.includes('daypart=') ? 'pressroom' : '');
+      if (initial && !Object.hasOwn(tabPanels,initial) && byId(initial)) {
+        switchTab('pressroom');
+        byId(initial).scrollIntoView();
+      } else switchTab(initial);
     })();
   </script>
 </body>

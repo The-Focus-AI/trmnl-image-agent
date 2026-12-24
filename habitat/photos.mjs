@@ -1,3 +1,6 @@
+import { dispatchWordmark } from '../src/render/dispatch-wordmark.ts';
+import { PAPER_TYPE } from '../src/render/notebook.ts';
+import { DISPATCH_NAME } from '../src/brand.ts';
 import { LEDGER_CSS_VARS, sanitizeLedgerText } from '../src/design/ledger-tokens.ts';
 import { escapeHtml, renderCoveredBridgeEmblemSvg } from '../src/render/svg.ts';
 import { socialDirectory } from './social-directory.mjs';
@@ -127,17 +130,18 @@ export async function photos(dir, feeds, report, managed = false, options = {}) 
 <html lang="en"><head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
-  <title>Instagram review | The Cornwall Dispatch</title>
-  <style>${LEDGER_CSS_VARS}${styles}</style>
+  <title>Instagram review | ${DISPATCH_NAME}</title>
+  <style>${LEDGER_CSS_VARS}${styles}${PAPER_TYPE}</style>
 </head><body>
   <header>
     <div class="mast">
       <div><span aria-hidden="true">${renderCoveredBridgeEmblemSvg(58, 24)}</span>Cornwall, CT</div>
-      <a class="wordmark" href="/whats-on">The Cornwall Dispatch</a>
+      <a class="wordmark" href="/whats-on">${dispatchWordmark()}</a>
       <span>${managed ? 'Newsroom' : 'Local newsroom'}</span>
     </div>
     <nav aria-label="Newsroom">
-      <a href="${review}">Story review</a><a href="${review}/instagram" aria-current="page">Instagram</a>
+      <a href="${review}">Source reports</a><a href="${review}/instagram" aria-current="page">Instagram</a>
+      ${options.edit ? `<a href="${managed ? '/api/admin' : '/admin'}#instagram">Instagram feeds</a><a href="${managed ? '/api/admin' : '/admin'}#review">Today’s Dispatch</a>` : ''}
       <a href="/shell/">Habitat shell ↗</a>
     </nav>
   </header>
@@ -164,6 +168,14 @@ export async function photos(dir, feeds, report, managed = false, options = {}) 
 
 const controls = `
   const search = document.getElementById('find-feed');
+  function revealDirectory() {
+    if (location.hash !== '#directory') return;
+    const directory = document.getElementById('directory');
+    directory.open = true;
+    directory.scrollIntoView();
+  }
+  revealDirectory();
+  window.addEventListener('hashchange', revealDirectory);
   search.addEventListener('input', () => {
     let matches = 0;
     for (const item of document.querySelectorAll('#directory li')) {
@@ -222,7 +234,9 @@ const styles = `
   .mast>div,nav,.byline { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
   .mast>span { text-align:right; color:var(--ledger-muted) }
   .mast svg { display:block }
-  .wordmark { color:inherit; font:700 clamp(2.5rem,5.2vw,4.1rem)/.95 var(--ledger-serif); letter-spacing:-.03em; text-align:center; text-decoration:none }
+  :root { --ledger-serif:Georgia, serif; --ledger-accent-hover:#10267e }
+  .wordmark { display:block; width:160px; max-width:100%; margin:auto; color:inherit }
+  .wordmark svg { display:block; width:100% }
   nav { border-bottom:1px solid var(--ledger-rule); gap:0 20px }
   nav a { color:inherit; padding:12px 0; text-decoration:none; font-size:var(--text-sm) }
   nav a:last-child { margin-left:auto; color:var(--ledger-accent) }

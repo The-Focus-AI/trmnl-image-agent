@@ -47,8 +47,11 @@ for (const anchor of anchors) {
   assert.match(article, /class="reader-source"><a href="https:\/\/[^"]+"[^>]*><span>Read original/, anchor);
 }
 const current = await (await get('/api/dispatch/edition')).json();
-const lead = 's' + Date.parse(current.generatedAt).toString(36);
-assert(anchors.includes(lead) && home.includes('href="/whats-on#' + lead + '"'));
+const lead = current.storyAnchors === undefined
+  ? 's' + Date.parse(current.generatedAt).toString(36)
+  : current.storyAnchors[0] ?? 'calendar';
+assert(lead === 'calendar' || anchors.includes(lead));
+assert(home.includes('class="headline" href="/whats-on#' + lead + '"'));
 const raw = await get('/dispatch');
 assert(raw.headers.has('x-dispatch-archetype'));
 assert(!(await raw.text()).includes('class="preview-toolbar"'));
@@ -63,8 +66,12 @@ for (const archetype of ['broadsheet', 'poster', 'almanac', 'dispatch', 'handbil
     assert(poster.includes('/whats-on#' + lead));
   }
 }
+const admin = await (await get('/admin')).text();
+assert(admin.includes('id="tab-review" class="tab-panel active"') && admin.includes('id="tab-newsletter"'));
+const queue = await (await get('/api/dispatch/editorial')).json();
+assert(Array.isArray(queue.stories) && Array.isArray(queue.photos));
 const newsroom = await (await get('/newsroom')).text();
-assert(newsroom.includes('Story review') && newsroom.includes('href="/dispatch?frame=1"'));
+assert(newsroom.includes('Source reports') && newsroom.includes('href="/dispatch?frame=1"'));
 assert(newsroom.includes('href="/newsroom/instagram"'));
 const gallery = await (await get('/newsroom/instagram')).text();
 assert(gallery.includes('Instagram') && gallery.includes('@cornwallmarket'));

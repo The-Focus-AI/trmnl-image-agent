@@ -1,4 +1,4 @@
-# Testing and Verification — The Cornwall Dispatch
+# Testing and Verification — The Cornwall Market Dispatch
 
 This document records the active verification checks, preview verification steps, layout/latency thresholds, release sign-off gates, and alerting status per `handbook/release.md` and `recipes/ci.md`.
 

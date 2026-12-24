@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createDefaultFollowedFeeds } from '../calendar/default-sources.js';
+import { markManagedEditor } from '../managed-access.js';
 import type { AdminDataPayload, DispatchHistoryEntry, FullDataView } from '../types.js';
 
 function makeFixtureFullView(): FullDataView {
@@ -369,6 +373,69 @@ describe('/admin page, /api/admin JSON, and persistent cloud history', () => {
     expect(json.currentView.parallel.extract.results[0]?.url).toBe(
       'https://cornwalllibrary.org/',
     );
+  });
+
+  it('shows only authenticated Habitat editors the saved Instagram feeds, outcomes and local coverage', async ({ onTestFinished }) => {
+    await mkdir('logs/habitat', { recursive: true });
+    const dir = await mkdtemp('logs/habitat/test-admin-');
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
+    process.env.CORNWALL_LOCAL_DIR = dir;
+    process.env.NODE_ENV = 'production';
+    process.env.ADMIN_SECRET = '';
+    const ig = createDefaultFollowedFeeds().filter(f => f.type === 'instagram');
+    const sources = ['Cornwall', 'Cornwall Bridge', 'West Cornwall', 'Kent', 'Cornwall', 'Cornwall'].map((town, i) => ({
+      ...ig[i], town, enabled: i !== 4, lastFoundCount: 117,
+    }));
+    sources[0].name = 'Town <script>bad()</script>';
+    const checks = ['ok', 'ok', 'empty', 'skipped', 'ok'].map((status, i) => ({
+      sourceId: sources[i].id, status, count: status === 'ok' ? 2 : 0,
+    }));
+    await writeFile(join(dir, 'calendar-state.json'), JSON.stringify({ sources }));
+    await writeFile(join(dir, 'active.json'), JSON.stringify({ report: { checks } }));
+    await writeFile(join(dir, 'instagram-check.json'), JSON.stringify({
+      checkedAt: '2026-12-23T15:42:00.000Z',
+      checks: [{ sourceId: sources[0].id, status: 'error', count: 0, detail: 'Check <profile>' }],
+    }));
+    const request = new Request('https://worker.example/api/admin', {
+      headers: { 'x-gaia-agent-access': 'editor', 'x-gaia-surface': 'shell' },
+    });
+    const denied = await handleAdminGet(request);
+    expect(denied.status).toBe(401);
+    expect(await denied.text()).not.toContain('@cornwallmarket');
+    markManagedEditor(request);
+    const response = await handleAdminGet(request);
+    const html = await response.text();
+    expect(html).toContain('data-tab="review" role="tab" aria-selected="true"');
+    expect(html).toContain('id="tab-review" class="tab-panel active"');
+    expect(html).toContain('<h1>Today’s Dispatch</h1>');
+    expect(html).toContain('id="story-desk" hidden');
+    expect(html).toContain('hidden id="today-review"');
+    expect(html).toContain('<label for="nl-intro">A note from the Market</label>');
+    expect(html).toContain('<details id="nl-extras">');
+    expect(html).toContain('id="nl-summary"');
+    expect(html).toContain('id="review-policy"');
+    for (const kind of ['stories', 'photos', 'events']) expect(html).toContain('data-kind="' + kind + '"');
+    const script = html.match(/<script>([\s\S]+?)<\/script>/)?.[1];
+    expect(script).toBeTruthy();
+    expect(() => new Function(script!)).not.toThrow();
+    expect(html).toContain('data-tab="instagram"');
+    expect(html).toContain('href="/api/dispatch/newsroom/instagram"');
+    expect(html).toContain('href="/api/dispatch/newsroom/instagram#directory"');
+    expect(html).toContain('4 local feeds enabled · 1 returned posts');
+    expect(html).toContain('1 in other towns · 1 disabled');
+    expect(html).toContain('Last Apify check Dec 23, 2026, 10:42 AM EST');
+    expect(html).toContain('No active local Instagram feeds for');
+    expect(html).toContain('Earlier check');
+    expect(html).toContain('Town &lt;script&gt;bad()&lt;/script&gt;');
+    expect(html).toContain('Check &lt;profile&gt;');
+    for (const outcome of ['With posts', 'Failed', 'No posts', 'Skipped', 'Disabled', 'Not checked']) {
+      expect(html).toContain('data-result="' + outcome + '"');
+    }
+    expect(html).not.toContain('117 posts');
+    expect(html).not.toContain('@houseofbooksct');
+    process.env.NODE_ENV = 'development';
+    const local = await handleAdminGet(new Request('http://localhost/admin'));
+    expect(await local.text()).toContain('href="/newsroom/instagram"');
   });
 
   it('triggers forced refresh and redirects with 303 on POST /api/admin', async () => {

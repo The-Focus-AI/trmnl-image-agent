@@ -6,8 +6,8 @@ import { dirname, resolve } from 'node:path';
 import { renderSVG } from 'uqr';
 
 // The old host can still be passed to capture. Even a loopback candidate
-// must embed the direct public Gaia address in every QR code.
-const production = 'https://cornwall-market.gaia.thefocus.ai';
+// must embed the public Market address in every QR code.
+const production = 'https://cornwallmarket.com';
 const baseline = resolve('logs/habitat/cutover-before.json');
 const [mode, origin = production, option] = process.argv.slice(2);
 assert(['capture', 'verify'].includes(mode) && (option === undefined || mode === 'verify' && option === '--baseline-only'),
@@ -94,8 +94,6 @@ if (mode === 'capture') {
 async function verifySurfaces() {
   const generated = reader.headers.get('x-dispatch-generated');
   assert(generated && Number.isFinite(Date.parse(generated)), 'Missing reader edition');
-  const lead = anchor(generated);
-  assert(current.has(lead) && html.includes('read-more" href="#' + lead + '"'), 'Reader lead differs from edition');
   assert(reader.headers.get('cache-control')?.includes('no-store'), 'Reader caching can strand new QR targets');
   function check(res, path) {
     assert.equal(res.headers.get('x-dispatch-source'), 'habitat', 'Expected Habitat on ' + path);
@@ -113,7 +111,17 @@ async function verifySurfaces() {
   }
   const [state, page, root] = await Promise.all([json('/api/state'), json('/whats-on?format=json'), get('/')]);
   assert.equal(state.generatedAt, generated);
-  assert.equal(page.fullView?.edition?.generatedAt ?? page.edition?.generatedAt, generated);
+  const edition = page.fullView?.edition ?? page.edition;
+  assert.equal(edition?.generatedAt, generated);
+  assert.deepEqual(state.storyAnchors, edition.storyAnchors, 'Reader and display disagree on reviewed stories');
+  const lead = state.storyAnchors === undefined ? anchor(generated) : state.storyAnchors[0] ?? 'calendar';
+  if (lead !== 'calendar') {
+    assert(current.has(lead), 'Missing destination for the reviewed lead');
+    assert.equal(current.get(lead).headline, state.leadStory.headline, 'Lead QR points to a different article');
+  } else {
+    assert.deepEqual(state.storyAnchors, [], 'Calendar fallback requires an empty selection');
+  }
+  assert(html.includes('read-more" href="#' + lead + '"'), 'Reader lead differs from edition');
   assert(Array.isArray(page.events) && page.events.every(ev => !ev.status || ev.status === 'approved'));
   check(root, '/');
   const home = await root.text();

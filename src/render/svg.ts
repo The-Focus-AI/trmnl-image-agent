@@ -23,7 +23,7 @@ export function renderHourlyChartSvg(
   if (pts.length < 2) {
     return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
       <rect x="1.5" y="1.5" width="${width - 3}" height="${height - 3}" fill="#fff" stroke="#000" stroke-width="2.5"/>
-      <text x="${width / 2}" y="${height / 2 + 6}" text-anchor="middle" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="16" fill="#000">FORECAST CURVE UPDATING</text>
+      <text x="${width / 2}" y="${height / 2 + 6}" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="16" fill="#000">FORECAST CURVE UPDATING</text>
     </svg>`;
   }
 
@@ -72,7 +72,7 @@ export function renderHourlyChartSvg(
     .map((p, i) => {
       if (i % 3 !== 0 && i !== pts.length - 1) return '';
       if (i === pts.length - 1 && (pts.length - 1) % 3 === 1) return '';
-      return `<text x="${xAt(i).toFixed(1)}" y="${height - 6}" text-anchor="middle" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="14" fill="#000">${escapeHtml(p.hourLabel)}</text>`;
+      return `<text x="${xAt(i).toFixed(1)}" y="${height - 6}" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="14" fill="#000">${escapeHtml(p.hourLabel)}</text>`;
     })
     .join('\n');
 
@@ -96,10 +96,10 @@ export function renderHourlyChartSvg(
 
   const callouts = [
     `<rect x="${(maxX - 22).toFixed(1)}" y="${(maxY - 15).toFixed(1)}" width="44" height="19" rx="3" fill="#000"/>`,
-    `<text x="${maxX.toFixed(1)}" y="${(maxY - 1).toFixed(1)}" text-anchor="middle" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="14" fill="#fff">${pts[maxIdx].tempF}°</text>`,
+    `<text x="${maxX.toFixed(1)}" y="${(maxY - 1).toFixed(1)}" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="14" fill="#fff">${pts[maxIdx].tempF}°</text>`,
     showMinCallout
       ? `<rect x="${(minX - 21).toFixed(1)}" y="${(minY - 15).toFixed(1)}" width="42" height="19" fill="#fff" stroke="#000" stroke-width="2.5"/>
-         <text x="${minX.toFixed(1)}" y="${(minY - 1).toFixed(1)}" text-anchor="middle" font-family="'IBM Plex Mono', monospace" font-weight="700" font-size="14" fill="#000">${pts[minIdx].tempF}°</text>`
+         <text x="${minX.toFixed(1)}" y="${(minY - 1).toFixed(1)}" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="14" fill="#000">${pts[minIdx].tempF}°</text>`
       : '',
   ].join('\n');
 
@@ -114,8 +114,8 @@ export function renderHourlyChartSvg(
     </defs>
 
     <!-- Y-axis high / low anchors (14px bold mono) -->
-    <text x="${padLeft - 10}" y="${padTop + 5}" text-anchor="end" font-family="'IBM Plex Mono', monospace" font-size="14" font-weight="700" fill="#000">${maxT}°</text>
-    <text x="${padLeft - 10}" y="${padTop + plotH}" text-anchor="end" font-family="'IBM Plex Mono', monospace" font-size="14" font-weight="700" fill="#000">${minT}°</text>
+    <text x="${padLeft - 10}" y="${padTop + 5}" text-anchor="end" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="700" fill="#000">${maxT}°</text>
+    <text x="${padLeft - 10}" y="${padTop + plotH}" text-anchor="end" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="700" fill="#000">${minT}°</text>
 
     <!-- Crisp >=2.5px guide lines -->
     <line x1="${padLeft}" y1="${padTop}" x2="${padLeft + plotW}" y2="${padTop}" stroke="#000" stroke-width="2.5" stroke-dasharray="5,5"/>

@@ -1,3 +1,4 @@
+import { DISPATCH_NAME } from '../brand.js';
 import { escapeHtml, renderMoonMedallionSvg } from '../render/svg.js';
 import { PREVIEW_PATH } from '../render/navigation.js';
 import { almanacAndSwissMockups } from './editions/almanac-and-swiss.js';
@@ -90,7 +91,7 @@ export function renderGalleryHtml(data: TownPublicationData): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>The Cornwall Dispatch: Ten Town Newspaper and Newsletter Editions</title>
+  <title>${DISPATCH_NAME}: Ten Town Newspaper and Newsletter Editions</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600;700&display=swap" />
@@ -354,7 +355,7 @@ export function renderGalleryHtml(data: TownPublicationData): string {
 <body>
   <header class="gallery-header">
     <div class="gallery-header-inner">
-      <a class="gallery-wordmark" href="/mockups">The Cornwall Dispatch</a>
+      <a class="gallery-wordmark" href="/mockups">${DISPATCH_NAME}</a>
       <nav class="gallery-nav" aria-label="Site navigation">
         <a href="/">Cornwall Market</a>
         <a href="${PREVIEW_PATH}">E-ink display</a>

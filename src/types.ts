@@ -96,6 +96,7 @@ export interface ChronicleEvent {
   location: string;
   summary: string;
   isMajor: boolean;
+  excludeFromTrmnl?: boolean;
 }
 
 export interface ChronicleBrief {
@@ -110,6 +111,7 @@ export interface ChronicleDigest {
   pdfUrl: string;
   fetchedAt: string;
   events: ChronicleEvent[];
+  calendarWarnings?: string[];
   briefs: ChronicleBrief[];
   natureAndLore: Array<{ title: string; snippet: string; byline?: string }>;
 }
@@ -224,6 +226,8 @@ export interface SeasonalSpotlight {
 
 export interface Edition {
   generatedAt: string;
+  /** Editor-selected order keeps each story's original QR fragment. */
+  storyAnchors?: string[];
   dateLabel: string;
   editionLabel: string; // e.g. "MORNING EDITION"
   volumeLabel: string; // e.g. "WEST CORNWALL & CORNWALL BRIDGE, CT"

@@ -10,10 +10,11 @@ import { dirname } from 'node:path';
 
 const selected = new Set(CORNWALL_INSTAGRAM.map(f => f.id));
 const defaults = createDefaultFollowedFeeds('2026-12-20T00:00:00Z');
-const original = defaults.filter(f => !selected.has(f.id));
+// The original migration added 21 Cornwall feeds before regional coverage.
+const original = defaults.filter(f => !selected.has(f.id) && f.policy !== 'regional');
 
 it('adds all 21 local Instagram accounts as unique, review-only feeds', () => {
-  const local = directory.filter(row => row.instagram && !row.manual &&
+  const local = directory.filter(row => row.instagram && row.instagramCategory && !row.manual &&
     ['Cornwall', 'Cornwall Bridge', 'West Cornwall'].includes(row.town));
   expect(selected.size).toBe(21);
   expect(CORNWALL_INSTAGRAM.map(f => instagramHandle(f.url))).toEqual(local.map(row => row.instagram));

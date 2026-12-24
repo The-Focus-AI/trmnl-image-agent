@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { renderAdminHtml, renderAdminLoginHtml } from '../src/render/admin.js';
+import { instagramReport } from '../src/admin-instagram.js';
+import { listFollowedFeeds } from '../src/calendar/store.js';
 import { buildAdminDataPayload } from '../src/synthesize.js';
 import { isManagedEditor } from '../src/managed-access.js';
 import { habitatEnabled } from '../src/publication.js';
@@ -144,9 +146,16 @@ export async function GET(request: Request): Promise<Response> {
     });
   }
 
+  const dir = process.env.CORNWALL_LOCAL_DIR;
+  const feeds = dir ? await listFollowedFeeds({ type: 'instagram' }) : [];
   const html = renderAdminHtml(payload, {
     activeDaypartOverride: daypartOverride,
     authEnabled: auth.authEnabled,
+    instagram: dir ? {
+      feeds,
+      managed: isManagedEditor(request),
+      report: await instagramReport(dir, feeds).catch(() => undefined),
+    } : undefined,
   });
 
   return new Response(html, {

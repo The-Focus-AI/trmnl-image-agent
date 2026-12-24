@@ -1,13 +1,11 @@
+import { DISPLAY_TYPE, PAPER_TYPE } from './notebook.js';
+
 export const DISPATCH_STYLES = `
-  @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Fraunces:opsz,wght@9..144,700;9..144,800;9..144,900&family=IBM+Plex+Mono:wght@600;700&family=IBM+Plex+Sans:wght@500;600;700&display=swap');
+  ${DISPLAY_TYPE}
 
   :root {
     --ink: #000000;
     --paper: #ffffff;
-    --font-display: 'Fraunces', Georgia, serif;
-    --font-cond: 'Barlow Condensed', 'Arial Narrow', sans-serif;
-    --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
   }
 
   * {
@@ -27,166 +25,6 @@ export const DISPATCH_STYLES = `
     text-rendering: geometricPrecision;
   }
 
-  /* Only the preview scrolls. The raw poster stays at 800×480. */
-  html:has(body.preview-mode) {
-    width: auto;
-    height: auto;
-    overflow: auto;
-  }
-
-  body.preview-mode {
-    width: 100vw;
-    min-height: 100vh;
-    height: auto;
-    overflow: auto;
-    background: #fafaf8;
-    color: #111214;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    padding: 28px 20px 48px;
-    gap: 18px;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .preview-header {
-    display: none;
-  }
-
-  body.preview-mode .preview-header {
-    width: 100%;
-    max-width: 920px;
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 16px;
-    padding-bottom: 14px;
-    border-bottom: 4px double #111214;
-  }
-
-  .preview-wordmark {
-    font-family: 'Newsreader', Georgia, serif;
-    font-size: 32px;
-    font-weight: 700;
-    letter-spacing: -0.025em;
-    line-height: 1;
-    color: #111214;
-  }
-
-  .preview-subtitle {
-    font-size: 13.5px;
-    color: #50545a;
-  }
-
-  .preview-toolbar {
-    display: none;
-  }
-
-  body.preview-mode .preview-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    max-width: 920px;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    font-size: 13px;
-    color: #111214;
-  }
-
-  .preview-group {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
-    background: #f0efe9;
-    padding: 5px 10px;
-    border-radius: 6px;
-    border: 1px solid #c8c6be;
-  }
-
-  .preview-group span {
-    color: #50545a;
-    font-size: 13px;
-    font-weight: 600;
-    margin-right: 4px;
-  }
-
-  .preview-link {
-    color: #111214;
-    text-decoration: none;
-    padding: 4px 10px;
-    border-radius: 4px;
-    font-weight: 500;
-    transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .preview-link:hover {
-    background: #e5e3da;
-  }
-
-  .preview-link.active {
-    background: #1d4d3c;
-    color: #ffffff;
-    font-weight: 600;
-  }
-
-  body.preview-mode .device-bezel {
-    padding: 22px 24px 24px;
-    background: #ffffff;
-    border-radius: 10px;
-    box-shadow: 0 18px 42px rgba(17, 18, 20, 0.08);
-    border: 1px solid #c8c6be;
-  }
-
-  /* Optional 1-bit monochrome quantization preview filter (ONLY in desktop preview) */
-  body.preview-mode.eink-sim .screen {
-    filter: url(#trmnl-1bit-threshold);
-    outline: 1px solid #c8c6be;
-  }
-
-  .device-caption {
-    display: none;
-  }
-
-  body.preview-mode .device-caption {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    margin-top: 12px;
-    padding-top: 10px;
-    border-top: 1px solid #c8c6be;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    font-size: 13px;
-    color: #50545a;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    body.preview-mode *, body.preview-mode *::before, body.preview-mode *::after {
-      transition-duration: 0.01ms !important;
-    }
-  }
-
-  .preview-viewport {
-    width: 800px;
-    aspect-ratio: 5 / 3;
-    overflow: hidden;
-  }
-  .preview-viewport .screen { transform-origin: top left; }
-  @media (max-width: 900px) {
-    body.preview-mode { width: 100%; padding: 20px 12px 36px; gap: 14px; }
-    body.preview-mode .preview-header { flex-wrap: wrap; gap: 6px; }
-    body.preview-mode .preview-wordmark { font-size: clamp(24px, 7vw, 32px); }
-    body.preview-mode .device-bezel { width: min(100%, 818px); padding: 8px; }
-    .preview-viewport { width: 100%; }
-    body.preview-mode .device-caption { display: none; }
-    body.preview-mode .preview-toolbar { order: 1; width: 100%; }
-    .preview-group { width: 100%; gap: 4px; padding: 6px; }
-    .preview-link { padding: 9px; }
-  }
-
   /* =========================================================================
      CORE 800x480 ROOM-READABLE POSTER CANVAS
      Minimum font floor: 14px bold tags | 17-20px body | 23-76px headlines & heroes
@@ -199,7 +37,7 @@ export const DISPATCH_STYLES = `
     overflow: hidden;
     position: relative;
     font-family: var(--font-sans);
-    font-variant-numeric: normal;
+    font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
     padding: 16px 22px;
     display: flex;
@@ -233,15 +71,8 @@ export const DISPATCH_STYLES = `
     gap: 10px;
   }
 
-  .brand-title {
-    font-family: var(--font-display);
-    font-weight: 900;
-    font-size: 25px;
-    letter-spacing: -0.01em;
-    line-height: 1.2;
-    white-space: nowrap;
-    text-transform: uppercase;
-  }
+  .brand-title { width: 380px; }
+  .brand-title svg { display: block; width: 100%; height: auto; }
 
   .top-meta {
     display: flex;
@@ -252,7 +83,7 @@ export const DISPATCH_STYLES = `
 
   .top-date {
     white-space: nowrap;
-    font-family: var(--font-cond);
+    font-family: var(--font-sans);
     font-weight: 800;
     font-size: 18px;
     letter-spacing: 0.05em;
@@ -262,7 +93,7 @@ export const DISPATCH_STYLES = `
   .weather-pill {
     background: #000000;
     color: #ffffff;
-    font-family: var(--font-cond);
+    font-family: var(--font-sans);
     font-weight: 800;
     font-size: 16px;
     letter-spacing: 0.03em;
@@ -278,7 +109,7 @@ export const DISPATCH_STYLES = `
     display: inline-block;
     background: #000000;
     color: #ffffff;
-    font-family: var(--font-cond);
+    font-family: var(--font-sans);
     font-weight: 800;
     font-size: 14px;
     letter-spacing: 0.08em;
@@ -293,7 +124,7 @@ export const DISPATCH_STYLES = `
     border: 2px solid #000000;
     background: #ffffff;
     color: #000000;
-    font-family: var(--font-cond);
+    font-family: var(--font-sans);
     font-weight: 800;
     font-size: 14px;
     letter-spacing: 0.08em;
@@ -317,7 +148,7 @@ export const DISPATCH_STYLES = `
   .screen [hidden] { display: none; }
   .screen h1, .screen h2 {
     font-family: var(--font-display);
-    font-weight: 900;
+    font-weight: 800;
     text-wrap: balance;
     line-height: 1.2;
     letter-spacing: -0.01em;
@@ -343,8 +174,8 @@ export const DISPATCH_STYLES = `
     width: 123px;
     text-align: center;
     text-transform: uppercase;
-    font: 800 16px/1.1 var(--font-cond);
-    letter-spacing: 0.07em;
+    font: 800 14px/1.1 var(--font-sans);
+    letter-spacing: .025em;
   }
   .scan-link svg { display: block; width: 123px; height: 123px; shape-rendering: crispEdges; }
 
@@ -360,18 +191,18 @@ export const DISPATCH_STYLES = `
   }
 
   .temperature {
-    font: 800 76px/1.2 var(--font-cond);
+    font: 800 76px/1.2 var(--font-sans);
     letter-spacing: -0.02em;
   }
 
   .sky-report {
     align-self: stretch;
     gap: 3px;
-    font: 700 16px/1.2 var(--font-mono);
+    font: 700 16px/1.2 var(--font-sans);
   }
 
   .sky-report h1 {
-    font: 800 1.65em/1.15 var(--font-cond);
+    font: 800 1.65em/1.15 var(--font-sans);
     text-transform: uppercase;
   }
 
@@ -383,10 +214,10 @@ export const DISPATCH_STYLES = `
     justify-content: space-between;
     border: 3px solid #000;
     padding: 8px 12px;
-    font: 700 16px/1.2 var(--font-mono);
+    font: 700 16px/1.2 var(--font-sans);
   }
 
-  .river-report strong { font: 800 36px/1.15 var(--font-cond); }
+  .river-report strong { font: 800 36px/1.15 var(--font-sans); }
   .forecast-curve { align-items: center; }
   .outlook {
     flex: 0 0 64px;
@@ -401,7 +232,7 @@ export const DISPATCH_STYLES = `
     display: flex;
     align-items: center;
     gap: 10px;
-    font: 700 14px/1.2 var(--font-mono);
+    font: 700 14px/1.2 var(--font-sans);
   }
 
   .town-lead {
@@ -423,7 +254,7 @@ export const DISPATCH_STYLES = `
   .bulletins article + article { border-left: 3px solid #000; }
   .bulletins article.bulletin-event { font-size: 20px; gap: 8px; }
   .bulletin-event .tag-inv { font-size: 16px; }
-  .bulletin-event p { font-family: var(--font-mono); font-weight: 600; }
+  .bulletin-event p { font-family: var(--font-sans); font-weight: 600; }
   .town-lead:last-child { border-bottom: none; }
 
   .bulletins article, .almanac-notes article {
@@ -441,7 +272,7 @@ export const DISPATCH_STYLES = `
     margin-top: 12px;
     padding: 6px 10px;
     border: 3px solid #000;
-    font: 700 16px/1.2 var(--font-mono);
+    font: 700 16px/1.2 var(--font-sans);
   }
 
   .celestial h1 { margin-block: 5px; font-size: 25px; }
@@ -463,11 +294,11 @@ export const DISPATCH_STYLES = `
     color: #fff;
     padding: 6px 12px;
     margin-top: 10px;
-    font: 700 14px/1.2 var(--font-mono);
+    font: 700 14px/1.2 var(--font-sans);
   }
 
   .calendar-heading h1, .advisory {
-    font: 800 20px/1.2 var(--font-cond);
+    font: 800 20px/1.2 var(--font-sans);
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
@@ -492,12 +323,12 @@ export const DISPATCH_STYLES = `
 
   .events article + article { border-top: 3px solid #000; }
   .events h2 { font-size: 1.35em; text-wrap: pretty; }
-  .events p { font-family: var(--font-mono); font-weight: 600; margin-top: 3px; }
+  .events p { font-family: var(--font-sans); font-weight: 600; margin-top: 3px; }
   .event-date {
     border: 3px solid #000;
     text-align: center;
     padding: 6px;
-    font: 800 1.15em/1.2 var(--font-cond);
+    font: 800 1.15em/1.2 var(--font-sans);
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
@@ -518,8 +349,201 @@ export const DISPATCH_STYLES = `
     display: grid;
     grid-template-columns: 1.25fr 1.15fr 1fr;
     gap: 12px;
-    font: 700 14px/1.2 var(--font-mono);
+    font: 700 14px/1.2 var(--font-sans);
   }
   .readings > div + div { border-left: 2px solid #000; padding-left: 12px; }
-  .readings strong { display: block; font: 800 23px/1.2 var(--font-cond); }
+  .readings strong { display: block; font: 800 23px/1.2 var(--font-sans); }
+`;
+
+// Injected only on /dispatch?frame=1. Do not apply notebook styling to the
+// poster itself: the simulator and raw TRMNL render share the same artwork.
+export const PREVIEW_STYLES = `
+  ${PAPER_TYPE}
+  html:has(.preview-mode) {
+    width: auto;
+    height: auto;
+    overflow: auto;
+  }
+
+  body.preview-mode {
+    width: 100%;
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+    padding: 32px 32px 44px;
+    display: grid;
+    grid-template-columns: minmax(0, 838px) 246px;
+    grid-template-areas: "header header" "print toolbar" "footer footer";
+    gap: 32px 40px;
+    place-content: start center;
+    align-items: start;
+    background: var(--ledger-bg);
+    color: var(--ledger-ink);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .preview-header, .preview-footer, .device-caption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 22px;
+    flex-wrap: wrap;
+  }
+
+  .preview-header {
+    grid-area: header;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--ledger-ink);
+  }
+
+  .preview-wordmark { width: clamp(150px, 24vw, 220px); color: inherit; }
+  .preview-wordmark svg { display: block; width: 100%; height: auto; }
+  .preview-subtitle {
+    color: var(--ledger-accent);
+    font: 800 var(--text-deck)/1.2 var(--font-sans);
+    text-transform: uppercase;
+    text-align: right;
+  }
+  .preview-subtitle span {
+    display: block;
+    margin-top: 6px;
+    font: 400 var(--text-sm)/1.2 var(--mono);
+    color: var(--ledger-muted);
+  }
+  .preview-toolbar {
+    grid-area: toolbar;
+    display: grid;
+    gap: 18px;
+    font-size: 16px;
+  }
+
+  .preview-group {
+    display: grid;
+    gap: 4px;
+  }
+
+  .preview-group h2 {
+    grid-column: 1 / -1;
+    font: 800 var(--text-deck)/1.2 var(--font-sans);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking);
+    color: var(--ledger-accent);
+    margin-bottom: 5px;
+  }
+
+  .dayparts { grid-template-columns: 1fr 1fr; }
+
+  .preview-toolbar a {
+    display: flex;
+    align-items: center;
+    min-height: 42px;
+    gap: 8px;
+    padding: 8px 12px;
+    text-decoration: none;
+    color: inherit;
+    font-weight: 600;
+    border-radius: 3px;
+    transition: background-color 160ms cubic-bezier(.22, 1, .36, 1), color 160ms cubic-bezier(.22, 1, .36, 1);
+  }
+
+  .preview-link { background-color: #ffffff58; }
+  .preview-toolbar a:hover { background-color: #203dbb15; }
+  .preview-toolbar [aria-current] { background: var(--ledger-accent); color: #fff; }
+  .preview-mode a:focus-visible { outline: 3px solid var(--ledger-accent); outline-offset: 2px; }
+
+  .preview-toolbar .preview-sim {
+    justify-content: space-between;
+    border-block: 1px solid var(--ledger-rule);
+    padding-block: 12px;
+  }
+  .preview-sim span { color: var(--ledger-accent); }
+  .preview-sim span::before {
+    content: "";
+    display: inline-block;
+    width: .6em;
+    height: .6em;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    margin-right: .4em;
+  }
+  .eink-sim .preview-sim span::before { background: currentColor; }
+  .preview-toolbar .preview-raw { color: var(--ledger-accent); justify-content: space-between; }
+
+  .device-bezel {
+    grid-area: print;
+    position: relative;
+    padding: 18px 18px 10px;
+    border: 1px solid #1e161926;
+    background: var(--print);
+    box-shadow: 0 2px 3px #1e161929, 0 12px 24px #1e16191a;
+  }
+
+  .device-bezel::before {
+    content: "";
+    position: absolute;
+    width: 30%;
+    height: clamp(15px, 3vw, 28px);
+    left: 35%;
+    top: -3px;
+    transform: translateY(-50%) rotate(-1.8deg);
+    background: var(--tape);
+    pointer-events: none;
+  }
+
+  .preview-viewport {
+    width: 100%;
+    aspect-ratio: 5 / 3;
+    overflow: hidden;
+    outline: 1px solid #1e161926;
+  }
+  .preview-viewport .screen { transform-origin: top left; }
+  .eink-sim .screen { filter: url(#trmnl-1bit-threshold); }
+
+  .device-caption {
+    padding-top: 10px;
+    font-size: 14px;
+    color: var(--ledger-muted);
+  }
+  .device-caption span:first-child {
+    font: 400 var(--text-caption)/1.3 var(--mono);
+    text-transform: uppercase;
+  }
+
+  .preview-footer {
+    grid-area: footer;
+    padding-top: 12px;
+    border-top: 1px solid var(--ledger-rule);
+    color: var(--ledger-muted);
+    font-size: 14px;
+  }
+  .preview-footer nav { display: flex; flex-wrap: wrap; gap: 0 20px; }
+  .preview-footer a { color: var(--ledger-ink); text-underline-offset: 4px; padding-block: 8px; font-weight: 600; }
+  .preview-footer a:hover { color: var(--ledger-accent); }
+
+  @media (max-width: 1187px) {
+    body.preview-mode {
+      grid-template-columns: minmax(0, 838px);
+      grid-template-areas: "header" "print" "toolbar" "footer";
+    }
+    .preview-toolbar { grid-template-columns: 1fr 1fr; }
+    .preview-group:first-child { grid-row: span 3; }
+  }
+
+  @media (max-width: 650px) {
+    body.preview-mode { padding: 18px 16px 28px; row-gap: 20px; }
+    .preview-header { gap: 8px; padding-bottom: 10px; }
+    .preview-subtitle { font-size: 12px; }
+    .preview-subtitle span { font-size: 12px; }
+    .device-bezel { padding: 7px; }
+    .device-caption { gap: 4px; padding-top: 7px; }
+    .device-caption span:first-child { font-size: 13px; }
+    .preview-toolbar { grid-template-columns: 1fr; gap: 14px; }
+    .preview-toolbar a { min-height: 44px; }
+    .preview-group h2 { font-size: var(--text-heading); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .preview-toolbar a { transition: none; }
+  }
 `;

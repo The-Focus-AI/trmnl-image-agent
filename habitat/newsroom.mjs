@@ -1,3 +1,6 @@
+import { dispatchWordmark } from '../src/render/dispatch-wordmark.ts';
+import { PAPER_TYPE } from '../src/render/notebook.ts';
+import { DISPATCH_NAME } from '../src/brand.ts';
 import { LEDGER_CSS_VARS, sanitizeLedgerText } from '../src/design/ledger-tokens.ts';
 import { escapeHtml, renderCoveredBridgeEmblemSvg } from '../src/render/svg.ts';
 
@@ -161,10 +164,10 @@ const script = `
       update('Could not confirm the run. Reload to check its status.', false, true);
     }
   }));
-  if (actions[0].disabled) poll();
+  if (actions[0]?.disabled) poll();
 `;
 
-export function newsroom(report, status = {}, busy = false, managed = false) {
+export function newsroom(report, status = {}, busy = false, managed = false, edit = !managed) {
   const review = managed ? '/api/dispatch/newsroom' : '/newsroom';
   const failed = status.phase === 'failed';
   const mode = report?.mode === 'replay' ? 'History replay' : 'Newsroom report';
@@ -175,32 +178,33 @@ export function newsroom(report, status = {}, busy = false, managed = false) {
   <html lang="en"><head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Story review | The Cornwall Dispatch</title>
-    <style>${LEDGER_CSS_VARS}${styles}</style>
+    <title>Source reports | ${DISPATCH_NAME}</title>
+    <style>${LEDGER_CSS_VARS}${styles}${PAPER_TYPE}</style>
   </head><body>
     <header>
       <div class="mast">
         <div><span aria-hidden="true">${renderCoveredBridgeEmblemSvg(58, 24)}</span>Cornwall, CT</div>
-        <a class="wordmark" href="/whats-on">The Cornwall Dispatch</a>
+        <a class="wordmark" href="/whats-on">${dispatchWordmark()}</a>
         <span>Newsroom</span>
       </div>
       <nav aria-label="Newsroom">
-        <a href="${review}" aria-current="page">Story review</a>
+        <a href="${review}" aria-current="page">Source reports</a>
         <a href="${review}/instagram">Instagram photos</a>
-        <a href="${managed ? '/api/admin' : '/admin'}">Pressroom</a><a href="/dispatch?frame=1">Storefront preview</a>
+        ${edit ? `<a href="${managed ? '/api/admin' : '/admin'}#review">Today’s Dispatch</a>` : ''}
+        <a href="/dispatch?frame=1">Storefront preview</a>
         <a href="/whats-on">What’s on</a><a href="/shell/">Habitat shell ↗</a>
       </nav>
     </header>
     <main>
       <div class="intro">
-        <div><h1>Story review</h1>
+        <div><h1>Source reports</h1>
           <div id="progress" role="status" class="${failed ? 'alert' : 'good'}">${message}</div>
         </div>
-        <div class="actions">
+        ${edit ? `<div class="actions">
           <button data-mode="refresh"${busy ? ' disabled' : ''}>Refresh from web</button>
           <button data-mode="instagram"${busy ? ' disabled' : ''}>Sync Instagram</button>
           <button data-mode="replay"${busy ? ' disabled' : ''}>Replay history</button>
-        </div>
+        </div>` : '<span>View only</span>'}
       </div>
       ${report ? results(report) : `<section class="empty"><h2>Build the first report</h2>
         <p>Refresh from the web to collect reports and build a local edition. Replay history to compare saved headlines without contacting any sources.</p></section>`}
@@ -220,7 +224,9 @@ const styles = `
   .mast div,nav,.actions,.intro,summary,.check { display:flex; align-items:center; gap:10px }
   .mast svg { display:block }
   .mast>span { text-align:right; color:var(--ledger-muted) }
-  .wordmark { color:inherit; font:700 clamp(2.5rem,5.2vw,4.1rem)/.95 var(--ledger-serif); letter-spacing:-.03em; text-align:center; text-decoration:none }
+  :root { --ledger-serif:Georgia, serif; --ledger-accent-hover:#10267e }
+  .wordmark { display:block; width:160px; max-width:100%; margin:auto; color:inherit }
+  .wordmark svg { display:block; width:100% }
   nav,.actions { flex-wrap:wrap }
   nav { gap:0 clamp(14px,2.4vw,34px); border-bottom:1px solid var(--ledger-rule) }
   nav a { color:inherit; text-decoration:none; padding:12px 0; font:600 var(--text-sm)/1.3 var(--ledger-sans) }
@@ -285,7 +291,7 @@ const styles = `
     .intro { margin:24px 0 18px }
   }
   @media(max-width:550px){
-    .mast svg { display:none }
+    .mast div svg { display:none }
     .mast div { gap:0 }
     .stats { grid-template-columns:repeat(2,1fr) }
     .stats div { padding:0 10px }

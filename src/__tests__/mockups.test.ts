@@ -277,8 +277,8 @@ describe('Town newspaper and newsletter mockups', () => {
       );
       expect(rawEmailRes.status).toBe(200);
       const rawEmailHtml = await rawEmailRes.text();
-      expect(rawEmailHtml).toContain('href="https://cornwall-market.gaia.thefocus.ai/dispatch?frame=1"');
-      expect(rawEmailHtml).toContain('href="https://cornwall-market.gaia.thefocus.ai/whats-on#calendar"');
+      expect(rawEmailHtml).toContain('href="https://cornwallmarket.com/dispatch?frame=1"');
+      expect(rawEmailHtml).toContain('href="https://cornwallmarket.com/whats-on#calendar"');
       expect(rawEmailHtml).toContain('<table');
       expect(rawEmailHtml).toContain('role="presentation"');
       expect(rawEmailHtml).toMatch(/max-width:\s*(600|620|640)px/);

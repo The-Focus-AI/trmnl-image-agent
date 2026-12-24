@@ -59,7 +59,8 @@ test('onboarding and receipt replay keep the prior 13 results and charge at most
     await rm(dir, { recursive: true, force: true });
   });
   const urls = CORNWALL_INSTAGRAM.map(f => f.url);
-  const prior = feeds.filter(f => !urls.includes(f.url)).map(f => ({ sourceId: f.id, status: 'empty', count: 0 }));
+  const prior = feeds.filter(f => !urls.includes(f.url) && f.policy !== 'regional')
+    .map(f => ({ sourceId: f.id, status: 'empty', count: 0 }));
   await writeFile(join(dir, 'incoming.json'), JSON.stringify({ observations: [], checks: prior }));
   t.mock.method(console, 'log', () => {});
   const proxyFetch = t.mock.fn(async (url, init) => {
@@ -96,7 +97,7 @@ test('Instagram sync, dataset resume and offline replay preserve every default a
     else process.env.CORNWALL_LOCAL_DIR = previous;
     await rm(root, { recursive: true, force: true });
   });
-  assert.equal(feeds.length, 34);
+  assert.equal(feeds.length, 35);
   t.mock.method(console, 'log', () => {}); // Omit the two full account reports.
   const network = t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected fetch'));
   const proxyFetch = t.mock.fn(async (address, init) => {
@@ -162,7 +163,7 @@ test('Instagram sync, dataset resume and offline replay preserve every default a
     assert.match((await get(handle, '/newsroom')).body, /href="\/newsroom\/instagram"/);
     const page = await get(handle, '/newsroom/instagram');
     assert.match(page.headers['Content-Security-Policy'], /img-src 'self'/);
-    assert.match(page.body, /34 of 34 accounts checked/);
+    assert.match(page.body, /35 of 35 accounts checked/);
     assert(page.body.includes('Instagram post by ' + feeds[0].handleOrUrl));
     assert(page.body.includes('href="' + dataset[0].url + '"'));
     assert.equal(page.body.split('src="/api/dispatch/photo/' + imageId + '"').length - 1, occurrences);
@@ -217,7 +218,18 @@ test('Instagram sync, dataset resume and offline replay preserve every default a
     assert.deepEqual(await load('front-photo.json'), { mode: 'auto' });
     const reviewPage = await get(managed.handle, '/api/dispatch/newsroom', 200, viewer);
     assert(reviewPage.body.includes(`href="${gallery}"`));
-    assert(reviewPage.body.includes('href="/api/admin"'));
+    assert(!reviewPage.body.includes('href="/api/admin'));
+    assert(!reviewPage.body.includes('<button data-mode='));
+    const reports = await get(managed.handle, '/api/dispatch/newsroom', 200, editor);
+    assert(reports.body.includes('href="/api/admin#review"'));
+    await get(managed.handle, '/api/dispatch/editorial', 403, viewer);
+    await get(managed.handle, '/api/dispatch/editorial/photo/' + imageId, 403, viewer);
+    await get(managed.handle, '/api/dispatch/editorial', 403, { ...editor, 'sec-fetch-site': 'cross-site' }, 'POST');
+    const queue = await get(managed.handle, '/api/dispatch/editorial', 200, editor);
+    const regional = JSON.parse(queue.body).stories.filter(s => s.policy === 'regional');
+    assert.equal(regional.length, 3);
+    assert(regional.every(s => s.status === 'pending' && s.source === 'The Lakeville Journal'
+      && s.reviewPhoto?.url === '/api/dispatch/photo/' + imageId && !s.photoIds.length));
     await get(managed.handle, '/api/dispatch/photo/' + imageId, 200, viewer);
     await get(managed.handle, '/api/dispatch/refresh?mode=instagram', 403, viewer, 'POST');
     await get(managed.handle, '/api/dispatch/refresh?mode=instagram', 403,

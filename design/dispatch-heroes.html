@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>The Cornwall Dispatch · Five front pages</title>
+  <style>body{margin:0;color-scheme:light dark;background:light-dark(#f5f5f2,#161718)}body>main{margin:auto;max-width:1840px;padding:clamp(12px,2.25vw,48px)}</style>
+</head>
+<body>
+<main>
+<div id="cd-studies">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@700;800&family=Caveat:wght@500;600&family=DM+Sans:wght@400;500;600;700;800&family=Fraunces:opsz,wght@72,650&family=IBM+Plex+Mono:wght@500;600&family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,30,450;0,60,700;1,60,550&family=UnifrakturCook:wght@700&display=swap');
+#cd-studies {
+  --text:light-dark(#20221f,#f3f3ed);
+  --soft:light-dark(#5f635f,#bec0bd);
+  --line:light-dark(#d5d6d1,#464845);
+  --surface:light-dark(#fff,#242624);
+  --back:light-dark(#e6e7e2,#353835);
+  color:var(--text);font:400 14px/1.45 'DM Sans',Arial,sans-serif;container-type:inline-size;
+}
+#cd-studies * {box-sizing:border-box}
+#cd-studies :where(h1,h2,h3,p,ul,dl,dd,figure){margin:0}
+#cd-studies [hidden]{display:none!important}
+#cd-studies button,#cd-studies select{font-family:inherit;color:inherit;cursor:pointer;line-height:1.25}
+#cd-studies button{font-size:inherit;background:transparent;border:0;padding:0}
+#cd-studies svg{display:block}
+#cd-studies .cd-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px 24px;border-bottom:1px solid var(--line);padding-bottom:21px;margin-bottom:21px}
+#cd-studies .cd-heading{display:flex;align-items:center;gap:14px}
+#cd-studies .cd-proof{width:43px;height:48px}
+#cd-studies .cd-head h1{font:600 clamp(21px,2.05cqw,34px)/1.1 'DM Sans',Arial,sans-serif;letter-spacing:-.05em}
+#cd-studies .cd-head p{font-size:13px;margin-top:5px;color:var(--soft)}
+#cd-studies .cd-modes{display:flex;align-items:center;gap:3px;padding:4px;background:var(--back);border-radius:9px}
+#cd-studies .cd-modes button{display:flex;align-items:center;justify-content:center;gap:7px;padding:9px 12px;font-size:13px;font-weight:600;border-radius:6px;color:var(--soft)}
+#cd-studies .cd-modes button[aria-pressed=true]{background:var(--surface);color:var(--text);box-shadow:0 1px 3px #0002}
+#cd-studies .cd-modes svg{width:16px;height:15px}
+#cd-studies .cd-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:32px clamp(12px,1.42cqw,26px)}
+#cd-studies .cd-direction{min-width:0;display:flex;flex-direction:column;gap:13px}
+#cd-studies .cd-top{display:flex;align-items:center;min-height:34px;gap:8px}
+#cd-studies .cd-idx{font:500 12px/1 'IBM Plex Mono',monospace;color:var(--soft);letter-spacing:-.04em}
+#cd-studies .cd-top h2{font:600 clamp(15px,1.22cqw,20px)/1.13 'DM Sans',Arial,sans-serif;letter-spacing:-.035em}
+#cd-studies .cd-grow{display:grid;place-items:center;width:30px;height:32px;margin-left:auto;color:var(--soft);border-radius:5px;flex:none}
+#cd-studies button:hover{color:var(--text);background:var(--back)}
+#cd-studies .cd-grow svg{width:17px;height:17px}
+#cd-studies .cd-top select{font-weight:600;font-size:16px;min-width:0;flex:1;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:8px}
+#cd-studies .cd-stage{container-type:inline-size;width:100%;box-shadow:0 1px 3px #161a101c,0 8px 18px -10px #161a1026;outline:1px solid #1f1f180d}
+#cd-studies .cd-spec{display:flex;flex-direction:column;gap:10px;font-size:clamp(12px,1.02cqw,15px);line-height:1.4;color:var(--soft);text-wrap:pretty}
+#cd-studies .cd-colors{display:flex;align-items:center;gap:10px;font-size:.96em;min-height:36px}
+#cd-studies .cd-swatches{display:flex;flex:none;isolation:isolate}
+#cd-studies .cd-swatches i{height:18px;width:18px;border-radius:50%;outline:1px solid #0002;outline-offset:-1px}
+#cd-studies .cd-swatches i+i{margin-left:-3px}
+#cd-studies .cd-type{font-weight:600;color:var(--text);letter-spacing:-.012em;padding-bottom:10px;border-bottom:1px solid var(--line)}
+#cd-studies .cd-signature{font-size:.98em}
+#cd-studies .cd-spec strong{display:block;text-transform:uppercase;font-size:10px;line-height:1.5;letter-spacing:.105em;color:var(--text);margin:3px 0 2px;font-weight:700}
+#cd-studies .cd-grid[data-mode=pair]{max-width:932px;margin:auto;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(14px,3cqw,48px)}
+#cd-studies .cd-grid:is([data-mode=pair],[data-mode=focus]) .cd-spec{font-size:15px}
+#cd-studies .cd-grid[data-mode=focus]{display:block;max-width:866px;margin:auto}
+#cd-studies .cd-grid[data-mode=focus] .cd-direction{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);column-gap:clamp(22px,4cqw,64px);align-items:start}
+#cd-studies .cd-grid[data-mode=focus] .cd-stage{grid-column:1;grid-row:1/3}
+#cd-studies .cd-grid[data-mode=focus] .cd-spec{align-self:start;gap:18px}
+#cd-studies .cd-grid[data-mode=focus] .cd-top{align-self:end}
+#cd-studies .cd-grid[data-mode=focus] select{font-size:19px}
+#cd-studies .cd-grid[data-mode=focus] .cd-grow{display:none}
+#cd-studies .cd-grid[data-mode=focus] .cd-swatches i{width:28px;height:28px}
+#cd-studies .cd-grid[data-mode=focus] .cd-colors{flex-wrap:wrap}
+#cd-studies .cd-grid[data-mode=focus] .cd-signature{font-size:1.1em;color:var(--text)}
+#cd-studies .cd-live{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+@container (max-width:1090px){
+  #cd-studies .cd-colors{align-items:start;flex-direction:column;gap:5px}
+  #cd-studies .cd-idx{display:none}
+  #cd-studies .cd-top{gap:2px}
+}
+@container (max-width:915px){
+  #cd-studies .cd-grid[data-mode=all]{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #cd-studies .cd-direction{gap:10px}
+  #cd-studies .cd-grid[data-mode=focus] .cd-direction{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+  #cd-studies .cd-spec{font-size:13px}
+}
+@container (max-width:650px){
+  #cd-studies .cd-head{gap:14px;padding-bottom:16px;margin-bottom:12px}
+  #cd-studies .cd-grid[data-mode=all]{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #cd-studies .cd-grid[data-mode=focus] .cd-direction{display:flex;flex-direction:column;max-width:408px;margin:auto}
+  #cd-studies .cd-grid[data-mode=focus] .cd-top{align-self:stretch}
+  #cd-studies .cd-modes{width:100%}
+  #cd-studies .cd-modes button{flex:1;padding-inline:5px;min-height:38px;white-space:nowrap}
+  #cd-studies .cd-proof{width:34px}
+  #cd-studies .cd-heading{gap:10px}
+  #cd-studies .cd-grid[data-mode=pair] .cd-spec{font-size:13px}
+  #cd-studies .cd-top select{font-size:14px}
+}
+@container (max-width:435px){
+  #cd-studies .cd-grid[data-mode=all]{grid-template-columns:1fr}
+  #cd-studies .cd-modes button{font-size:12px}
+  #cd-studies .cd-modes svg{display:none}
+  #cd-studies .cd-head p{font-size:12px}
+  #cd-studies .cd-grid[data-mode=all] .cd-top h2{font-size:18px}
+  #cd-studies .cd-grid[data-mode=all] .cd-spec{font-size:15px}
+  #cd-studies .cd-grid[data-mode=all] .cd-colors{flex-direction:row;align-items:center}
+  #cd-studies .cd-grid[data-mode=pair] .cd-grow{display:none}
+}
+@media(pointer:coarse){
+  #cd-studies .cd-grow,#cd-studies .cd-modes button,#cd-studies .cd-top select{min-height:44px}
+  #cd-studies .cd-grow{width:44px}
+}
+
+/* Each study is a live portrait-width hero for the QR reader. */
+#cd-studies .hero{position:relative;isolation:isolate;display:flex;flex-direction:column;color-scheme:light;min-height:163cqw;line-height:1.25;overflow:hidden;font-size:5.25cqw}
+#cd-studies .hero :where(h3,p,a){margin:0;line-height:inherit;font-family:inherit;color:inherit}
+#cd-studies .hero h3{font-weight:inherit;font-size:inherit;letter-spacing:inherit}
+#cd-studies .hero img{width:100%;height:100%;object-fit:cover;display:block}
+#cd-studies .hero a{text-decoration:none;display:flex;align-items:center;justify-content:space-between;gap:2cqw;font-weight:700;min-height:12cqw}
+#cd-studies .hero a svg{width:6cqw;height:6cqw;flex:none;transition:transform .18s ease}
+#cd-studies .hero a:hover svg{transform:translateX(1cqw)}
+#cd-studies .hero a:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+#cd-studies .hero .cd-meta{display:flex;align-items:center;justify-content:space-between;gap:1.8cqw;line-height:1.2}
+#cd-studies .cd-texture{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:multiply;opacity:.13;pointer-events:none;z-index:2}
+@media(prefers-reduced-motion:reduce){#cd-studies .hero a svg{transition:none}}
+
+/* The town paper */
+#cd-studies .gazette{background:#faf5e8;color:#221f19;padding:5cqw 5.3cqw 3.8cqw;font-family:'Newsreader',Georgia,serif}
+#cd-studies .gazette .crest{height:6.2cqw;display:flex;align-items:center;justify-content:center;gap:3cqw;font:600 3.06cqw 'DM Sans',sans-serif;letter-spacing:.095em}
+#cd-studies .gazette .crest svg{height:6.2cqw;width:14cqw}
+#cd-studies .gazette .word{font:700 10.2cqw/1.16 'UnifrakturCook',Georgia,serif;text-align:center;letter-spacing:-.035em;margin:1cqw 0 2cqw;white-space:nowrap}
+#cd-studies .gazette .cd-meta{font:700 3.16cqw/1.2 'DM Sans',sans-serif;letter-spacing:.045em;text-transform:uppercase;border-block:.45cqw solid;padding:1.6cqw 0;box-shadow:0 .7cqw 0 -.2cqw #faf5e8,0 1cqw 0 -.15cqw #221f19}
+#cd-studies .gazette h3{font:700 12.5cqw/.98 'Newsreader',Georgia,serif;letter-spacing:-.055em;margin:6.1cqw 0 3.4cqw}
+#cd-studies .gazette h3 em{font-weight:550;display:block}
+#cd-studies .gazette figure{height:50.5cqw;mix-blend-mode:multiply}
+#cd-studies .gazette figure img{filter:grayscale(1) sepia(.18) contrast(1.12);object-position:50% 44%}
+#cd-studies .gazette p{font:450 5.52cqw/1.23 'Newsreader',Georgia,serif;margin:4cqw 0 3cqw;text-wrap:pretty}
+#cd-studies .gazette a{margin-top:auto;border-top:.38cqw solid #241f1a;font:800 3.8cqw 'DM Sans',Arial,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:#952f23}
+
+/* A walk along the river */
+#cd-studies .journal{color:#153f30;background-color:#f1edce;background-image:linear-gradient(90deg,transparent 5.5cqw,#b04a2a45 5.5cqw 5.8cqw,transparent 5.8cqw),repeating-linear-gradient(0deg,#49795222 0 .27cqw,transparent .27cqw 7.3cqw);padding:6.8cqw 6.8cqw 5.4cqw 9.2cqw}
+#cd-studies .journal .cd-meta{justify-content:flex-start;gap:3cqw}
+#cd-studies .journal .compass{width:11cqw;height:11cqw}
+#cd-studies .journal .word{font:650 6.1cqw/.96 'Fraunces',Georgia,serif;letter-spacing:-.045em}
+#cd-studies .journal .issue{font:500 3.7cqw/1.1 'IBM Plex Mono',monospace;color:#a14421;margin-left:auto;text-align:right}
+#cd-studies .journal figure{position:relative;transform:rotate(-2.8deg);width:86cqw;align-self:center;background:#fcf9e8;padding:2.35cqw 2.35cqw 1.6cqw;box-shadow:0 1cqw 1.5cqw #55331b33;margin:8.2cqw 0 5.8cqw}
+#cd-studies .journal figure:before{content:"";position:absolute;top:-2.3cqw;left:28%;width:45%;height:7.5cqw;background:repeating-linear-gradient(90deg,#c6b0758c 0 .38cqw,#d8c59599 .38cqw .77cqw);transform:rotate(5deg);clip-path:polygon(1% 0,99% 0,100% 16%,99% 38%,100% 58%,99% 82%,100% 100%,0 100%,1% 72%,0 60%,1% 39%,0 18%)}
+#cd-studies .journal figure img{height:41cqw;object-position:50% 59%}
+#cd-studies .journal figcaption{font:600 5.8cqw/1.09 'Caveat',cursive;text-align:center;color:#435442;margin:1cqw 0 .3cqw}
+#cd-studies .journal h3{font:650 12cqw/.98 'Fraunces',Georgia,serif;letter-spacing:-.062em}
+#cd-studies .journal .underline{width:50cqw;height:3.4cqw;align-self:flex-end;margin:.4cqw 4cqw 0 0;color:#b64928}
+#cd-studies .journal p{margin:2.4cqw 0 3cqw;font:500 5.12cqw/1.38 'DM Sans',Arial,sans-serif;text-wrap:pretty}
+#cd-studies .journal a{margin-top:auto;justify-content:flex-start;gap:3cqw;color:#9a3f20;font:600 7.9cqw 'Caveat',cursive}
+#cd-studies .journal a svg{width:12cqw}
+#cd-studies .journal .pine{position:absolute;right:0;bottom:0;width:30cqw;height:25cqw;pointer-events:none}
+
+/* Gallery label */
+#cd-studies .gallery{background:#271e31;color:#f5edec;padding:6.2cqw 6.6cqw 4.1cqw}
+#cd-studies .gallery .word{font:500 5.3cqw/1 'DM Sans',Arial,sans-serif;letter-spacing:-.035em}
+#cd-studies .gallery .issue{color:#e6cafa;font:500 3.24cqw/1.35 'IBM Plex Mono',monospace;text-align:right;letter-spacing:.05em}
+#cd-studies .gallery figure{width:66cqw;height:62cqw;align-self:end;position:relative;margin:7cqw 0 5.5cqw}
+#cd-studies .gallery figure img{object-position:50% 54%}
+#cd-studies .gallery figcaption{position:absolute;left:-5cqw;bottom:0;transform:rotate(-90deg);transform-origin:0 100%;color:#e6cafa;text-transform:uppercase;letter-spacing:.1em;font:500 3.08cqw 'IBM Plex Mono',monospace;white-space:nowrap}
+#cd-studies .gallery .folio{position:absolute;left:-20.8cqw;top:0;color:#f8b094;font:400 12cqw/1 'Instrument Serif',Georgia,serif;letter-spacing:-.04em}
+#cd-studies .gallery h3{font:400 14cqw/.94 'Instrument Serif',Georgia,serif;letter-spacing:-.023em}
+#cd-studies .gallery h3 em{color:#e6cafa}
+#cd-studies .gallery p{font:400 4.85cqw/1.34 'DM Sans',sans-serif;letter-spacing:-.005em;margin:4cqw 0 4.3cqw;text-wrap:pretty}
+#cd-studies .gallery a{margin-top:auto;border-top:.32cqw solid #ad93af;font:500 4.15cqw 'DM Sans',Arial,sans-serif;color:#f8b094}
+
+/* Public wayfinding */
+#cd-studies .line{background:#eef3f5;color:#091c33;font-family:'DM Sans',Helvetica,Arial,sans-serif}
+#cd-studies .line .cd-meta{background:#091c33;color:white;padding:4.1cqw 5.3cqw;gap:2.6cqw;justify-content:start}
+#cd-studies .line .symbol{width:9.1cqw;height:9.1cqw;flex:none;color:#091c33;background:#ff744e;font-weight:800;display:grid;place-items:center;font-size:6.8cqw;border-radius:50%;line-height:1}
+#cd-studies .line .word{font-size:5.15cqw;letter-spacing:-.035em;font-weight:700}
+#cd-studies .line .line-date{background:#0947d5;color:white;font:600 3.8cqw/1.2 'DM Sans',sans-serif;display:flex;justify-content:space-between;align-items:center;padding:2.3cqw 5.3cqw;letter-spacing:.02em}
+#cd-studies .line .diagram{width:100%;height:auto;display:block}
+#cd-studies .line h3{font:800 12.6cqw/.93 'Barlow Condensed','Arial Narrow',sans-serif;letter-spacing:-.019em;padding:0 5cqw;margin:-.6cqw 0 0;text-transform:uppercase}
+#cd-studies .line p{font:500 5cqw/1.3 'DM Sans',Arial,sans-serif;letter-spacing:-.015em;margin:3.6cqw 5.3cqw 4cqw;text-wrap:pretty}
+#cd-studies .line a{margin-top:auto;padding:3cqw 5.3cqw;background:#0947d5;color:white;font-size:5.1cqw;min-height:15cqw}
+#cd-studies .line a svg{width:7.2cqw;height:7.2cqw}
+
+/* A two-ink print shop */
+#cd-studies .proof{background:#ff592f;color:#152622;font-family:'DM Sans',Arial,sans-serif;padding:5.2cqw 5.6cqw 4.6cqw}
+#cd-studies .proof .cd-meta{padding-bottom:2.9cqw;border-bottom:.85cqw solid}
+#cd-studies .proof .target{height:6cqw;width:6cqw}
+#cd-studies .proof .word{font:800 4.7cqw/1 'DM Sans',Arial,sans-serif;letter-spacing:-.03em;text-transform:uppercase}
+#cd-studies .proof h3{font:400 15cqw/.99 'Anton',Impact,sans-serif;letter-spacing:-.03em;text-transform:uppercase;margin:5cqw 0 0}
+#cd-studies .proof h3 span{font-size:1.048em}
+#cd-studies .proof .woodtype{width:100%;height:auto;margin:1.8cqw 0}
+#cd-studies .proof p{font:600 4.96cqw/1.28 'DM Sans',Arial,sans-serif;letter-spacing:-.018em;margin:1cqw 0 4cqw;text-wrap:pretty}
+#cd-studies .proof a{position:relative;background:#18251f;color:#fff0c6;min-height:14.5cqw;margin-top:auto;padding:0 4cqw;font:600 4cqw 'IBM Plex Mono',monospace;letter-spacing:.04em;text-transform:uppercase}
+#cd-studies .proof .cd-texture{opacity:.32}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="cd-paper-noise"><feTurbulence type="fractalNoise" baseFrequency=".76" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+  <pattern id="cd-hatch" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(38)"><path d="M0 0V4" stroke="#152622" stroke-width="1.7"/></pattern>
+  <g id="cd-needles" fill="none" stroke="currentColor" stroke-linecap="round">
+    <path d="M0 0q-1-18 4-38" stroke-width="1.5"/>
+    <path d="M0-4-9-22M0-8-4-26M1-10 10-26M1-15-6-34M2-17 10-33M2-22-2-37M3-27 9-39M4-30 4-42M2-14 6-28M1-4 9-19M-1-8-7-16" stroke-width="1.1"/>
+  </g>
+</defs></svg>
+<header class="cd-head">
+  <div class="cd-heading">
+    <svg class="cd-proof" viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M1 8L28 2l8 34-27 6z" fill="#e55831"/><path d="M9 6h28v35H9z" fill="#96aa78"/>
+      <g transform="rotate(10 32 25)">
+        <path d="M16 7h28v37H16z" fill="#22312c"/>
+        <path fill="#fff6da" d="M19 11h22v2H19zm1 15v-6h-1l11-4 11 4h-1v6h1v2H19v-2zm3-1h4v-4h-4zm9 0h5v-4h-5zM19 31h10v1.4H19zm12 0h10v1.4H31zm-12 4h10v1.4H19zm12 0h10v1.4H31zm-12 4h10v1.4H19zm12 0h6v1.4h-6z" fill-rule="evenodd"/>
+      </g>
+    </svg>
+    <div><h1>The Cornwall Dispatch</h1><p>Five hero studies · December 23, 2026 edition</p></div>
+  </div>
+  <div class="cd-modes" role="group" aria-label="Comparison layout">
+    <button type="button" data-mode="all" aria-pressed="true"><svg viewBox="0 0 18 16" aria-hidden="true"><path stroke="currentColor" stroke-width="2.4" d="M2 2v12M6.7 2v12M11.4 2v12M16 2v12"/></svg>All five</button>
+    <button type="button" data-mode="pair" aria-pressed="false"><svg viewBox="0 0 18 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.55" d="M1 2h6v12H1zm10 0h6v12h-6z"/></svg>Compare two</button>
+    <button type="button" data-mode="focus" aria-pressed="false"><svg viewBox="0 0 18 16" aria-hidden="true"><rect x="2" y="1.5" width="14" height="13" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Focus</button>
+  </div>
+</header>
+<p role="status" class="cd-live"></p>
+<div class="cd-grid" data-mode="all">
+  <section class="cd-direction" aria-label="Village Gazette">
+    <div class="cd-top"><span class="cd-idx">01</span><h2>Village Gazette</h2><select hidden aria-label="Direction for Village Gazette"></select><button class="cd-grow" type="button" aria-label="Enlarge Village Gazette"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3h5v5m-5 0 5-5M8 17H3v-5m0 5 5-5"/></svg></button></div>
+    <div class="cd-stage">
+      <article class="hero gazette">
+        <svg class="cd-texture" aria-hidden="true"><rect width="100%" height="100%" filter="url(#cd-paper-noise)"/></svg>
+        <div class="crest">CORNWALL
+          <svg viewBox="0 0 76 34" aria-hidden="true"><g fill="currentColor">
+            <path d="m1 11 37-10 37 10H70v16h5v3H1v-3h5V11zm9 3v11h56V14z" fill-rule="evenodd"/>
+            <path d="M12 14h12v7H12zm20 0h12v7H32zm20 0h12v7H52zM9 25h58v2H9zM15 29l16 4h14l16-4z"/>
+          </g></svg>
+          CONNECTICUT</div>
+        <div class="word">The Cornwall Dispatch</div>
+        <div class="cd-meta"><span>Wednesday, Dec. 23, 2026</span><span>Midday edition</span></div>
+        <h3>Christmas Eve <em>at the library</em></h3>
+        <figure><img src="../public/mockup-assets/library-gathering.png" alt="A woodcut of neighbors outside a New England library"></figure>
+        <p>The Cornwall Library will open from noon to 2 p.m. on Thursday, December 24.</p>
+        <a href="https://cornwallmarket.com/whats-on#smy0cincw" target="_blank" rel="noopener noreferrer">Read the story <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7" stroke="currentColor" stroke-width="2" fill="none"/></svg></a>
+      </article>
+    </div>
+    <div class="cd-spec">
+      <div class="cd-colors"><span class="cd-swatches" aria-hidden="true"><i style="background:#faf5e8"></i><i style="background:#221f19"></i><i style="background:#952f23"></i></span><span>Newsprint, ink, oxblood</span></div>
+      <p class="cd-type">UnifrakturCook + Newsreader</p>
+      <p>A town paper with a blackletter masthead, a two-line headline and a full-width library woodcut.</p>
+      <p class="cd-signature"><strong>Signature</strong>The covered bridge joins the town and state above the masthead.</p>
+    </div>
+  </section>
+  <section class="cd-direction" aria-label="River Notebook">
+    <div class="cd-top"><span class="cd-idx">02</span><h2>River Notebook</h2><select hidden aria-label="Direction for River Notebook"></select><button class="cd-grow" type="button" aria-label="Enlarge River Notebook"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3h5v5m-5 0 5-5M8 17H3v-5m0 5 5-5"/></svg></button></div>
+    <div class="cd-stage">
+      <article class="hero journal">
+        <svg class="cd-texture" aria-hidden="true"><rect width="100%" height="100%" filter="url(#cd-paper-noise)"/></svg>
+        <div class="cd-meta">
+          <svg class="compass" viewBox="0 0 48 48" aria-hidden="true">
+            <g fill="none" stroke="currentColor"><circle cx="24" cy="24" r="19.5" stroke-width="1.5"/><circle cx="24" cy="24" r="16" stroke-dasharray="1 3.18" stroke-width="2.5"/><path d="M24 0v7m0 34v7M0 24h7m34 0h7" stroke-width="1.5"/></g>
+            <g transform="rotate(26 24 24)"><path d="m24 7-5 17h10z" fill="#a14421"/><path d="m24 41-5-17h10z" fill="currentColor"/><circle cx="24" cy="24" r="2" fill="#f1edce"/></g>
+          </svg>
+          <div class="word">The Cornwall<br>Dispatch</div><div class="issue">DEC 23<br>2026</div>
+        </div>
+        <figure>
+          <img src="../public/mockup-assets/housatonic-woods.png" alt="The Housatonic winding between wooded hills beyond a stone wall">
+          <figcaption>Along the Housatonic</figcaption>
+        </figure>
+        <h3>Christmas Eve<br>at the library</h3>
+        <svg class="underline" viewBox="0 0 170 12" aria-hidden="true"><path d="M2 8Q48-1 167 4Q87 3 43 11" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>
+        <p>The Cornwall Library will open from noon to 2 p.m. on Thursday, December 24.</p>
+        <a href="https://cornwallmarket.com/whats-on#smy0cincw" target="_blank" rel="noopener noreferrer">Read the story <svg viewBox="0 0 50 22" aria-hidden="true"><path d="M3 14Q24 10 46 12M33 2l13 10-14 8" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/></svg></a>
+        <svg class="pine" viewBox="0 0 120 100" aria-hidden="true">
+          <path d="M128 105Q87 70 40 43M70 60 62 36M84 70 52 70M98 81 85 44" fill="none" stroke="currentColor" stroke-width="2.4"/>
+          <use href="#cd-needles" transform="translate(42 44) rotate(-56) scale(.95)"/>
+          <use href="#cd-needles" transform="translate(63 58) rotate(-76)"/>
+          <use href="#cd-needles" transform="translate(65 51) rotate(-16)"/>
+          <use href="#cd-needles" transform="translate(80 69) rotate(-99)"/>
+          <use href="#cd-needles" transform="translate(90 61) rotate(-8) scale(1.16)"/>
+          <use href="#cd-needles" transform="translate(111 89) rotate(-81)"/>
+          <use href="#cd-needles" transform="translate(111 87) rotate(-12)"/>
+        </svg>
+      </article>
+    </div>
+    <div class="cd-spec">
+      <div class="cd-colors"><span class="cd-swatches" aria-hidden="true"><i style="background:#f1edce"></i><i style="background:#153f30"></i><i style="background:#a14421"></i></span><span>Parchment, pine, rust</span></div>
+      <p class="cd-type">Fraunces + Caveat</p>
+      <p>A naturalist’s notebook. A taped watercolor of the valley sits at an angle above the story on ruled paper.</p>
+      <p class="cd-signature"><strong>Signature</strong>A hand-drawn pine sprig pokes into the margin beside the story link.</p>
+    </div>
+  </section>
+  <section class="cd-direction" aria-label="Gallery Label">
+    <div class="cd-top"><span class="cd-idx">03</span><h2>Gallery Label</h2><select hidden aria-label="Direction for Gallery Label"></select><button class="cd-grow" type="button" aria-label="Enlarge Gallery Label"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3h5v5m-5 0 5-5M8 17H3v-5m0 5 5-5"/></svg></button></div>
+    <div class="cd-stage">
+      <article class="hero gallery">
+        <div class="cd-meta">
+          <div class="word">The Cornwall<br>Dispatch</div>
+          <div class="issue">23 DEC 2026<br>CORNWALL, CT</div>
+        </div>
+        <figure>
+          <img src="../public/mockup-assets/cornwall-sunday.png" alt="A painted view across the fields and hills of Cornwall">
+          <span class="folio">03</span><figcaption>Cornwall hills · Valley study</figcaption>
+        </figure>
+        <h3>Christmas Eve<br><em>at the library</em></h3>
+        <p>The Cornwall Library will open from noon to 2 p.m. on Thursday, December 24.</p>
+        <a href="https://cornwallmarket.com/whats-on#smy0cincw" target="_blank" rel="noopener noreferrer">Read the story <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7" stroke="currentColor" stroke-width="2" fill="none"/></svg></a>
+      </article>
+    </div>
+    <div class="cd-spec">
+      <div class="cd-colors"><span class="cd-swatches" aria-hidden="true"><i style="background:#271e31"></i><i style="background:#e6cafa"></i><i style="background:#f8b094"></i></span><span>Aubergine, lilac, peach</span></div>
+      <p class="cd-type">Instrument Serif + DM Sans</p>
+      <p>A museum wall label. The landscape hangs off-center, leaving a narrow margin before the large italic headline.</p>
+      <p class="cd-signature"><strong>Signature</strong>A vertical caption turns the valley painting into a numbered exhibit.</p>
+    </div>
+  </section>
+  <section class="cd-direction" aria-label="Library Line">
+    <div class="cd-top"><span class="cd-idx">04</span><h2>Library Line</h2><select hidden aria-label="Direction for Library Line"></select><button class="cd-grow" type="button" aria-label="Enlarge Library Line"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3h5v5m-5 0 5-5M8 17H3v-5m0 5 5-5"/></svg></button></div>
+    <div class="cd-stage">
+      <article class="hero line">
+        <div class="cd-meta"><span class="symbol">D</span><div class="word">The Cornwall Dispatch</div></div>
+        <div class="line-date"><span>WED 23 DEC 2026</span><span>TOWN DESK</span></div>
+        <svg class="diagram" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 220" role="img" aria-label="A schematic of West Cornwall and Cornwall Bridge converging at a transfer point on the way to the Library">
+  <rect width="360" height="220" fill="#eef3f5"/>
+  <path d="M20-14C-11 20 35 34 24 68S6 99 26 127 17 184 44 235H69C37 184 72 151 45 117S40 85 45 60 17 17 48-14Z" fill="#b3dbed"/>
+  <g fill="none" stroke="#091c33" stroke-width="2">
+    <path d="M14 53H54M14 71H54M20 155H60M20 173H60"/>
+  </g>
+  <g fill="none" stroke-width="10" stroke-linejoin="round">
+    <path stroke="#0947d5" d="M-6 62H114L170 118H277"/>
+    <path stroke="#ff572d" d="M-6 164H124L232 56H366"/>
+  </g>
+  <g fill="#091c33">
+    <circle cx="142" cy="90" r="4"/>
+    <circle cx="201" cy="87" r="4"/>
+    <circle cx="278" cy="56" r="4"/>
+    <circle cx="330" cy="56" r="4"/>
+    <circle cx="215" cy="118" r="4"/>
+  </g>
+  <g fill="#fff" stroke="#091c33" stroke-width="3.5">
+    <circle cx="83" cy="62" r="7"/>
+    <circle cx="83" cy="164" r="7"/>
+    <circle cx="170" cy="118" r="11"/>
+  </g>
+  <circle cx="277" cy="118" r="23" fill="#091c33"/>
+  <path fill="#fff" d="M276 112Q271 108 264 109V125Q271 124 276 128ZM278 112Q283 108 290 109V125Q283 124 278 128Z"/>
+  <g font-family="Helvetica,Arial,sans-serif" font-size="16" font-weight="700" letter-spacing="-.45" fill="#091c33">
+    <text x="65" y="41">West Cornwall</text>
+    <text x="65" y="198">Cornwall Bridge</text>
+    <text x="277" y="167" font-size="20" text-anchor="middle">The Library</text>
+  </g>
+</svg>
+        <h3>Christmas Eve<br>at the library</h3>
+        <p>The Cornwall Library will open from noon to 2 p.m. on Thursday, December 24.</p>
+        <a href="https://cornwallmarket.com/whats-on#smy0cincw" target="_blank" rel="noopener noreferrer">Read the story <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7" stroke="currentColor" stroke-width="2" fill="none"/></svg></a>
+      </article>
+    </div>
+    <div class="cd-spec">
+      <div class="cd-colors"><span class="cd-swatches" aria-hidden="true"><i style="background:#eef3f5"></i><i style="background:#0947d5"></i><i style="background:#ff572d"></i></span><span>Frost, cobalt, orange</span></div>
+      <p class="cd-type">Barlow Condensed + DM Sans</p>
+      <p>Transit wayfinding puts a schematic of the valley between a station sign and a bold headline. A blue bar carries the link.</p>
+      <p class="cd-signature"><strong>Signature</strong>An open book marks the library stop at the end of the blue line.</p>
+    </div>
+  </section>
+  <section class="cd-direction" aria-label="Printer’s Proof">
+    <div class="cd-top"><span class="cd-idx">05</span><h2>Printer’s Proof</h2><select hidden aria-label="Direction for Printer’s Proof"></select><button class="cd-grow" type="button" aria-label="Enlarge Printer’s Proof"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3h5v5m-5 0 5-5M8 17H3v-5m0 5 5-5"/></svg></button></div>
+    <div class="cd-stage">
+      <article class="hero proof">
+        <svg class="cd-texture" aria-hidden="true"><rect width="100%" height="100%" filter="url(#cd-paper-noise)"/></svg>
+        <div class="cd-meta"><svg class="target" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.8" fill="none" stroke="currentColor" stroke-width="1.55"/><path d="M10 0v20M0 10h20" fill="none" stroke="currentColor" stroke-width="1.55"/></svg><span class="word">The Cornwall Dispatch</span><svg class="target" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.8" fill="none" stroke="currentColor" stroke-width="1.55"/><path d="M10 0v20M0 10h20" fill="none" stroke="currentColor" stroke-width="1.55"/></svg></div>
+        <h3>Christmas Eve<br><span>at the library</span></h3>
+        <svg class="woodtype" viewBox="0 0 320 208" role="img" aria-label="A block print of an open book with a cream ticket for December 24">
+          <g fill="none" stroke="#152622" stroke-width="3" stroke-linecap="square">
+            <path d="M155 8v39m-15-30 3 24m-24-33 13 37m-26-17 12 20M87 22l19 27M73 39l12 11m86-31-3 22m20-28-11 30m31-27-18 28m27-15-14 17m31-10-14 9"/>
+          </g>
+          <path fill="#152622" d="m7 64 103-8 51 20 47-21 102 3 7 109q-86-9-149 29l-23 2Q84 165 2 174z"/>
+          <path fill="#fff0c6" d="m15 57q77-9 141 18l2 111Q96 150 10 163zm286-6q-75-6-138 24l1 111q66-34 144-29z"/>
+          <path fill="#152622" d="m18 54q69-10 139 21l1 104Q97 143 15 154zm279-7Q228 41 163 75l2 104q62-35 137-31z"/>
+          <path fill="#fff0c6" d="m29 39q70-6 127 34v97q-60-34-134-30zm257-4q-71-5-123 38l2 97q57-36 128-38z"/>
+          <path fill="url(#cd-hatch)" d="M130 59q14 6 26 14v96l-26-13zm33 14 16-12-3 103-11 6zM29 40l9 1-7 98-9 1z"/>
+          <g stroke="#152622" stroke-width="2.5" fill="none">
+            <path d="M43 60q43 2 81 23M42 69q44 2 71 18M41 78q43 2 82 23M40 87q48 3 81 22M40 96q36 1 63 14M39 112q37 3 84 22M39 121q32 1 73 18"/>
+            <path d="M186 82q38-20 86-26M186 91q39-21 87-26M187 100q41-20 72-23M187 109q44-23 87-25M187 118q45-21 87-25M188 127q40-19 65-22M189 136q36-16 86-24"/>
+          </g>
+          <g transform="translate(183 86) rotate(-9)">
+            <path fill="#132521" d="m7 9h124v76H7z"/>
+            <path fill="#f9d654" d="M0 0h124v31a7 7 0 0 0 0 14v31H0V45a7 7 0 0 0 0-14z"/>
+            <path d="M12 8h100v60H12z" stroke="#152622" stroke-width="1.5" stroke-dasharray="3 2" fill="none"/>
+            <text fill="#152622" text-anchor="middle" x="62" y="35" font-family="Anton, Impact, sans-serif" font-size="26">DEC 24</text>
+            <text fill="#152622" text-anchor="middle" x="62" y="58" font-family="IBM Plex Mono, monospace" font-size="17" font-weight="600">12–2 PM</text>
+          </g>
+          <path d="M4 183q73-3 127 19m51-2q68-30 132-24" fill="none" stroke="#152622" stroke-width="2"/>
+        </svg>
+        <p>The Cornwall Library will open from noon to 2 p.m. on Thursday, December 24.</p>
+        <a href="https://cornwallmarket.com/whats-on#smy0cincw" target="_blank" rel="noopener noreferrer">Read the story <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7" stroke="currentColor" stroke-width="2" fill="none"/></svg></a>
+      </article>
+    </div>
+    <div class="cd-spec">
+      <div class="cd-colors"><span class="cd-swatches" aria-hidden="true"><i style="background:#ff592f"></i><i style="background:#152622"></i><i style="background:#f9d654"></i></span><span>Vermilion, spruce, yellow</span></div>
+      <p class="cd-type">Anton + IBM Plex Mono</p>
+      <p>A print shop broadside. Heavy wood type stacks above a rough ink drawing of an open book, framed by registration marks.</p>
+      <p class="cd-signature"><strong>Signature</strong>A yellow claim ticket stamped with the holiday hours lies across the pages.</p>
+    </div>
+  </section>
+</div>
+<script>
+(()=>{
+  const root=document.getElementById('cd-studies');
+  const grid=root.querySelector('.cd-grid');
+  const panels=Array.from(grid.children);
+  const names=panels.map(panel=>panel.getAttribute('aria-label'));
+  const modes=Array.from(root.querySelectorAll('.cd-modes button'));
+  const status=root.querySelector('.cd-live');
+  let mode='all', pair=[0,1];
+  function restore(saved) {
+    if (!saved || !modes.some(b=>b.dataset.mode===saved.mode) ||
+        !Array.isArray(saved.pair) || saved.pair.length!==2 || saved.pair[0]===saved.pair[1] ||
+        !saved.pair.every(i=>Number.isInteger(i)&&i>=0&&i<panels.length)) return;
+    mode=saved.mode;
+    pair=[...saved.pair];
+  }
+  function show(save=false) {
+    grid.dataset.mode=mode;
+    modes.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+    const visible=mode==='all'?panels.map((p,i)=>i):mode==='pair'?pair:[pair[0]];
+    panels.forEach((panel,i)=>{
+      const select=panel.querySelector('select');
+      const position=visible.indexOf(i);
+      panel.hidden=position===-1;
+      panel.style.order=String(position);
+      panel.querySelector('h2').hidden=mode!=='all';
+      select.hidden=mode==='all';
+      select.value=String(i);
+      select.setAttribute('aria-label',mode==='focus'?'Focused direction':position===0?'First direction':'Second direction');
+    });
+    status.textContent=mode==='all'?'All five directions':visible.map(i=>names[i]).join(' and ');
+    if(save&&window.openai?.setWidgetState) {
+      window.openai.setWidgetState({modelContent:{view:mode,viewing:visible.map(i=>names[i])},privateContent:{mode,pair:[...pair]}}).catch(()=>{});
+    }
+  }
+  modes.forEach(button=>button.addEventListener('click',()=>{
+    mode=button.dataset.mode;
+    show(true);
+  }));
+  panels.forEach((panel,i)=>{
+    const select=panel.querySelector('select');
+    names.forEach((name,n)=>select.add(new Option(name,String(n))));
+    panel.querySelector('.cd-grow').addEventListener('click',()=>{
+      pair=[i,pair.find(n=>n!==i)];
+      mode='focus';
+      show(true);
+      select.focus({preventScroll:true});
+      if(root.getBoundingClientRect().top<0)root.scrollIntoView({block:'start'});
+    });
+    select.addEventListener('change',()=>{
+      const side=pair.indexOf(i), next=Number(select.value);
+      if(pair.includes(next)) pair.reverse();
+      else pair[side]=next;
+      show(true);
+      panels[next].querySelector('select').focus({preventScroll:true});
+    });
+  });
+  root.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&mode!=='all'){ mode='all';show(true);modes[0].focus(); }
+  });
+  restore(window.openai?.widgetState?.privateContent);
+  window.addEventListener('openai:set_globals',event=>{
+    const saved=event.detail?.globals?.widgetState?.privateContent;
+    if(saved){restore(saved);show();}
+  });
+  show();
+})();
+</script>
+</div>
+</main>
+</body>
+</html>

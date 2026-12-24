@@ -1,16 +1,16 @@
-# The Cornwall Dispatch
+# The Cornwall Market Dispatch
 
-The [Cornwall Dispatch Habitat](https://cornwall-dispatch.gaia.thefocus.ai/shell/) on Gaia collects local reporting and verifies each edition. A separate public service on the same host reads the latest verified file for [Cornwall Market](https://cornwall-market.gaia.thefocus.ai/), the [phone reader](https://cornwall-market.gaia.thefocus.ai/whats-on) and the [800×480 TRMNL display](https://cornwall-market.gaia.thefocus.ai/dispatch).
+The [Cornwall Market Dispatch Habitat](https://cornwall-dispatch.gaia.thefocus.ai/shell/) on Gaia collects local reporting and verifies each edition. A separate public service on the same host reads the latest verified file for [Cornwall Market](https://cornwall-market.gaia.thefocus.ai/), the [phone reader](https://cornwall-market.gaia.thefocus.ai/whats-on) and the [800×480 TRMNL display](https://cornwall-market.gaia.thefocus.ai/dispatch).
 
 ## Local Habitat
 
-With the [Habitat runtime and data tools](docs/habitat-migration.md) installed, run `mise run habitat` from this directory. The server binds to loopback and loads your ignored `.env`. Open [Cornwall Market](http://127.0.0.1:7461/) and choose **The Cornwall Dispatch** for the [reader](http://127.0.0.1:7461/whats-on). The [display preview](http://127.0.0.1:7461/dispatch?frame=1) and [800×480 display](http://127.0.0.1:7461/dispatch) use the same verified edition.
+With the [Habitat runtime and data tools](docs/habitat-migration.md) installed, run `mise run habitat` from this directory. The server binds to loopback and loads your ignored `.env`. Open [Cornwall Market](http://127.0.0.1:7461/) and choose **The Cornwall Market Dispatch** for the [reader](http://127.0.0.1:7461/whats-on). The [display preview](http://127.0.0.1:7461/dispatch?frame=1) and [800×480 display](http://127.0.0.1:7461/dispatch) use the same verified edition.
 
-Open the [management shell](http://127.0.0.1:7461/shell/), [Pressroom](http://127.0.0.1:7461/admin) or [Story review](http://127.0.0.1:7461/newsroom). Use **Refresh from web** to collect reports and write a local edition, or **Replay history** to recheck saved stories offline.
+Open the [management shell](http://127.0.0.1:7461/shell/), [Today’s Dispatch](http://127.0.0.1:7461/admin#review), [Weekly email](http://127.0.0.1:7461/admin#newsletter) or [Source reports](http://127.0.0.1:7461/newsroom). Use **Refresh from web** to collect reports and write a local edition, or **Replay history** to recheck saved stories offline.
 
 Run `mise run habitat:test` for temporary warehouse and graph checks. Run `mise run habitat:verify` against a running Habitat after its first successful edition.
 
-**The Cornwall Dispatch** rotates every 15 minutes across five single-focus posters on a 7.5" (~130 DPI) e-paper screen. Each poster wraps the full copy and measures it again when web fonts load. Type stays at or above `14px`.
+**The Cornwall Market Dispatch** rotates every 15 minutes across five single-focus posters on a 7.5" (~130 DPI) e-paper screen. Each poster wraps the full copy and measures it again when web fonts load. Type stays at or above `14px`.
 
 1. **`dispatch` — Sky & River Board:** Giant Cornwall temperature (`76px`), bold woodcut sky glyph, live **Housatonic River** CFS (`01199000` at Falls Village), and a 12-hour forecast curve.
 2. **`broadsheet` — Town Bulletin:** One local headline and two town briefs, plus a third when all three fit at `16px` or larger.
@@ -22,7 +22,7 @@ Run `mise run habitat:test` for temporary warehouse and graph checks. Run `mise 
 
 The Town Bulletin and Special Poster share a QR code for the lead story. The article links to the other briefs from that edition and to the reporting source when available. Coming Up and Almanac link to the calendar. Sky & River links to the forecast.
 
-Click a headline or code to try it on the current server. Each QR code encodes [the Gaia reader](https://cornwall-market.gaia.thefocus.ai/whats-on) plus the destination fragment. Click through to test local or preview-only stories. The reader uses fragments on `/whats-on` and includes the verified story archive from the Habitat. Each lead and brief has a **Read original** link. Parallel can only choose a source ID supplied in that edition’s evidence. The app resolves its URL and rejects unsupported IDs before publication. The production reader preserves every verified graph placement across editions. Only standalone development uses the rolling 100-run history.
+Click a headline or code to try it on the current server. Each QR code encodes [the Cornwall Market reader](https://cornwallmarket.com/whats-on) plus the destination fragment. Click through to test local or preview-only stories. The reader uses fragments on `/whats-on` and includes the verified story archive from the Habitat. Each lead and brief has a **Read original** link. Parallel can only choose a source ID supplied in that edition’s evidence. The app resolves its URL and rejects unsupported IDs before publication. The production reader preserves every verified graph placement across editions. Only standalone development uses the rolling 100-run history.
 
 See [GLOSSARY.md](GLOSSARY.md) and [`docs/adr/`](docs/adr/) for domain terms and architecture decisions.
 

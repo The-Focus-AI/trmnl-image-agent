@@ -1,15 +1,18 @@
-import {
-  LEDGER_CSS_VARS,
-  LEDGER_FONTS_HEAD_TAGS,
-  sanitizeLedgerText,
-} from '../design/ledger-tokens.js';
-import { publishStories, sourceLink, storyAnchor } from '../stories.js';
+import { DISPATCH_NAME } from '../brand.js';
+import { distinctListings, eventTime, eventTitle } from '../calendar/listings.js';
+import { sanitizeLedgerText } from '../design/ledger-tokens.js';
+import { CALENDAR_CONTROLS, CALENDAR_SCRIPT, CALENDAR_STYLES } from './month-calendar.js';
+import { editionStoryAnchor, publishStories, sourceLink, storyAnchor } from '../stories.js';
 import { reviewedStories } from '../reviewed-sources.js';
-import type { FrontPhoto } from '../front-photo.js';
+import { instagramPostCode, type FrontPhoto } from '../front-photo.js';
+import { selectTownStories } from '../town-stories.js';
 import type { FullDataView, PublishedStory, UpcomingEventItem } from '../types.js';
 import { PREVIEW_PATH } from './navigation.js';
 import { READER_STYLES } from './reader-styles.js';
-import { escapeHtml, renderCoveredBridgeEmblemSvg, renderWeatherGlyphSvg } from './svg.js';
+import { dispatchWordmark } from './dispatch-wordmark.js';
+import { NOTEBOOK_FONTS_HEAD_TAGS, PINE, UNDERLINE, RIVER } from './notebook.js';
+import { NOTEBOOK_STYLES } from './notebook-styles.js';
+import { escapeHtml, renderMoonMedallionSvg, renderWeatherGlyphSvg } from './svg.js';
 
 export type WhatsOnCategory =
   | 'town'
@@ -34,6 +37,7 @@ export interface WhatsOnEvent {
   sourceLabel: string;
   status?: 'pending' | 'approved' | 'hidden';
   pinToTrmnl?: boolean;
+  editedByHuman?: boolean;
   isMajor?: boolean;
 }
 
@@ -47,6 +51,7 @@ export type ReaderView = Pick<FullDataView,
 
 export interface WhatsOnPageProps {
   frontPhoto?: FrontPhoto;
+  storyPhotos?: FrontPhoto[];
   events: WhatsOnEvent[];
   fullView: ReaderView | null;
   generatedAt: string;
@@ -191,32 +196,47 @@ function dateline(iso: string): string {
 
 const MARKET_LINK = '<a href="/">Cornwall Market</a>';
 
-function renderReadings({ fullView, readings = [] }: WhatsOnPageProps): string {
+function renderReadings(props: WhatsOnPageProps): string {
+  const { fullView, readings = [], frontPhoto } = props;
+  const photos = photoIndex(props);
   const editions = new Map(readings.map((item) => [item.generatedAt, item.stories]));
   const current = fullView?.edition;
   if (current && !editions.has(current.generatedAt)) {
     editions.set(current.generatedAt, fullView?.readerStories ?? reviewedStories(current.generatedAt, publishStories(current)));
   }
-  const copy = (s: string) => escapeHtml(sanitizeLedgerText(s));
   return [...editions].map(([generatedAt, stories]) => {
     const date = dateline(generatedAt);
     if (!date) return '';
     return stories.map((story, i) => {
+      // Keep printed destinations intact. Cross-links from a reviewed edition
+      // should follow its actual running order, including promoted archives.
+      const anchor = storyAnchor(generatedAt, i);
+      const visibleSlot = current?.storyAnchors?.indexOf(anchor) ?? -1;
+      const reviewed = current?.storyAnchors && (generatedAt === current.generatedAt || visibleSlot >= 0)
+        ? current : undefined;
+      const isLead = reviewed ? visibleSlot === 0 : i === 0;
+      const briefs = reviewed ? reviewed.dispatches : stories.slice(1);
+      const destination = (slot: number) => reviewed ? editionStoryAnchor(reviewed, slot) : storyAnchor(generatedAt, slot);
       const source = sourceLink(story.source?.label ?? '', story.source?.url);
-      return `<article id="${storyAnchor(generatedAt, i)}" class="reader">
+      const post = instagramPostCode(source?.url);
+      const photo = post ? photos.get(post) :
+        current && frontPhoto && frontPhoto.slot >= 0 &&
+        editionStoryAnchor(current, frontPhoto.slot) === anchor ? frontPhoto : undefined;
+      return `<article id="${anchor}" class="reader">
         <h1>${copy(story.headline)}</h1>
         ${date}
+        ${photo ? printPhoto(photo) : ''}
         <p class="ledger-deck">${copy(story.deck)}</p>
         ${story.paragraphs.map((p) => `<p>${copy(p)}</p>`).join('')}
         ${source ? `<p class="reader-source"><a href="${escapeHtml(source.url)}" rel="noopener noreferrer"><span>Read original <span aria-hidden="true">↗</span></span> <span>${copy(source.label)}</span></a></p>` : ''}
-        ${i === 0 && stories.length > 1 ? `<aside class="reader-briefs">
+        ${isLead && briefs.length ? `<aside class="reader-briefs">
           <h2 class="ledger-section-title">More from this edition</h2>
-          ${stories.slice(1).map((brief, j) =>
-            `<a href="#${storyAnchor(generatedAt, j + 1)}">${copy(brief.headline)}</a>`,
+          ${briefs.map((brief, j) =>
+            `<a href="#${destination(j + 1)}">${copy(brief.headline)}</a>`,
           ).join('')}
         </aside>` : ''}
         <nav aria-label="Continue reading">
-          ${i ? `<a href="#${storyAnchor(generatedAt)}">Lead story</a>` : ''}
+          ${!isLead && destination(0) !== 'calendar' ? `<a href="#${destination(0)}">Lead story</a>` : ''}
           <a href="/whats-on">Today’s edition</a>
           <a href="#calendar">Town calendar</a>
           ${MARKET_LINK}
@@ -252,10 +272,22 @@ function renderPostedEvents(events: UpcomingEventItem[]): string {
 }
 
 function calendarListings(props: WhatsOnPageProps, week: string[]) {
-  const events = props.events.filter((ev) => !ev.status || ev.status === 'approved');
+  const approved = distinctListings(props.events.filter(ev => !ev.status || ev.status === 'approved'));
+  // One slot, two credits. Never change a saved event or collapse different sessions.
+  const credits = new Map<WhatsOnEvent, WhatsOnEvent>();
+  const events = approved.filter(entry => {
+    if (entry.source !== 'chronicle' || entry.pinToTrmnl || !entry.location || eventTime(entry.time) === undefined) return true;
+    const original = approved.find(other =>
+      other.source === 'parallel-extract' && other.url && other.date === entry.date &&
+      eventTitle(other) === eventTitle(entry) && eventTime(other.time) === eventTime(entry.time) &&
+      other.location.split(',')[0] === entry.location.split(',')[0]);
+    if (!original) return true;
+    credits.set(original, entry);
+    return false;
+  });
   const undated: UpcomingEventItem[] = [];
   const posted = postedEvents(props.fullView, week[0]);
-  if (!posted.length) return { events, undated };
+  if (!posted.length) return { events, undated, credits };
 
   // Resolve short dates against the visible week and known calendar dates.
   // Do not infer a year for a label with multiple possible matches.
@@ -277,8 +309,17 @@ function calendarListings(props: WhatsOnPageProps, week: string[]) {
       continue;
     }
     const title = titleKey(item.title);
-    const dayTitles = events.filter((event) => event.date === date).map((event) => titleKey(event.title));
-    if (dayTitles.includes(title)) continue;
+    const start = eventTime(item.whereAndTime);
+    const dayEvents = events.filter(event => event.date === date);
+    const dayTitles = dayEvents.map(event => titleKey(eventTitle(event)));
+    if (dayEvents.some((event, i) => {
+      const time = eventTime(event.time);
+      if (dayTitles[i] === title) return time === undefined || start === undefined || start === time;
+      // Long names on the sign can lose a surname. Require the same hour and venue.
+      const venue = item.whereAndTime.split(/[•·]/)[0].trim();
+      return title.split(' ').length >= 3 && dayTitles[i].startsWith(title + ' ') &&
+        start !== undefined && start === time && venue === event.location.split(',')[0];
+    })) continue;
     // A single line on the sign can combine two listings with different
     // start times. Keep both original times and omit the combined repeat.
     const parts = item.title.split(/\s+(?:&|and)\s+/i).map(titleKey);
@@ -294,150 +335,159 @@ function calendarListings(props: WhatsOnPageProps, week: string[]) {
       sourceLabel: 'On today’s display',
     });
   }
-  return { events, undated };
+  return { events, undated, credits };
 }
 
-function frontFigure(edition: ReaderView['edition'], photo?: FrontPhoto) {
-  if (!photo) return `<figure class="ledger-figure">
-    <img src="/mockup-assets/covered-bridge.png" alt="West Cornwall Covered Bridge spanning the Housatonic River in late autumn" loading="lazy" />
-    <figcaption class="ledger-caption">West Cornwall Covered Bridge</figcaption>
-  </figure>`;
-  const brief = photo.slot > 0 && edition.dispatches[photo.slot - 1];
-  const heading = brief ? `<h2 class="photo-heading"><a href="#${storyAnchor(edition.generatedAt, photo.slot)}">${escapeHtml(sanitizeLedgerText(brief.headline))} →</a></h2>`
-    : photo.placement === 'town' ? '<h2 class="photo-heading">Around town</h2>' : '';
-  const img = `<img src="/whats-on?photo=${escapeHtml(photo.id)}" alt="${escapeHtml(photo.alt)}" width="${photo.width}" height="${photo.height}" decoding="async">`;
+// Keep photos separate from the immutable printed copy. An archive match needs
+// the very same post, never just a shared publisher, caption or headline.
+function photoIndex({ frontPhoto, storyPhotos = [] }: WhatsOnPageProps) {
+  const photos = new Map<string, FrontPhoto>();
+  for (const photo of [...storyPhotos, frontPhoto]) {
+    const code = instagramPostCode(photo?.url);
+    if (photo && code) photos.set(code, photo);
+  }
+  return photos;
+}
+
+const copy = (s: string) => escapeHtml(sanitizeLedgerText(s));
+
+function printPhoto(photo: FrontPhoto, storyHref?: string) {
+  const original = escapeHtml(photo.url);
+  const img = `<img src="/whats-on?photo=${escapeHtml(photo.id)}" alt="${escapeHtml(photo.alt)}" width="${photo.width}" height="${photo.height}" decoding="async"${storyHref ? ' loading="lazy"' : ''}>`;
   const date = new Date(photo.publishedAt).toLocaleDateString('en-US', {
-    timeZone: CORNWALL_TZ, month: 'short', day: 'numeric', year: 'numeric',
+    timeZone: CORNWALL_TZ, month: 'short', day: 'numeric',
   });
-  return `${heading}<figure class="ledger-figure dispatch-photo">
-    <a href="${escapeHtml(photo.url)}" rel="noopener noreferrer" target="_blank">
+  return `<figure class="ledger-figure dispatch-photo">
+    <a class="print-image" href="${storyHref || original}"${storyHref ? '' : ' rel="noopener noreferrer" target="_blank"'}>
       <template>${img}</template><noscript>${img}</noscript>
     </a>
     <figcaption class="ledger-caption">
-      ${brief ? `<span class="photo-summary">${escapeHtml(sanitizeLedgerText(brief.body))}</span>` : ''}
-      <span>${escapeHtml(date)}</span>
-      <a href="${escapeHtml(photo.url)}" rel="noopener noreferrer" target="_blank">@${escapeHtml(photo.handle)} on Instagram ↗</a>
+      <a href="${original}" rel="noopener noreferrer" target="_blank" aria-label="Original Instagram post by @${escapeHtml(photo.handle)}">@${escapeHtml(photo.handle)} ↗</a>
+      <time datetime="${escapeHtml(photo.publishedAt)}">${escapeHtml(date)}</time>
     </figcaption>
   </figure>`;
 }
 
-function renderBroadsheetFront(fullView: ReaderView | null, frontPhoto?: FrontPhoto): string {
+function frontFigure(edition?: ReaderView['edition'], photo?: FrontPhoto) {
+  if (!photo || !edition) return `<figure class="ledger-figure">
+    <img src="/mockup-assets/covered-bridge.png" alt="West Cornwall Covered Bridge spanning the Housatonic River in late autumn" loading="lazy" />
+    <figcaption class="ledger-caption">West Cornwall Covered Bridge</figcaption>
+  </figure>`;
+  const brief = photo.slot > 0 && edition.dispatches[photo.slot - 1];
+  const caption = brief
+    ? `<a href="#${editionStoryAnchor(edition, photo.slot)}">${copy(brief.headline)} →</a>`
+    : photo.placement === 'town' ? 'Around town' : '';
+  return `<div class="front-print">${printPhoto(photo)}${caption ? `<div class="photo-heading">${caption}</div>` : ''}</div>`;
+}
+
+function aroundTown({ fullView, readings = [], storyPhotos = [], frontPhoto }: WhatsOnPageProps) {
+  if (!fullView || !storyPhotos.length) return '';
+  const stories = selectTownStories({
+    edition: fullView.edition, readings, storyPhotos, frontPhoto,
+  }).map(({ photo, anchor, headline }) => {
+    const href = '#' + anchor;
+    return `<article>${printPhoto(photo, href)}<h3><a href="${href}">${copy(headline)}</a></h3></article>`;
+  });
+  return stories.length ? `<section class="around-town">
+    <h2 class="ledger-section-title">Around town</h2>
+    <div class="photo-row">${stories.join('')}</div>
+  </section>` : '';
+}
+
+function renderNotebookFront(props: WhatsOnPageProps): string {
+  const { fullView, frontPhoto } = props;
   if (!fullView) {
-    return `
-    <section class="ledger-front" aria-label="Town edition front page">
+    return `<section class="ledger-front" aria-label="Town edition front page">
       <article class="ledger-lead">
-        <h1>What is happening across Cornwall and West Cornwall</h1>
-        <p class="ledger-deck">Live town meetings, library programs, seasonal notices, and neighborhood gatherings curated from the Cornwall Chronicle and local sources.</p>
-        <figure class="ledger-figure">
-          <img src="/mockup-assets/covered-bridge.png" alt="West Cornwall Covered Bridge spanning the Housatonic River in late autumn" />
-          <figcaption class="ledger-caption">The West Cornwall Covered Bridge over the Housatonic River. Live weather and river telemetry sync automatically.</figcaption>
-        </figure>
+        <div class="lead-copy">
+          <h1>What’s on in Cornwall</h1>${UNDERLINE}
+          <p class="ledger-deck">Explore town meetings, library programs and neighborhood gatherings in the calendar.</p>
+          <a class="read-more" href="#calendar">Open the calendar →</a>
+        </div>
+        ${frontFigure()}
       </article>
-      <aside class="ledger-rail" aria-label="Valley desk">
-        <h2 class="ledger-section-title">Valley desk</h2>
-        <div class="ledger-desk-block">
-          <h3>Weather and wind</h3>
-          <div class="ledger-desk-stat">Forecast syncing</div>
-          <p class="ledger-desk-note">NOAA/NWS BOX/12,35 updates on the 15-minute storefront cycle.</p>
-        </div>
-        <div class="ledger-desk-block">
-          <h3>Housatonic River</h3>
-          <div class="ledger-desk-stat">USGS 01199000</div>
-          <p class="ledger-desk-note">Falls Village gage readings sync with each edition.</p>
-        </div>
-        <div class="ledger-desk-block">
-          <h3>Region 1 schools</h3>
-          <div class="ledger-desk-stat">Normal schedule</div>
-          <p class="ledger-desk-note">Cornwall Consolidated School and HVRHS notices.</p>
-        </div>
-      </aside>
     </section>`;
   }
-
   const { edition, parallel } = fullView;
   const { weather, river, almanac, seasonalSpotlight } = edition;
-  const hasAlert = Boolean(edition.alertBanner) || weather.alerts.length > 0;
-  const schoolDisruption = parallel.decisions.hasSchoolDisruption;
-
   const riverVal = river.dischargeCfs === null
     ? 'No recent flow reading'
-    : `${river.dischargeCfs.toLocaleString('en-US')} cfs${river.gageHeightFt !== null ? ` · ${river.gageHeightFt.toFixed(2)} ft` : ''}`;
-
-  const alertMessage = edition.alertBanner
-    ? sanitizeLedgerText(edition.alertBanner)
-    : weather.alerts[0]?.headline
-      ? sanitizeLedgerText(weather.alerts[0].headline)
-      : '';
-
-  const briefsHtml = edition.dispatches
-    .slice(0, 3)
-    .map(
-      (d, i) => frontPhoto?.slot === i + 1 ? '' : `
-      <article class="ledger-brief">
-        <h3><a href="#${storyAnchor(edition.generatedAt, i + 1)}">${escapeHtml(sanitizeLedgerText(d.headline))}</a></h3>
-        <p>${escapeHtml(sanitizeLedgerText(d.body))}</p>
-      </article>`,
-    )
-    .join('');
-
+    : `${river.dischargeCfs.toLocaleString('en-US')} cfs${river.gageHeightFt != null ? ` · ${river.gageHeightFt.toFixed(2)} ft` : ''}`;
+  const alert = edition.alertBanner || weather.alerts[0]?.headline ||
+    (parallel.decisions.hasSchoolDisruption ? 'Check Region 1 school notices for schedule changes.' : '');
+  const briefs = edition.dispatches.slice(0, 3).map((d, i) => `
+    <article class="ledger-brief">
+      <h3><a href="#${editionStoryAnchor(edition, i + 1)}">${copy(d.headline)}</a></h3>
+      <p>${copy(d.body)}</p>
+    </article>`).join('');
+  const glyph = weather.conditions ? renderWeatherGlyphSvg(weather.conditions, 54) : '';
+  const moon = Number.isFinite(almanac.moonPhaseFraction) ? renderMoonMedallionSvg(almanac.moonPhaseFraction, 54) : '';
   return `
-    ${
-      alertMessage
-        ? `<div class="ledger-alert ${hasAlert || schoolDisruption ? 'is-alert' : ''}" role="status">${escapeHtml(alertMessage)}</div>`
-        : ''
-    }
+    ${alert ? `<div class="ledger-alert" role="status">${copy(alert)}</div>` : ''}
     <section class="ledger-front" aria-label="Town edition front page">
       <article class="ledger-lead">
-        <h1><a href="#${storyAnchor(edition.generatedAt)}">${escapeHtml(sanitizeLedgerText(edition.leadStory.headline))}</a></h1>
-        <p class="ledger-deck">${escapeHtml(sanitizeLedgerText(edition.leadStory.deck))}</p>
-        <a class="ledger-details-link read-more" href="#${storyAnchor(edition.generatedAt)}">Read the full story <span aria-hidden="true">→</span></a>
+        <div class="lead-copy">
+          <h1><a href="#${editionStoryAnchor(edition)}">${copy(edition.leadStory.headline)}</a></h1>
+          ${UNDERLINE}
+          <p class="ledger-deck">${copy(edition.leadStory.deck)}</p>
+          <div class="lead-action">
+            <a class="ledger-details-link read-more" href="#${editionStoryAnchor(edition)}">${editionStoryAnchor(edition) === 'calendar' ? 'Open the calendar' : 'Read the full story'} <span aria-hidden="true">→</span></a>
+            ${PINE}
+          </div>
+        </div>
         ${frontFigure(edition, frontPhoto)}
-        ${briefsHtml ? `<div class="ledger-briefs-row">${briefsHtml}</div>` : ''}
       </article>
-
-      <aside class="ledger-rail" aria-label="Valley desk">
-        <h2 class="ledger-section-title">Valley desk</h2>
+      ${briefs ? `<div class="ledger-briefs-row">${briefs}</div>` : ''}
+      <aside class="ledger-rail" aria-label="Conditions in Cornwall">
         <div class="ledger-desk-block" id="weather">
           <div class="reader-only">
             <h1>Cornwall forecast</h1>
             ${dateline(weather.fetchedAt || edition.generatedAt)}
             <div class="weather-now">
-              ${weather.conditions ? renderWeatherGlyphSvg(weather.conditions, 52) : ''}
-              <div><strong>${weather.currentTempF}°F · ${escapeHtml(weather.conditions)}</strong>
-              <div>High ${weather.highF}° / Low ${weather.lowF}° · ${escapeHtml(weather.wind)}</div></div>
+              ${glyph}
+              <div><strong>${weather.currentTempF}°F · ${copy(weather.conditions)}</strong>
+              High ${weather.highF}° / Low ${weather.lowF}° · ${copy(weather.wind)}</div>
             </div>
           </div>
-          <h3>Weather and wind</h3>
-          <div class="ledger-desk-stat">${weather.currentTempF}°F · High ${weather.highF}° / Low ${weather.lowF}°</div>
-          <p class="ledger-desk-note">${escapeHtml(sanitizeLedgerText(weather.conditions))} · ${escapeHtml(sanitizeLedgerText(weather.wind))}. ${escapeHtml(sanitizeLedgerText(edition.weatherCallout.lookaheadLine))}</p>
-          ${weather.periods.slice(0, 3).map((period) =>
-            `<p class="forecast-period"><strong>${escapeHtml(period.name)}</strong> ${escapeHtml(sanitizeLedgerText(period.detailedForecast || period.shortForecast))}</p>`,
-          ).join('')}
+          <h3><a href="#weather">Weather and wind <span aria-hidden="true">↗</span></a></h3>
+          <div class="field-icon">${glyph}</div>
+          <div class="ledger-desk-stat">${weather.currentTempF}°F · ${copy(weather.conditions)}</div>
+          <p class="ledger-desk-note">High ${weather.highF}° / Low ${weather.lowF}° · ${copy(weather.wind)}</p>
+          ${weather.periods.slice(0, 5).map(period => `<p class="forecast-period">
+            <strong>${copy(period.name)}</strong> ${copy(period.detailedForecast || period.shortForecast)}
+          </p>`).join('')}
         </div>
         <div class="ledger-desk-block river-level">
           <h3>Housatonic River</h3>
+          <div class="field-icon">${RIVER}</div>
           <div class="ledger-desk-stat">${escapeHtml(riverVal)}</div>
+          <p class="ledger-desk-note"><a href="https://waterdata.usgs.gov/monitoring-location/USGS-01199000/">USGS at Falls Village ↗</a>${river.dischargeCfs !== null && river.statusLabel === 'PROVISIONAL' ? ' · Provisional' : ''}</p>
           ${river.dischargeCfs !== null && river.observedAt ? dateline(river.observedAt) : ''}
-          <p class="ledger-desk-note"><a href="https://waterdata.usgs.gov/monitoring-location/USGS-01199000/">USGS at Falls Village</a>${river.dischargeCfs !== null && river.statusLabel === 'PROVISIONAL' ? ' · Provisional' : ''}</p>
-        </div>
-        <div class="ledger-desk-block">
-          <h3>Region 1 and roads</h3>
-          <div class="ledger-desk-stat">${schoolDisruption ? 'Check Region 1 notices' : 'Normal schedule'}</div>
-          <p class="ledger-desk-note">Cornwall Consolidated School and Housatonic Valley Regional High School.</p>
         </div>
         <div class="ledger-desk-block" id="almanac">
           <div class="reader-only">
             <h1>Cornwall almanac</h1>
             ${dateline(edition.generatedAt)}
-            <p>Sunrise ${escapeHtml(almanac.sunrise)} · Sunset ${escapeHtml(almanac.sunset)}</p>
+            <div class="weather-now">
+              ${moon}
+              <div><strong>${copy(almanac.moonPhaseName)} · ${almanac.moonIlluminationPct}% lit</strong>
+                Sunrise ${copy(almanac.sunrise)} · Sunset ${copy(almanac.sunset)}</div>
+            </div>
+            <h2>${copy(seasonalSpotlight.headline)}</h2>
+            <p>${copy(seasonalSpotlight.body)}</p>
+            ${almanac.phenologyNote ? `<p>${copy(almanac.phenologyNote)}</p>` : ''}
+            <p class="day-length">${copy(almanac.dayLengthLabel)} of daylight · ${copy(almanac.daylightDeltaLabel)} from yesterday</p>
           </div>
-          <h3>Almanac and season</h3>
-          <div class="ledger-desk-stat">${escapeHtml(sanitizeLedgerText(almanac.sunrise))} to ${escapeHtml(sanitizeLedgerText(almanac.sunset))}</div>
-          <p class="ledger-desk-note">${escapeHtml(sanitizeLedgerText(almanac.moonPhaseName))} (${almanac.moonIlluminationPct}% lit). ${escapeHtml(sanitizeLedgerText(seasonalSpotlight.headline))}: ${escapeHtml(sanitizeLedgerText(seasonalSpotlight.body))}</p>
+          <h3><a href="#almanac">Almanac <span aria-hidden="true">↗</span></a></h3>
+          <div class="field-icon">${moon}</div>
+          <div class="ledger-desk-stat">${copy(almanac.moonPhaseName)} · ${almanac.moonIlluminationPct}% lit</div>
+          <p class="ledger-desk-note">Sunrise ${copy(almanac.sunrise)} · Sunset ${copy(almanac.sunset)}</p>
         </div>
       </aside>
+      ${aroundTown(props)}
     </section>`;
 }
+
 
 export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
   const now = props.nowIso ? new Date(props.nowIso) : new Date();
@@ -446,9 +496,9 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
 
   const noon = new Date(todayParts.iso + 'T12:00:00Z');
   const week = Array.from({ length: 7 }, (_, i) => getCornwallDateParts(addDaysIso(noon, i)));
-  const { events, undated } = calendarListings(props, week.map((day) => day.iso));
+  const { events, undated, credits } = calendarListings(props, week.map((day) => day.iso));
   const sevenDays = week.map((parts, i) => {
-    const count = events.filter((ev) => ev.date === parts.iso).length;
+    const count = events.filter(ev => ev.date <= parts.iso && (ev.endDate || ev.date) >= parts.iso).length;
     return {
       offset: i,
       iso: parts.iso,
@@ -466,20 +516,23 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
   const weekendEndOffset =
     todayParts.dayOfWeek === 0 ? 0 : todayParts.dayOfWeek === 6 ? 1 : daysUntilFriday + 2;
 
-  const weekendStartIso = getCornwallDateParts(addDaysIso(now, weekendStartOffset)).iso;
-  const weekendEndIso = getCornwallDateParts(addDaysIso(now, weekendEndOffset)).iso;
+  const weekendStartIso = getCornwallDateParts(addDaysIso(noon, weekendStartOffset)).iso;
+  const weekendEndIso = getCornwallDateParts(addDaysIso(noon, weekendEndOffset)).iso;
 
   const daysUntilNextMon = ((8 - todayParts.dayOfWeek) % 7) || 7;
-  const nextWeekStartIso = getCornwallDateParts(addDaysIso(now, daysUntilNextMon)).iso;
-  const nextWeekEndIso = getCornwallDateParts(addDaysIso(now, daysUntilNextMon + 6)).iso;
+  const nextWeekStartIso = getCornwallDateParts(addDaysIso(noon, daysUntilNextMon)).iso;
+  const nextWeekEndIso = getCornwallDateParts(addDaysIso(noon, daysUntilNextMon + 6)).iso;
 
-  const sortedEvents = events.filter((event) => {
+  const past = (event: WhatsOnEvent) => {
     const end = event.endDate || event.date;
-    return !/^\d{4}-\d{2}-\d{2}$/.test(end) || end >= todayParts.iso;
-  }).sort((a, b) => {
+    return /^\d{4}-\d{2}-\d{2}$/.test(end) && end < todayParts.iso;
+  };
+  const upcoming = events.filter(event => !past(event)).length;
+  const sortedEvents = events.sort((a, b) => {
     if (a.pinToTrmnl && !b.pinToTrmnl) return -1;
     if (!a.pinToTrmnl && b.pinToTrmnl) return 1;
-    return a.date.localeCompare(b.date) || a.time.localeCompare(b.time);
+    return a.date.localeCompare(b.date) || (eventTime(a.time) ?? Infinity) - (eventTime(b.time) ?? Infinity) ||
+      a.time.localeCompare(b.time);
   });
 
   const categories: Array<{ id: string; label: string }> = [
@@ -499,8 +552,14 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
       const cat = normalizeCategory(ev.category);
       const cleanTime = sanitizeLedgerText(ev.time || 'See details');
       const cleanLocation = sanitizeLedgerText(ev.location || (ev.source === 'display' ? '' : 'Cornwall, CT'));
-      const cleanSource = sanitizeLedgerText(ev.sourceLabel || ev.source);
-      const cleanTitle = sanitizeLedgerText(ev.title);
+      const chronicle = ev.source === 'chronicle' ? ev : credits.get(ev);
+      const cleanSource = ev.source === 'chronicle' ? '' : sanitizeLedgerText(ev.sourceLabel || ev.source);
+      const issue = chronicle?.sourceLabel?.replace(/^Cornwall Chronicle[ ·]*/i, '').trim();
+      const credit = 'Cornwall Chronicle' + (issue ? ' · ' + sanitizeLedgerText(issue) : '');
+      const issueLink = chronicle?.url && /^https:\/\/(?:www\.)?cornwallchronicle\.org\//i.test(chronicle.url)
+        ? `<a href="${escapeHtml(chronicle.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(credit)} ↗</a>`
+        : escapeHtml(credit);
+      const cleanTitle = sanitizeLedgerText(eventTitle(ev));
       const cleanSummary = sanitizeLedgerText(ev.summary);
 
       const whenWhere = [cleanTime, cleanLocation].filter(Boolean).join(' · ');
@@ -515,7 +574,7 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
         class="event-card"
         data-date="${escapeHtml(ev.date)}"
         data-end-date="${escapeHtml(ev.endDate ?? '')}"
-        data-category="${escapeHtml(cat)}"
+        data-category="${escapeHtml(cat)}"${chronicle ? ' data-chronicle' : ''}${past(ev) ? ' hidden' : ''}
       >
         <div class="event-date-col">
           <div class="event-date-top">${escapeHtml(dateParts.top)}</div>
@@ -531,6 +590,7 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
           </h3>
           <div class="event-where-when">${escapeHtml(whenWhere)}<span class="event-meta"> · ${escapeHtml(metaSegments.join(' · '))}</span></div>
           ${cleanSummary ? `<p class="event-summary">${escapeHtml(cleanSummary)}</p>` : ''}
+          ${chronicle ? `<p class="issue-credit">${issueLink}</p>` : ''}
         </div>
         ${
           ev.url
@@ -543,500 +603,51 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
     })
     .join('\n');
 
-  const mastheadRight = props.fullView
-    ? `${props.fullView.edition.weather.currentTempF}°F · ${escapeHtml(sanitizeLedgerText(props.fullView.edition.weather.conditions))}`
-    : 'Community calendar';
-
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>The Cornwall Dispatch: What is happening in Cornwall, Connecticut</title>
-  ${LEDGER_FONTS_HEAD_TAGS}
+  <title>${DISPATCH_NAME}: What is happening in Cornwall, Connecticut</title>
+  ${NOTEBOOK_FONTS_HEAD_TAGS}
   <style>
-    ${LEDGER_CSS_VARS}
-    *, *::before, *::after { box-sizing: border-box; }
-    img { max-width: 100%; height: auto; display: block; }
-    body {
-      margin: 0;
-      background: var(--ledger-bg);
-      color: var(--ledger-ink);
-      font-family: var(--ledger-sans);
-      font-size: var(--text-body);
-      line-height: 1.58;
-      font-variant-numeric: tabular-nums;
-    }
-    a { color: inherit; }
-
-    .ledger-shell {
-      max-width: 1180px;
-      margin: 0 auto;
-      padding: 24px 28px 72px;
-    }
-    .ledger-masthead {
-      display: grid;
-      grid-template-columns: 1fr auto 1fr;
-      align-items: end;
-      gap: 20px;
-      padding-bottom: 18px;
-      border-bottom: 5px double var(--ledger-ink);
-    }
-    .ledger-meta-left, .ledger-meta-right {
-      font-size: var(--text-sm);
-      color: var(--ledger-muted);
-      line-height: 1.45;
-    }
-    .ledger-meta-right { text-align: right; }
-    .ledger-wordmark {
-      font-family: var(--ledger-serif);
-      font-size: clamp(2.35rem, 5vw, 3.9rem);
-      font-weight: 700;
-      line-height: 0.96;
-      letter-spacing: -0.03em;
-      text-align: center;
-      color: var(--ledger-ink);
-      text-decoration: none;
-    }
-    .ledger-nav {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 12px 0;
-      border-bottom: 1px solid var(--ledger-rule);
-      font-size: var(--text-sm);
-    }
-    .ledger-nav-links {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 20px;
-    }
-    .ledger-nav-links a {
-      text-decoration: none;
-      color: var(--ledger-ink);
-      font-weight: 500;
-      transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .ledger-nav-links a:hover { color: var(--ledger-accent); }
-    .ledger-ics-link {
-      background: var(--ledger-accent);
-      color: #ffffff;
-      text-decoration: none;
-      font-weight: 600;
-      padding: 7px 14px;
-      border-radius: 5px;
-      transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .ledger-ics-link:hover { background: var(--ledger-accent-hover); }
-
-    .ledger-alert {
-      margin-top: 16px;
-      padding: 11px 16px;
-      background: var(--ledger-surface);
-      border-left: 4px solid var(--ledger-accent);
-      font-size: var(--text-sm);
-      font-weight: 500;
-    }
-    .ledger-alert.is-alert {
-      background: var(--ledger-alert-bg);
-      border-left-color: var(--ledger-alert);
-      color: var(--ledger-alert);
-    }
-
-    .ledger-front {
-      display: grid;
-      grid-template-columns: 7fr 5fr;
-      gap: 32px;
-      margin-top: 26px;
-      padding-bottom: 30px;
-      border-bottom: 1px solid var(--ledger-rule);
-    }
-    .ledger-lead h1 {
-      font-family: var(--ledger-serif);
-      font-size: clamp(2rem, 3.4vw, 2.75rem);
-      font-weight: 700;
-      line-height: 1.07;
-      letter-spacing: -0.025em;
-      margin: 0 0 12px;
-    }
-    .ledger-deck {
-      font-family: var(--ledger-serif);
-      font-size: var(--text-heading);
-      line-height: 1.38;
-      color: var(--ledger-muted);
-      margin: 0 0 18px;
-      max-width: 65ch;
-    }
-    .ledger-figure { margin: 0 0 18px; }
-    .ledger-lead :is(h1,h3) a { text-decoration: none; }
-    .ledger-lead :is(h1,h3) a:hover { text-decoration: underline; }
-    .read-more { display: inline-block; margin-bottom: 18px; }
-    .ledger-figure img {
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      object-fit: cover;
-    }
-    .photo-heading {
-      border-top: 1px solid var(--ledger-rule);
-      margin: 0 0 12px;
-      padding-top: 18px;
-      font: 700 var(--text-heading)/1.15 var(--ledger-serif);
-    }
-    .photo-heading a { color: inherit; text-decoration: none; }
-    .photo-heading a:hover { text-decoration: underline; }
-    .dispatch-photo img { aspect-ratio: auto; max-height: 72vh; object-fit: contain; background: var(--ledger-surface); }
-    .dispatch-photo > a { display: block; }
-    .dispatch-photo .ledger-caption {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 4px 14px;
-      max-width: none;
-    }
-    .photo-summary { flex-basis: 100%; color: var(--ledger-ink); line-height: 1.45; }
-    .dispatch-photo .ledger-caption a { font-weight: 600; color: var(--ledger-accent); overflow-wrap: anywhere; }
-    .ledger-caption {
-      font-size: var(--text-sm);
-      color: var(--ledger-muted);
-      margin-top: 8px;
-      max-width: 65ch;
-    }
-    .ledger-briefs-row {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 18px;
-      padding-top: 16px;
-      border-top: 1px solid var(--ledger-rule);
-    }
-    .ledger-brief h3 {
-      font-family: var(--ledger-serif);
-      font-size: var(--text-body);
-      font-weight: 700;
-      margin: 0 0 4px;
-      line-height: 1.3;
-    }
-    .ledger-brief p {
-      margin: 0;
-      font-size: var(--text-sm);
-      color: var(--ledger-muted);
-      max-width: 65ch;
-    }
-
-    .ledger-rail {
-      border-left: 1px solid var(--ledger-rule);
-      padding-left: 26px;
-    }
-    .ledger-section-title {
-      font-family: var(--ledger-serif);
-      font-size: var(--text-heading);
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      margin: 0 0 16px;
-      padding-bottom: 8px;
-      border-bottom: 1.5px solid var(--ledger-ink);
-    }
-    .ledger-desk-block {
-      padding: 14px 16px;
-      background: var(--ledger-surface);
-      margin-bottom: 14px;
-    }
-    .ledger-desk-block:last-child { margin-bottom: 0; }
-    .ledger-desk-block h3 {
-      margin: 0 0 4px;
-      font-size: var(--text-sm);
-      font-weight: 700;
-      color: var(--ledger-accent);
-    }
-    .ledger-desk-stat {
-      font-family: var(--ledger-serif);
-      font-size: var(--text-heading);
-      font-weight: 700;
-      line-height: 1.2;
-      margin-bottom: 4px;
-    }
-    .ledger-desk-note {
-      font-size: var(--text-sm);
-      color: var(--ledger-muted);
-      margin: 0;
-      max-width: 65ch;
-    }
-
-    .calendar-section { margin-top: 34px; }
-    .posted-events { display: none; }
-    #calendar:target .posted-events { display: block; margin-bottom: 30px; }
-
-    .seven-day-strip {
-      display: grid;
-      grid-template-columns: repeat(7, minmax(0, 1fr));
-      gap: 8px;
-      margin-bottom: 18px;
-    }
-    .day-chip {
-      background: var(--ledger-card);
-      border: 1px solid var(--ledger-rule);
-      padding: 10px 8px;
-      text-align: center;
-      cursor: pointer;
-      font-family: var(--ledger-sans);
-      color: var(--ledger-ink);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-      transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .day-chip:hover { border-color: var(--ledger-ink); }
-    .day-chip.active {
-      background: var(--ledger-accent);
-      color: #ffffff;
-      border-color: var(--ledger-accent);
-    }
-    .day-chip-wk {
-      font-size: var(--text-sm);
-      font-weight: 500;
-      opacity: 0.85;
-    }
-    .day-chip-num {
-      font-family: var(--ledger-serif);
-      font-size: var(--text-heading);
-      font-weight: 700;
-      line-height: 1.1;
-    }
-    .day-chip-count {
-      font-size: var(--text-sm);
-      color: var(--ledger-muted);
-    }
-    .day-chip.active .day-chip-count { color: #e7f0ec; }
-
-    .controls-bar {
-      background: var(--ledger-surface);
-      border-top: 1px solid var(--ledger-rule);
-      border-bottom: 1px solid var(--ledger-rule);
-      padding: 14px 16px;
-      margin-bottom: 20px;
-    }
-    .tabs-row {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid var(--ledger-rule);
-      margin-bottom: 12px;
-    }
-    .time-tabs {
-      display: inline-flex;
-      flex-wrap: wrap;
-      background: var(--ledger-card);
-      border: 1px solid var(--ledger-rule);
-      border-radius: 6px;
-      padding: 2px;
-      gap: 2px;
-    }
-    .time-tab {
-      font-family: var(--ledger-sans);
-      font-size: var(--text-sm);
-      font-weight: 600;
-      padding: 6px 12px;
-      border: 0;
-      border-radius: 4px;
-      background: transparent;
-      color: var(--ledger-ink);
-      cursor: pointer;
-      transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .time-tab.active {
-      background: var(--ledger-ink);
-      color: #ffffff;
-    }
-    .search-input {
-      font-family: var(--ledger-sans);
-      font-size: var(--text-sm);
-      padding: 8px 12px;
-      border: 1px solid var(--ledger-rule);
-      min-width: 240px;
-      background: var(--ledger-card);
-      color: var(--ledger-ink);
-    }
-    .cat-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .cat-pills {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .cat-filter-pill {
-      font-family: var(--ledger-sans);
-      font-size: var(--text-sm);
-      padding: 5px 10px;
-      border: 1px solid transparent;
-      border-radius: 4px;
-      background: transparent;
-      color: var(--ledger-muted);
-      cursor: pointer;
-      font-weight: 500;
-      transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .cat-filter-pill:hover { color: var(--ledger-ink); }
-    .cat-filter-pill.active {
-      background: var(--ledger-accent);
-      color: #ffffff;
-      font-weight: 600;
-    }
-    .results-count {
-      font-size: var(--text-sm);
-      color: var(--ledger-muted);
-      font-weight: 500;
-    }
-
-    .events-list {
-      border-top: 1px solid var(--ledger-ink);
-    }
-    .event-card {
-      padding: 18px 0;
-      border-bottom: 1px solid var(--ledger-rule);
-      display: grid;
-      grid-template-columns: 108px 1fr auto;
-      gap: 20px;
-      align-items: start;
-    }
-    .event-card.hidden-event { display: none; }
-    .event-date-top {
-      font-size: var(--text-body);
-      font-weight: 700;
-      color: var(--ledger-accent);
-      line-height: 1.25;
-    }
-    .event-date-day {
-      font-size: var(--text-sm);
-      color: var(--ledger-muted);
-      margin-top: 2px;
-    }
-    .event-title {
-      margin: 0 0 4px;
-      font-family: var(--ledger-serif);
-      font-size: var(--text-heading);
-      font-weight: 700;
-      line-height: 1.22;
-    }
-    .event-title a { text-decoration: none; }
-    .event-title a:hover {
-      text-decoration: underline;
-      text-underline-offset: 3px;
-      color: var(--ledger-accent);
-    }
-    .event-where-when {
-      font-size: var(--text-sm);
-      color: var(--ledger-muted);
-      margin-bottom: 6px;
-    }
-    .event-summary {
-      margin: 0;
-      font-size: var(--text-body);
-      color: var(--ledger-ink);
-      max-width: 65ch;
-    }
-    .ledger-details-link {
-      font-size: var(--text-sm);
-      font-weight: 600;
-      text-decoration: underline;
-      text-underline-offset: 3px;
-      color: var(--ledger-accent);
-      white-space: nowrap;
-    }
-    .empty-state {
-      background: var(--ledger-surface);
-      border: 1px solid var(--ledger-rule);
-      padding: 36px 20px;
-      text-align: center;
-      display: none;
-    }
-    .empty-state.visible { display: block; }
-    .footer-note {
-      margin-top: 32px;
-      padding-top: 18px;
-      border-top: 1px solid var(--ledger-rule);
-      font-size: var(--text-sm);
-      color: var(--ledger-muted);
-    }
-
-    @media (max-width: 900px) {
-      .ledger-front { grid-template-columns: 1fr; }
-      .ledger-rail {
-        border-left: 0;
-        border-top: 1px solid var(--ledger-rule);
-        padding-left: 0;
-        padding-top: 22px;
-      }
-    }
-    @media (max-width: 720px) {
-      .ledger-shell { padding: 18px 16px 56px; }
-      .ledger-masthead {
-        grid-template-columns: 1fr;
-        text-align: center;
-        gap: 6px;
-      }
-      .ledger-meta-left, .ledger-meta-right { text-align: center; }
-      .seven-day-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      .time-tab { padding: 6px 9px; font-size: 13px; }
-      .event-card {
-        grid-template-columns: 1fr;
-        gap: 8px;
-      }
-      .search-input { min-width: 100%; }
-    }
+    ${NOTEBOOK_STYLES}
     ${READER_STYLES}
+    ${CALENDAR_STYLES}
   </style>
 </head>
 <body>
+  <div class="dispatch-ribbon">
+    <span>Cornwall, Connecticut</span><time datetime="${todayParts.iso}">${escapeHtml(fullDateLabel)}</time>
+  </div>
   <div class="ledger-shell">
     <header class="ledger-masthead">
-      <div class="ledger-meta-left">
-        <div>Cornwall and West Cornwall, Connecticut</div>
-        <div>Town and Chronicle Edition</div>
-      </div>
-      <a class="ledger-wordmark" href="/whats-on">${renderCoveredBridgeEmblemSvg(46, 20)}The Cornwall Dispatch</a>
-      <div class="ledger-meta-right">
-        <div>${escapeHtml(fullDateLabel)}</div>
-        <div>${mastheadRight}</div>
-      </div>
-    </header>
-
-    <nav class="ledger-nav" aria-label="Primary navigation">
-      <div class="ledger-nav-links publisher-links">
-        ${MARKET_LINK}
-        <a href="${PREVIEW_PATH}">E-ink display</a>
-        <a href="/mockups">Design system</a>
-        <a href="/admin">Pressroom admin</a>
-      </div>
-      <div class="ledger-nav-links phone-links">
-        ${MARKET_LINK}
+      <a class="ledger-wordmark" href="/whats-on">${dispatchWordmark()}</a>
+      <nav class="ledger-nav" aria-label="Primary navigation">
         <a href="#calendar">Calendar</a>
-        ${props.fullView ? '<a href="#weather">Forecast</a>' : ''}
-      </div>
-      <a class="ledger-ics-link" href="/api/calendar?format=ics" aria-label="Subscribe to the town calendar">Subscribe</a>
-    </nav>
+        ${props.fullView ? '<a href="#weather">Forecast</a><a href="#almanac">Almanac</a>' : ''}
+      </nav>
+      ${MARKET_LINK}
+      <a class="edition-back" href="/whats-on"><span aria-hidden="true">←</span> Today’s edition</a>
+    </header>
 
     <main>
       ${renderReadings(props)}
       <p id="expired-story" role="status" hidden>That story is no longer available. Here’s the latest edition.</p>
-      ${renderBroadsheetFront(props.fullView, props.frontPhoto)}
+      ${renderNotebookFront(props)}
 
-      <section class="calendar-section" id="calendar" aria-label="Upcoming town calendar">
+      <section class="calendar-section" id="calendar" aria-label="Town calendar">
         <div class="reader-only">
           <h1>Town calendar</h1>
-          <div class="reader-date">${escapeHtml(fullDateLabel)}</div>
         </div>
-        <h2 class="ledger-section-title">Upcoming town calendar</h2>
+        <div class="calendar-heading">
+          <h2 class="ledger-section-title">Town calendar</h2>
+          <div class="calendar-modes" role="group" aria-label="Calendar view" hidden>
+            <button type="button" data-mode="month"><svg viewBox="0 0 18 18" aria-hidden="true"><rect x="2" y="3.5" width="14" height="12.5" rx="1"/><path d="M2 7h14M6 1v5m6-5v5M5 10h2m1 0h2m1 0h2m-8 3h2m1 0h2"/></svg>Month</button>
+            <button type="button" data-mode="list"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M1 4h2m2 0h12M1 9h2m2 0h12M1 14h2m2 0h12"/></svg>List</button>
+          </div>
+          <a class="ledger-ics-link" href="/api/calendar?format=ics" aria-label="Subscribe to the town calendar">Subscribe ↗</a>
+        </div>
 
         <details class="calendar-filters">
           <summary>Search and filter <span id="filter-status"></span><span class="filter-mark" aria-hidden="true"></span></summary>
@@ -1059,7 +670,7 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
 
           <div class="controls-bar">
             <div class="tabs-row">
-              <div class="time-tabs" role="tablist" aria-label="Timeframe">
+              <div class="time-tabs" role="group" aria-label="Timeframe">
                 <button type="button" class="time-tab active" data-range="all">All upcoming</button>
                 <button type="button" class="time-tab" data-range="today">Today</button>
                 <button type="button" class="time-tab" data-range="weekend">This weekend</button>
@@ -1082,20 +693,29 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
                   )
                   .join('')}
               </div>
-              <div id="whats-on-count" class="results-count">${sortedEvents.length} upcoming events</div>
+              <label class="chronicle-only"><input type="checkbox" id="chronicle-only"> Cornwall Chronicle only</label>
             </div>
           </div>
         </details>
 
-        <section id="events-list" class="events-list">
-          ${eventCardsHtml}
-        </section>
-        ${renderPostedEvents(undated)}
+        <div class="calendar-layout">
+          ${CALENDAR_CONTROLS}
+          <div class="calendar-agenda">
+            <div class="agenda-top">
+              <h3 id="agenda-heading">Coming up</h3>
+              <span id="whats-on-count" class="results-count" role="status">${upcoming} upcoming events</span>
+              <button type="button" id="clear-day" hidden>All dates</button>
+            </div>
+            <section id="events-list" class="events-list">
+              ${eventCardsHtml}
+            </section>
+            ${renderPostedEvents(undated)}
 
-        <div id="whats-on-empty" class="empty-state ${sortedEvents.length === 0 ? 'visible' : ''}">
-          <p style="font-family:var(--ledger-serif);font-size:var(--text-heading);margin:0 0 8px;">No matching events for this filter.</p>
-          <p style="color:var(--ledger-muted);margin:0 0 14px;font-size:var(--text-sm);">Try clearing your date or category filter to see all upcoming Cornwall gatherings.</p>
-          <button type="button" id="reset-filters-btn" class="time-tab active">Reset all filters</button>
+            <div id="whats-on-empty" class="empty-state ${upcoming === 0 ? 'visible' : ''}">
+              <p>No matching listings.</p>
+              <button type="button" id="reset-filters-btn" class="time-tab active">Show all upcoming events</button>
+            </div>
+          </div>
         </div>
       </section>
       <nav class="reader-navigation" aria-label="Explore Cornwall">
@@ -1105,7 +725,12 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
         ${props.fullView ? '<a href="#weather">Forecast</a>' : ''}
       </nav>
 
-      <p class="footer-note">
+      <footer class="footer-note">
+        <nav aria-label="Dispatch links">
+          ${MARKET_LINK}
+          <a href="${PREVIEW_PATH}">E-ink display</a>
+          <a href="/admin">Pressroom admin</a>
+        </nav>
         Updated ${escapeHtml(
           Number.isFinite(Date.parse(props.generatedAt))
             ? new Intl.DateTimeFormat('en-US', {
@@ -1118,7 +743,7 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
               }).format(new Date(props.generatedAt)) + ' ET'
             : props.generatedAt,
         )} · Curated from the Cornwall Chronicle, Town of Cornwall, Cornwall Library, and local organizations.
-      </p>
+      </footer>
     </main>
   </div>
 
@@ -1126,7 +751,7 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
     (function () {
       // QR destinations hide the front page. Defer its image request until
       // the reader actually returns to the edition, including via Back.
-      const template = document.querySelector('.dispatch-photo template');
+      const front = document.querySelector('.ledger-front');
       const frontTitle = document.title;
       const filters = document.querySelector('.calendar-filters');
       // Native summary activation keeps the controls immediate. Keyboard and
@@ -1136,13 +761,16 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
       });
       function showDestination() {
         const target = document.getElementById(location.hash.slice(1));
-        if (template && template.isConnected && !target?.matches('.reader, .calendar-section, .ledger-desk-block')) {
+        const focused = target?.matches('.reader, .calendar-section, .ledger-desk-block');
+        const section = focused ? target : front;
+        section.querySelectorAll('.dispatch-photo template').forEach(template => {
           const photo = template.content.querySelector('img');
-          photo.addEventListener('error', () => photo.closest('figure').hidden = true, { once: true });
+          photo.addEventListener('error', () => { photo.closest('figure').hidden = true; }, { once: true });
           template.replaceWith(photo);
-        }
+        });
+        if (focused) window.scrollTo(0, 0);
         const title = target && target.querySelector('h1');
-        document.title = title ? title.textContent + ' | The Cornwall Dispatch' : frontTitle;
+        document.title = title ? title.textContent + ' | ${DISPATCH_NAME}' : frontTitle;
         filters.classList.remove('pointer-toggle');
         filters.open = location.hash !== '#calendar';
       }
@@ -1171,118 +799,7 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
       var NEXT_WEEK_START = ${JSON.stringify(nextWeekStartIso)};
       var NEXT_WEEK_END = ${JSON.stringify(nextWeekEndIso)};
 
-      var state = {
-        range: 'all',
-        dayIso: '',
-        category: 'all',
-        query: ''
-      };
-
-      var cards = Array.prototype.slice.call(document.querySelectorAll('.event-card'));
-      var timeTabs = Array.prototype.slice.call(document.querySelectorAll('.time-tab[data-range]'));
-      var dayChips = Array.prototype.slice.call(document.querySelectorAll('.day-chip'));
-      var catPills = Array.prototype.slice.call(document.querySelectorAll('.cat-filter-pill'));
-      var searchInput = document.getElementById('whats-on-search');
-      var countEl = document.getElementById('whats-on-count');
-      var emptyEl = document.getElementById('whats-on-empty');
-      var resetBtn = document.getElementById('reset-filters-btn');
-
-      function applyFilters() {
-        var visible = 0;
-        var q = state.query.toLowerCase();
-
-        cards.forEach(function (card) {
-          var evDate = card.getAttribute('data-date') || '';
-          var evCat = card.getAttribute('data-category') || '';
-          var isIso = /^\\d{4}-\\d{2}-\\d{2}$/.test(evDate);
-
-          var matchRange = true;
-          if (state.dayIso) {
-            matchRange = evDate === state.dayIso;
-          } else if (state.range === 'today') {
-            matchRange = evDate === TODAY_ISO;
-          } else if (state.range === 'weekend') {
-            matchRange = isIso && evDate >= WEEKEND_START && evDate <= WEEKEND_END;
-          } else if (state.range === 'next-week') {
-            matchRange = isIso && evDate >= NEXT_WEEK_START && evDate <= NEXT_WEEK_END;
-          }
-
-          var matchCat = state.category === 'all' || evCat === state.category;
-          var matchQuery = !q || (card.textContent || '').toLowerCase().indexOf(q) !== -1;
-
-          var show = matchRange && matchCat && matchQuery;
-          card.classList.toggle('hidden-event', !show);
-          if (show) visible++;
-        });
-
-        if (countEl) {
-          countEl.textContent = visible + (visible === 1 ? ' upcoming event' : ' upcoming events');
-        }
-        document.getElementById('filter-status').textContent =
-          (state.range !== 'all' || state.dayIso || state.category !== 'all' || q)
-            ? visible + (visible === 1 ? ' result' : ' results') : '';
-        if (emptyEl) {
-          emptyEl.classList.toggle('visible', visible === 0);
-        }
-      }
-
-      timeTabs.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          state.range = btn.getAttribute('data-range') || 'all';
-          state.dayIso = '';
-          dayChips.forEach(function (c) { c.classList.remove('active'); });
-          timeTabs.forEach(function (t) { t.classList.toggle('active', t === btn); });
-          applyFilters();
-        });
-      });
-
-      dayChips.forEach(function (chip) {
-        chip.addEventListener('click', function () {
-          var iso = chip.getAttribute('data-day-iso') || '';
-          if (state.dayIso === iso) {
-            state.dayIso = '';
-            chip.classList.remove('active');
-          } else {
-            state.dayIso = iso;
-            dayChips.forEach(function (c) { c.classList.toggle('active', c === chip); });
-            timeTabs.forEach(function (t) { t.classList.remove('active'); });
-          }
-          applyFilters();
-        });
-      });
-
-      catPills.forEach(function (pill) {
-        pill.addEventListener('click', function () {
-          state.category = pill.getAttribute('data-cat') || 'all';
-          catPills.forEach(function (p) { p.classList.toggle('active', p === pill); });
-          applyFilters();
-        });
-      });
-
-      if (searchInput) {
-        searchInput.addEventListener('input', function () {
-          state.query = searchInput.value.trim();
-          applyFilters();
-        });
-      }
-
-      if (resetBtn) {
-        resetBtn.addEventListener('click', function () {
-          state.range = 'all';
-          state.dayIso = '';
-          state.category = 'all';
-          state.query = '';
-          if (searchInput) searchInput.value = '';
-          dayChips.forEach(function (c) { c.classList.remove('active'); });
-          timeTabs.forEach(function (t) {
-            t.classList.toggle('active', t.getAttribute('data-range') === 'all');
-          });
-          catPills.forEach(function (p) {
-            p.classList.toggle('active', p.getAttribute('data-cat') === 'all');
-          });
-          applyFilters();
-        });
-      }
+      ${CALENDAR_SCRIPT}
     })();
   </script>
 </body>

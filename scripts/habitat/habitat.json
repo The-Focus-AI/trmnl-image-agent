@@ -1,6 +1,6 @@
 {
   "id": "cornwall-dispatch-replay",
-  "name": "Cornwall Dispatch offline replay",
+  "name": "The Cornwall Market Dispatch offline replay",
   "plugin": "./plugin.mjs",
   "autostart": false,
   "keys": []

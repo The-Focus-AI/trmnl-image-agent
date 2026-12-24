@@ -1,3 +1,4 @@
+import { DISPATCH_NAME } from '../brand.js';
 import { storyPath } from '../stories.js';
 import type { Edition } from '../types.js';
 import { PREVIEW_PATH } from './navigation.js';
@@ -18,7 +19,7 @@ const marketLinks = `
   <a href="${mail}?subject=Catering%20inquiry">Catering</a>
   <a href="${order}">Menus</a>
   <a href="#contact">Contact</a>
-  <a class="dispatch-link" href="/whats-on">The Cornwall Dispatch</a>`;
+  <a class="dispatch-link" href="/whats-on">${DISPATCH_NAME}</a>`;
 
 function leadStory(edition?: Edition) {
   if (!edition?.leadStory?.headline || !Number.isFinite(Date.parse(edition.generatedAt))) {
@@ -40,7 +41,7 @@ export function marketHome(edition?: Edition) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cornwall Market · Cornwall Bridge, CT</title>
-  <meta name="description" content="Breakfast, lunch, pastries and bread in Cornwall Bridge, Connecticut. Open seven days a week. Read local news and events in The Cornwall Dispatch.">
+  <meta name="description" content="Breakfast, lunch, pastries and bread in Cornwall Bridge, Connecticut. Open seven days a week. Read local news and events in ${DISPATCH_NAME}.">
   <link rel="stylesheet" href="/market/market.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;800;900&amp;display=swap">
 </head>
@@ -76,7 +77,7 @@ export function marketHome(edition?: Edition) {
     </figure>
     <section aria-labelledby="dispatch">
       <div>
-        <h2 id="dispatch"><a href="/whats-on">The Cornwall Dispatch <span aria-hidden="true">→</span></a></h2>
+        <h2 id="dispatch"><a href="/whats-on">${DISPATCH_NAME} <span aria-hidden="true">→</span></a></h2>
         ${leadStory(edition)}
       </div>
       <nav aria-label="Dispatch pages">

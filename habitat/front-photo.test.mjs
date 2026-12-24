@@ -10,7 +10,7 @@ import { readInstagram } from './ontology/publish.mjs';
 import { hash } from './warehouse/provenance.mjs';
 import directory from '../src/calendar/social-directory.json' with { type: 'json' };
 import { socialDirectory } from './social-directory.mjs';
-import { CORNWALL_INSTAGRAM, createDefaultFollowedFeeds } from '../src/calendar/default-sources.ts';
+import { CORNWALL_INSTAGRAM, REGIONAL_INSTAGRAM, createDefaultFollowedFeeds } from '../src/calendar/default-sources.ts';
 
 vi.mock('./ontology/publish.mjs', () => ({ readInstagram: vi.fn() }));
 const feeds = [{ id: 'one', type: 'instagram', url: 'https://www.instagram.com/farm/', enabled: true }];
@@ -96,7 +96,7 @@ it('uses verified archive bytes, pins a specific slide across restarts and resto
 
 it('keeps directory entries unique and excludes scheduled accounts and school pages from quick add', () => {
   const existing = createDefaultFollowedFeeds();
-  const selected = new Set(CORNWALL_INSTAGRAM.map(f => f.id));
+  const selected = new Set([...CORNWALL_INSTAGRAM, ...REGIONAL_INSTAGRAM].map(f => f.id));
   const known = new Set(existing.filter(f => !selected.has(f.id)).map(f => f.url.toLowerCase().replace(/\/$/, '')));
   for (const { instagram, facebook, proof } of directory) {
     expect(proof).toMatch(/^https:\/\//);
@@ -115,5 +115,40 @@ it('keeps directory entries unique and excludes scheduled accounts and school pa
   expect(html).not.toContain('data-account="cornwall_ct"');
   expect(html).not.toContain('data-account="hvrhs_ct"');
   expect(html).not.toContain('data-account="cornwallchronicle"');
+  expect(html).not.toContain('data-account="lakevillejournal"');
   expect(html).toContain('data-account="musicmountainct"');
+  for (const handle of ['housatonicrivercommission', 'housatonicriveroutfitters', 'housatonicriverguides', 'cornwallbridgecoffee']) {
+    expect(html).toContain('data-account="' + handle + '"');
+    expect(existing.some(feed => feed.handleOrUrl === '@' + handle)).toBe(false);
+  }
+  expect(html).toContain('href="https://www.facebook.com/CornwallRec/"');
+  expect(existing.some(feed => feed.url === 'https://www.facebook.com/CornwallRec/')).toBe(false);
+});
+
+it('selects only recent QR citations for additional photos and skips duplicate post and image IDs', async ctx => {
+  const dir = await mkdtemp(join(tmpdir(), 'story-photos-'));
+  ctx.onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  const originals = join(dir, 'lake/original');
+  await mkdir(originals, { recursive: true });
+  const graph = gallery();
+  for (const [i, post] of graph.posts.entries()) {
+    const background = ['orange', 'teal', 'pink', 'blue'][i];
+    const bytes = await sharp({ create: { width: 400, height: 400, channels: 3, background } }).jpeg().toBuffer();
+    const raw = JSON.stringify({ shortCode: post.nativeId, ownerUsername: 'farm' });
+    graph.originals[i].artifactId = hash(raw);
+    Object.assign(graph.media[i], { artifactId: hash(bytes), mimeType: 'image/jpeg', byteLength: bytes.length });
+    await writeFile(join(originals, hash(bytes)), bytes);
+    await writeFile(join(originals, hash(raw) + '.json'), raw);
+  }
+  const archived = { ...snapshot, readings: [...snapshot.readings,
+    { generatedAt: new Date(Date.now() - 86400000).toISOString(),
+      stories: ['brief', 'brief', 'lead', 'old'].map(code => ({ source: { url: postUrl(code) } })) },
+    { generatedAt: new Date(Date.now() - 8 * 86400000).toISOString(), stories: [{ source: { url: postUrl('town') } }] },
+  ] };
+  const result = await createFrontPage(dir).current(archived, feeds, graph);
+  expect(result.photo.url).toBe(postUrl('lead'));
+  expect(result.storyPhotos.map(photo => photo.url)).toEqual([postUrl('brief')]);
+  expect(validFrontPhoto(result.storyPhotos[0])).toBe(true);
+  Object.assign(graph.media[1], { artifactId: graph.media[2].artifactId, byteLength: graph.media[2].byteLength });
+  expect((await createFrontPage(dir).current(archived, feeds, graph)).storyPhotos).toEqual([]);
 });

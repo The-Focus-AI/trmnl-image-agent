@@ -152,7 +152,20 @@ describe('Poster links and phone stories', () => {
     });
   }
 
-  it('pairs each clickable destination with a public HTTPS QR and a matching page anchor', () => {
+  it('keeps old QR destinations while linking only to the reviewed stories from the new lead', () => {
+    const original = makeFixtureEdition('broadsheet');
+    const ids = [0, 1, 2].map(i => storyPath(original, i).split('#')[1]);
+    const selected = { ...original, storyAnchors: [ids[1], ids[0]],
+      leadStory: { ...original.dispatches[0], deck: original.dispatches[0].body },
+      dispatches: [original.leadStory] };
+    const page = reader(selected, [{ generatedAt: original.generatedAt, stories: publishStories(original) }]);
+    expect(page).toContain(`id="${ids[2]}" class="reader"`);
+    expect(page).not.toContain(`href="#${ids[2]}"`);
+    expect(page).toContain(`href="#${ids[1]}">Lead story</a>`);
+    expect(page).toContain(`href="#${ids[0]}">${original.leadStory.headline}</a>`);
+  });
+
+  it('pairs each relative preview link with a cornwallmarket.com QR and a matching page anchor', () => {
     const ed = makeFixtureEdition('broadsheet');
     const page = reader(ed);
     expect(page).toContain('href="/">Cornwall Market</a>');
@@ -169,7 +182,7 @@ describe('Poster links and phone stories', () => {
       const html = renderEditionHtml({ ...ed, archetype: arch });
       const scan = html.match(/<a class="scan-link" href="([^"]+)">\s*(<svg.*?<\/svg>)/s);
       expect(scan?.[1], arch).toBe(path);
-      expect(scan?.[2], arch).toBe(renderSVG('https://cornwall-market.gaia.thefocus.ai' + path, {
+      expect(scan?.[2], arch).toBe(renderSVG('https://cornwallmarket.com' + path, {
         ecc: 'M', border: 4, pixelSize: 3, blackColor: '#000', whiteColor: '#fff',
       }));
       expect(html, arch).toMatch(new RegExp(`<h[12]><a href="${path}">`));
@@ -285,7 +298,7 @@ describe('800x480 Room-Readable Single-Focus Posters (ADR 0002)', () => {
 
       expect(html).toContain('<!DOCTYPE html>');
       expect(html).toContain(`data-archetype="${arch}"`);
-      expect(html).toContain('The Cornwall Dispatch');
+      expect(html).toContain('The Cornwall Market Dispatch');
       expect(html).toContain(mustInclude);
       expect(html).not.toContain('preview-mode"');
     });

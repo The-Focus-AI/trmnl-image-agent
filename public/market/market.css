@@ -92,6 +92,7 @@ section {
 h2 {
   font-size: clamp(16px, 1.55vw, 23px);
   font-weight: 800;
+  text-wrap: balance;
   margin-bottom: 16px;
 }
 time {
@@ -169,12 +170,14 @@ footer {
   footer { margin-top: 30px; grid-template-columns: 1.15fr 1fr; font-size: 12px; overflow-wrap: anywhere; }
   footer nav { grid-column: 1/-1; display: flex; flex-wrap: wrap; gap: 8px 16px; }
 }
-@media (max-width: 580px) {
-  .ribbon span { display: block; font-size: 0; }
+@media (max-width: 640px) {
   header nav { justify-content: space-between; gap: 0 8px; }
   header .dispatch-link { order: 1; width: 100%; border-top: 1px solid var(--rule); margin-top: 3px; }
   header .dispatch-link::after { content: '→' / ''; float: right; }
   .social { margin-left: 0; }
+}
+@media (max-width: 580px) {
+  .ribbon span { display: block; font-size: 0; }
 }
 @media (max-width: 410px) {
   footer { grid-template-columns: 1fr; gap: 18px; }

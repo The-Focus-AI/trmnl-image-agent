@@ -5,9 +5,15 @@ import { originalBytes } from './warehouse/provenance.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
+import { DISPATCH_NAME } from '../src/brand.ts';
 import { configureHabitatTransport } from '../src/sources/parallel.ts';
 import { createRiverReader } from '../src/sources/river.ts';
 import { listCalendarEvents, listFollowedFeeds } from '../src/calendar/store.ts';
+import { eventTitle } from '../src/calendar/listings.ts';
+import { suggestedEvents } from '../src/calendar/newsletter.ts';
+import { sourceLink } from '../src/stories.ts';
+import { selectTownStories } from '../src/town-stories.ts';
+import { instagramReport } from '../src/admin-instagram.ts';
 import { serveDispatch } from '../src/http.ts';
 import { configureHabitatReader } from '../src/synthesize.ts';
 import { renderWhatsOnHtml } from '../src/render/whats-on.ts';
@@ -21,6 +27,10 @@ import { frontPhotoBytes } from '../src/front-photo.ts';
 import { createSchedule, calendarDue } from './schedule.mjs';
 import { createPublisher, publicCopy, publishLocal } from './publication.mjs';
 import { linkedReadings, originalSources } from './coverage.mjs';
+import { composeEditorial, decide, decisions, editorialId, withEditorial } from './editorial.mjs';
+import { configureEditorialQueue } from '../src/editorial.ts';
+import { applyDisplayOrder } from '../src/editorial-order.ts';
+import { retainPublishedPhotos, weeklyPhotoBytes } from '../src/editorial-photos.ts';
 
 const routes = new Set(['/','/dispatch','/dispatch/','/api','/api/index','/whats-on','/api/whats-on',
   '/admin','/api/admin','/api/calendar','/api/calendar-ingest','/api/sources',
@@ -36,7 +46,8 @@ async function save(path, data) {
   await rename(path + '.next', path);
 }
 
-export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(import.meta.dirname, '../logs/habitat'), managed = false, scheduled = false }) {
+export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(import.meta.dirname, '../logs/habitat'), managed = false, scheduled = false, editorialPreview }) {
+  if (editorialPreview && (managed || scheduled)) throw new Error('Demo editions are local only');
   await mkdir(dir, { recursive: true, mode: 0o700 });
   process.env.CORNWALL_LOCAL_DIR = dir;
   configureHabitatTransport(proxyFetch);
@@ -52,14 +63,60 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
   const readRiver = createRiverReader();
   const front = createFrontPage(dir);
   const schedule = createSchedule({ dir, run: mode => run(mode, false, true) });
+  async function editorial(snapshot = active) {
+    const [feeds, batch] = await Promise.all([listFollowedFeeds(), load(incoming)]);
+    const reviews = decisions(dir);
+    const { photo, storyPhotos = [], mode } = editorialPreview
+      ? { photo: editorialPreview.frontPhoto, storyPhotos: editorialPreview.storyPhotos }
+      : await front.current(snapshot, feeds, undefined, reviews);
+    const photos = [photo, ...storyPhotos].filter(Boolean);
+    const readings = editorialPreview?.readings ?? snapshot?.readings ?? [];
+    const result = composeEditorial({
+      feeds, photos, readings, reviews, observations: batch?.observations, pinned: mode === 'pin',
+      links: editorialPreview ? {} : snapshot?.links, sourceIds: snapshot?.sourceIds,
+      capturedAt: editorialPreview?.fullView.capturedAt ?? snapshot?.view?.capturedAt,
+    });
+    return { ...result, photos, readings };
+  }
+  const publicFile = join(dir, 'public/edition.json');
+  configureEditorialQueue(async () => (await editorial()).queue, ids => retainPublishedPhotos(publicFile, ids));
+  // Resolve the same headline order and photo stories as the reader. Keep this
+  // private overview separate from the publication and newsletter selection.
+  /** @returns {Promise<import('../src/editorial.ts').EditorialOverview>} */
+  async function today() {
+    const snapshot = active;
+    const [result, events] = await Promise.all([editorial(snapshot), listCalendarEvents({ status: 'approved' })]);
+    const { readings, displayOrder, frontPhoto, storyPhotos, queue } = result;
+    const view = editorialPreview?.fullView ?? snapshot?.view;
+    const townIds = view ? selectTownStories({
+      edition: applyDisplayOrder(view, readings, displayOrder).edition, readings, frontPhoto, storyPhotos,
+    }).map(({ photo }) => editorialId(photo.url)) : [];
+    const upcoming = suggestedEvents(events).slice(0, 5).map(event => ({
+      id: event.id, date: event.date, title: eventTitle(event), time: event.time,
+      location: event.location, url: sourceLink('', event.url)?.url ?? '',
+    }));
+    return { ...queue, townIds, upcoming };
+  }
+  async function preview() {
+    if (!editorialPreview) throw new Error('Provide a saved, verified demo edition');
+    const events = await listCalendarEvents({ status: 'approved' });
+    return withEditorial({ ...editorialPreview, events }, await editorial());
+  }
+  async function displayedView(snapshot) {
+    const [view, result] = await Promise.all([withCurrentRiver(snapshot.view), editorial(snapshot)]);
+    return applyDisplayOrder(view, result.readings, result.displayOrder);
+  }
+
   const publisher = scheduled ? createPublisher({
     publish: copy => publishLocal(dir, copy),
     async copy() {
       const snapshot = active;
       if (!snapshot?.view || job) return;
       const events = await listCalendarEvents({ status: 'approved' });
-      const { photo } = await front.current(snapshot, await listFollowedFeeds());
-      return publicCopy(snapshot, events, await withCurrentRiver(snapshot.view), photo);
+      const result = await editorial(snapshot);
+      const copy = publicCopy(snapshot, events, await withCurrentRiver(snapshot.view), result.frontPhoto, result.storyPhotos);
+      if (result.displayOrder) copy.displayOrder = result.displayOrder;
+      return copy;
     },
   }) : null;
 
@@ -178,7 +235,7 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
       await (job ?? run('refresh', refreshChronicle)).catch(() => {});
     }
     if (!active?.view) throw new Error('No verified local edition available. Check /newsroom.');
-    return withCurrentRiver(active.view);
+    return displayedView(active);
   });
 
   async function handle(req, res) {
@@ -217,8 +274,8 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
         res.setHeader('Referrer-Policy', 'no-referrer');
         res.setHeader('Content-Security-Policy', "default-src 'none'; base-uri 'none'; frame-ancestors 'none'");
         return send(200, `<!doctype html><html lang="en"><meta charset="utf-8">
-          <meta http-equiv="refresh" content="0;url=${dest}"><title>The Cornwall Dispatch</title>
-          <a href="${dest}">Continue to The Cornwall Dispatch</a></html>`, 'text/html');
+          <meta http-equiv="refresh" content="0;url=${dest}"><title>${DISPATCH_NAME}</title>
+          <a href="${dest}">Continue to ${DISPATCH_NAME}</a></html>`, 'text/html');
       }
       if (pathname.startsWith('/api/') && (routes.has(pathname) || pathname.startsWith('/api/dispatch/'))) {
         // The managed worker requires the Hub's private bearer token on
@@ -241,16 +298,50 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     // Keep existing bookmarked poster controls on / working. Ordinary visits
     // (including campaign links) open the market without invoking synthesis.
     if (pathname === '/') {
-      if (!hasDisplayParams(url.searchParams)) return send(200, marketHome(active?.view?.edition), 'text/html');
+      if (!hasDisplayParams(url.searchParams)) {
+        const snapshot = active;
+        if (!snapshot?.view) return send(200, marketHome(), 'text/html');
+        const { readings, displayOrder } = await editorial(snapshot);
+        return send(200, marketHome(applyDisplayOrder(snapshot.view, readings, displayOrder).edition), 'text/html');
+      }
       url.pathname = DISPLAY_PATH;
     }
     if (pathname.startsWith('/market/')) {
       return await serveMarketAsset(pathname, res) || send(404, 'Not found', 'text/plain');
     }
+    if (pathname === '/api/dispatch/editorial' || pathname.startsWith('/api/dispatch/editorial/photo/')) {
+      if (managed && !editor) return send(403, { error: 'Editor access required' });
+      const photoId = /^\/api\/dispatch\/editorial\/photo\/([a-f0-9]{64})$/.exec(pathname)?.[1];
+      if (photoId && req.method === 'GET') {
+        const { photos, queue } = await editorial();
+        const bytes = queue.photos.some(p => p.id === photoId) && frontPhotoBytes(photos[0], photoId, photos.slice(1));
+        if (!bytes) return send(404, {});
+        res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'private, no-store',
+          'Cross-Origin-Resource-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff' });
+        res.end(bytes);
+        return true;
+      }
+      if (pathname !== '/api/dispatch/editorial') return send(404, {});
+      if (req.method === 'GET') return send(200, await today());
+      if (req.method !== 'POST') return send(405, {});
+      if (req.headers['x-dispatch-local'] !== '1' || req.headers['sec-fetch-site'] === 'cross-site')
+        return send(403, { error: 'Editor request required' });
+      let body = '';
+      for await (const part of req) {
+        body += part;
+        if (body.length > 4096) return send(413, { error: 'Decision too large' });
+      }
+      let input;
+      try { input = JSON.parse(body); } catch { return send(400, { error: 'Invalid decision' }); }
+      const error = decide(dir, (await editorial()).queue, input);
+      if (error) return send(422, { error });
+      void publisher?.tick();
+      return send(200, await today());
+    }
     if (pathname === '/api/dispatch/status') return send(200, { ...status, busy: Boolean(job), report: active?.report });
     if (pathname === '/api/dispatch/edition') {
       if (!active?.view) return send(404, {});
-      return send(200, (await withCurrentRiver(active.view)).edition);
+      return send(200, (await displayedView(active)).edition);
     }
     if (pathname === '/api/dispatch/refresh') {
       if (req.method !== 'POST' || req.headers['x-dispatch-local'] !== '1') return send(403, { error: 'Local POST required' });
@@ -263,7 +354,7 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     }
     if (pathname === '/newsroom') {
       const { newsroom } = await import('./newsroom.mjs');
-      return send(200, newsroom(active?.report, status, Boolean(job), managed), 'text/html');
+      return send(200, newsroom(active?.report, status, Boolean(job), managed, !managed || editor), 'text/html');
     }
     if (pathname === '/api/dispatch/front-photo') {
       if (req.method !== 'POST' || req.headers['x-dispatch-local'] !== '1' ||
@@ -278,13 +369,8 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
       res.setHeader('Content-Security-Policy', `default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`);
       res.setHeader('Referrer-Policy', 'no-referrer');
       const { photos } = await import('./photos.mjs');
-      const last = await load(join(dir, 'instagram-check.json'));
-      // A targeted sync only updates its own profiles. Keep earlier results
-      // for the remaining accounts. The gallery uses the last check per ID.
-      const report = { ...active?.report, ...(last && {
-        checks: [...(active?.report?.checks ?? []), ...last.checks], checkedAt: last.checkedAt,
-      }) };
       const feeds = await listFollowedFeeds();
+      const report = { ...active?.report, ...await instagramReport(dir, feeds, active?.report?.checks ?? []) };
       const options = { edit: !managed || editor, nonce, selection: graph => front.current(active, feeds, graph) };
       return send(200, await photos(dir, feeds, report, managed, options), 'text/html');
     }
@@ -300,8 +386,9 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
       return true;
     }
     if (pathname === '/whats-on' && url.searchParams.has('photo')) {
-      const { photo } = await front.current(active, await listFollowedFeeds());
-      const bytes = frontPhotoBytes(photo, url.searchParams.get('photo'));
+      const { frontPhoto, storyPhotos } = await editorial();
+      const id = url.searchParams.get('photo');
+      const bytes = frontPhotoBytes(frontPhoto, id, storyPhotos) ?? await weeklyPhotoBytes(publicFile, id);
       if (!bytes) return send(404, {});
       res.writeHead(200, { 'Content-Type': 'image/webp', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' });
       res.end(bytes);
@@ -309,18 +396,21 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     }
     if (active?.view && ['/whats-on', '/api/whats-on'].includes(pathname)) {
       const snapshot = active;
-      const [events, fullView] = await Promise.all([
-        listCalendarEvents({ status: 'approved' }), withCurrentRiver(snapshot.view),
+      const [events, view, result] = await Promise.all([
+        listCalendarEvents({ status: 'approved' }), withCurrentRiver(snapshot.view), editorial(snapshot),
       ]);
+      const fullView = applyDisplayOrder(view, result.readings, result.displayOrder);
       const props = { fullView, events, generatedAt: new Date().toISOString() };
       if (url.searchParams.get('format') === 'json') return send(200, props);
       const resolveSource = originalSources(snapshot.view.parallel.snippetsSentToSynthesis, events);
-      const { photo: frontPhoto } = await front.current(snapshot, await listFollowedFeeds());
-      return send(200, renderWhatsOnHtml({ ...props, frontPhoto, readings: linkedReadings(snapshot, resolveSource) }), 'text/html');
+      const { frontPhoto, storyPhotos } = result;
+      return send(200, renderWhatsOnHtml({ ...props, frontPhoto, storyPhotos, readings: linkedReadings(snapshot, resolveSource) }), 'text/html');
     }
     if (!routes.has(pathname)
         && !pathname.startsWith('/mockups/') && !pathname.startsWith('/mockup-assets/')) return false;
     await serveDispatch(req, res, url, editor);
+    if (['/api/sources', '/api/calendar'].includes(pathname) && req.method !== 'GET' && res.statusCode < 300)
+      void publisher?.tick();
     return true;
   }
   function summary() {
@@ -355,11 +445,12 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     publisher?.start();
     void schedule.start();
   }
-  return { handle, summary, run, async stop() {
+  return { handle, summary, run, preview, async stop() {
     await schedule.stop();
     await job?.catch(() => {});
     await publisher?.stop();
     configureHabitatReader();
+    configureEditorialQueue();
     configureHabitatTransport();
   } };
 }

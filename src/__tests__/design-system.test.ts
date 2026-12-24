@@ -117,7 +117,7 @@ describe('Cornwall Ledger Design System Rollout', () => {
     expect(designDoc).toContain('Inter');
   });
 
-  it('applies Cornwall Ledger tokens across /whats-on', () => {
+  it('pairs the Market palette and stacked Dispatch wordmark with the notebook photos on /whats-on', () => {
     const edition = makeMinimalEdition();
     const fullView: FullDataView = {
       capturedAt: edition.generatedAt,
@@ -195,10 +195,21 @@ describe('Cornwall Ledger Design System Rollout', () => {
       nowIso: edition.generatedAt,
     });
 
-    expect(html).toContain(LEDGER_TOKENS.bg);
-    expect(html).toContain(LEDGER_TOKENS.accent);
-    expect(html).toContain('Newsreader');
-    expect(html).toContain('Inter');
+    const market = readFileSync(resolve('public/market/market.css'), 'utf8');
+    for (const [name, property] of Object.entries({paper: 'bg', ink: 'ink', blue: 'accent', muted: 'muted', rule: 'rule'})) {
+      const value = market.match(new RegExp(`--${name}: (#[0-9a-f]{6});`))?.[1];
+      expect(value).toBeTruthy();
+      expect(html).toContain(`--ledger-${property}: ${value};`);
+    }
+    expect(html).toContain('--font-display: Georgia');
+    expect(html).toContain('--font-sans: Inter');
+    expect(html).toContain("--mono: 'Courier New'");
+    expect(html).toContain('aria-label="The Cornwall Market Dispatch"');
+    expect(html).toContain('<title>The Cornwall Market Dispatch');
+    expect(html).toContain("title.textContent + ' | The Cornwall Market Dispatch'");
+    expect(html).toContain('viewBox="0 0 682 234"');
+    expect(html).not.toContain('Caveat');
+    expect(html).toContain('class="pine"');
     expect(html).toContain('@media (prefers-reduced-motion: reduce)');
     expect(html).not.toContain('transition: all');
     expect(html).not.toContain('—');
@@ -230,7 +241,7 @@ describe('Cornwall Ledger Design System Rollout', () => {
 
   it('limits Market arrow movement to precise hover and uses opacity for reduced motion', () => {
     const styles = readFileSync(resolve(process.cwd(), 'public/market/market.css'), 'utf8');
-    expect(marketHome()).toContain('The Cornwall Dispatch <span aria-hidden="true">→</span>');
+    expect(marketHome()).toContain('The Cornwall Market Dispatch <span aria-hidden="true">→</span>');
     expect(styles).toContain('@media (hover: hover) and (pointer: fine)');
     expect(styles).toContain('#dispatch a:hover:not(:focus-visible) span');
     expect(styles).toMatch(/@media \(prefers-reduced-motion: reduce\)[^@]+transition: opacity 100ms[^@]+transform: none/);
@@ -321,16 +332,20 @@ describe('Cornwall Ledger Design System Rollout', () => {
     expect(adminHtml).not.toContain('transition: all');
   });
 
-  it('applies Cornwall Ledger gallery stage to /dispatch?frame=1 without altering raw 1-bit canvas', () => {
+  it('applies the River Notebook frame to /dispatch?frame=1 without altering raw 1-bit canvas', () => {
     const edition = makeMinimalEdition();
     const previewHtml = renderEditionHtml(edition, { previewFrame: true });
-    expect(previewHtml).toContain('#fafaf8');
-    expect(previewHtml).toContain('#1d4d3c');
-    expect(previewHtml).toContain('Newsreader');
+    expect(previewHtml).toContain('#eae8dd');
+    expect(previewHtml).toContain('#203dbb');
+    expect(previewHtml).toContain('viewBox="0 0 682 234"');
+    expect(previewHtml.match(/class="dispatch-wordmark"/g)).toHaveLength(2);
     expect(previewHtml).toContain('preview-header');
 
     const rawHtml = renderEditionHtml(edition);
-    expect(rawHtml).not.toContain('fonts.googleapis.com/css2?family=Inter');
+    expect(rawHtml).toContain('aria-label="The Cornwall Market Dispatch"');
+    expect(rawHtml).toContain('viewBox="0 0 1605 84"');
+    expect(rawHtml).not.toContain('#eae8dd');
+    expect(rawHtml).not.toContain('#203dbb');
   });
 
   it('formats weekly newsletter HTML with the 620px Cornwall Ledger table scaffold', () => {
@@ -346,6 +361,9 @@ describe('Cornwall Ledger Design System Rollout', () => {
     });
 
     expect(rendered.html).toContain('role="presentation"');
+    for (const format of [rendered.html, rendered.markdown, rendered.plainText]) {
+      expect(format).toContain('The Cornwall Market Dispatch');
+    }
     expect(rendered.html).toContain('max-width:620px');
     expect(rendered.html).toContain(LEDGER_TOKENS.bg);
     expect(rendered.html).toContain(LEDGER_TOKENS.accent);

@@ -1,6 +1,7 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { extractText, getDocumentProxy } from 'unpdf';
+import { isRoutineMeeting } from '../calendar/listings.js';
 import type {
   ChronicleDigest,
   ChronicleExtractionTrace,
@@ -85,10 +86,15 @@ const CHRONICLE_EVENTS_SCHEMA: Record<string, unknown> = {
       type: 'string',
       description: 'Month and year of the Cornwall Chronicle issue, e.g. NOVEMBER 2026.',
     },
+    listingDates: {
+      type: 'array',
+      description: 'Before summarizing, inventory all dated calendar listings in this batch. One ISO date per listing, repeated for separate listings on the same date. Skip empty days, holidays without activities and undated recurrences.',
+      items: { type: 'string' },
+    },
     events: {
       type: 'array',
       description:
-        'Notable public community events from the calendar grid and full-page flyers: author talks, art openings, fairs, markets, library programs, concerts, guided walks, holiday gatherings, and Annual Town Meetings. STRICTLY EXCLUDE routine municipal board/committee administrative meetings (Board of Selectmen, Board of Finance, P&Z, ZBA, Inland Wetlands, Park & Rec routine Zoom meetings). Include both current-month and Save-the-Date next-month items.',
+        'Every public listing from the grid, flyers and save-the-dates, including routine municipal meetings, deadlines, recreation and each separately dated session of the same program.',
       items: {
         type: 'object',
         additionalProperties: false,
@@ -119,12 +125,16 @@ const CHRONICLE_EVENTS_SCHEMA: Record<string, unknown> = {
             description:
               'True for marquee town-wide events and full-page flyer events (fairs, concerts, Cornwall Reads Cornwall, Parade of Lights, Annual Meetings).',
           },
+          excludeFromTrmnl: {
+            type: 'boolean',
+            description: 'True for routine board, agency and committee meetings. These belong in the calendar only. Keep public hearings and Annual Town Meetings eligible for display.',
+          },
         },
-        required: ['date', 'time', 'title', 'location', 'summary', 'isMajor'],
+        required: ['date', 'time', 'title', 'location', 'summary', 'isMajor', 'excludeFromTrmnl'],
       },
     },
   },
-  required: ['issueLabel', 'events'],
+  required: ['issueLabel', 'listingDates', 'events'],
 };
 
 const CHRONICLE_EDITORIAL_SCHEMA: Record<string, unknown> = {
@@ -239,7 +249,98 @@ export async function discoverLatestChroniclePdfUrls(): Promise<{
   }
 }
 
-async function extractPdfPagesLocalFallback(url: string): Promise<string[]> {
+// The Chronicle's PDF interleaves day numbers, articles and listings in its
+// text stream. Rebuild the front-page calendar only if the entire printed
+// month agrees with the seven columns. Otherwise leave the page untouched.
+type GridText = { str: string; height: number; transform: number[] };
+
+export function chronicleGrid(items: GridText[]) {
+  const words = items.map(({ str, height, transform }) => ({
+    text: str.trim(), height, x: transform[4], y: transform[5],
+  })).filter(w => w.text);
+  const sunday = words.find(w => /^sunday$/i.test(w.text));
+  if (!sunday) return;
+  const month = words.find(w => w.y > sunday.y &&
+    /^(January|February|March|April|May|June|July|August|September|October|November|December) \d{4}$/i.test(w.text));
+  if (!month) return;
+  const first = new Date('1 ' + month.text + ' 00:00 UTC');
+  const days = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  const below = words.filter(w => w.y < sunday.y);
+  const labels = below.filter(w => /^\d{1,2}$/.test(w.text) && w.height >= sunday.height * 0.9)
+    .sort((a, b) => Number(a.text) - Number(b.text));
+  if (labels.length !== days || !days) return;
+  const offset = first.getUTCDay();
+  const sundayLabel = labels[(7 - offset) % 7];
+  const width = (labels[(7 - offset) % 7 + 6].x - sundayLabel.x) / 6;
+  const height = labels[0].y - labels[7].y;
+  if (width <= 0 || height <= 0) return;
+  const column = (x: number) => Math.floor((x - sundayLabel.x) / width + 0.1);
+  const row = (y: number) => Math.floor((labels[0].y - y) / height + 0.1);
+  if (labels.some((w, i) => Number(w.text) !== i + 1 ||
+    column(w.x) !== (offset + i) % 7 || row(w.y) !== Math.floor((offset + i) / 7))) return;
+
+  const cells = new Map<number, typeof words>();
+  for (const w of below) {
+    if (w.height >= sunday.height * 0.9 || column(w.x) < 0 || column(w.x) > 6) continue;
+    const day = row(w.y) * 7 + column(w.x) - offset + 1;
+    const key = day >= 1 && day <= days ? day : 0;
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key)!.push(w);
+  }
+  const listingDates: string[] = [];
+  const lines = [month.text, 'SUNDAY MONDAY TUESDAY WEDNESDAY THURSDAY FRIDAY SATURDAY'];
+  const prefix = first.toISOString().slice(0, 8);
+  for (const [day, cell] of [...cells].sort(([a], [b]) => a - b)) {
+    const date = day ? prefix + String(day).padStart(2, '0') : 'Undated notes';
+    const text = cell.sort((a, b) => Math.abs(a.y - b.y) < 2 ? a.x - b.x : b.y - a.y)
+      .map(w => w.text).join(' ').replace(/[\uf075•◆]/g, '•');
+    if (day) listingDates.push(...(text.match(/•/g) ?? []).map(() => date));
+    lines.push(date + ' ' + text);
+  }
+  if (!listingDates.length) return;
+  // Keep the lead article for editorial synthesis even when the grid below
+  // it is a cleaner input for the separate calendar extraction.
+  const article = words.filter(w => w.y > month.y + month.height).map(w => w.text).join(' ');
+  return { text: lines.join('\n'), listingDates, article };
+}
+
+type PrintedGrid = NonNullable<ReturnType<typeof chronicleGrid>>;
+
+// Recover a missing date only when one unambiguous, timed listing occupies
+// the entire cell. Partial cells, cancellations and multiple sessions go to
+// the calendar editor for review. Never project a weekly rule onto a date.
+export function recoverPrintedDates(grid: PrintedGrid, known: Array<{ date: string }>) {
+  const occupied = new Set(known.map(item => item.date));
+  const recovered: ChronicleDigest['events'] = [];
+  const clock = String.raw`(?:1[0-2]|0?[1-9])(?::[0-5]\d)?`;
+  const time = String.raw`(?:${clock}\s*[ap]m|noon)`;
+  const listing = new RegExp(String.raw`^(\d{4}-\d{2}-\d{2}) • ([^•]{2,72}?) ((?:(?:${time}|${clock})\s*[-–]\s*)?${time}) ([^•]{2,64})$`, 'i');
+  for (const line of grid.text.split('\n')) {
+    const match = listing.exec(line);
+    if (!match) continue;
+    const [, date, title, time, location] = match;
+    if (occupied.has(date) || /\b(cancel\w*|postpon\w*|reschedul\w*|tentative)\b/i.test(line) ||
+        /\b(?:noon|\d+\s*[ap]m)\b/i.test(title + ' ' + location)) continue;
+    const footnote = title.endsWith('*') && grid.text.match(/\* (Check with [^•\n]+?)(?= For additions|\n|$)/i);
+    if (title.includes('*') && !footnote) continue;
+    recovered.push({ date, title: title.replace(/\*$/, ''), time: time.replace(/\s*[-–]\s*/, '–'),
+      location, summary: footnote ? footnote[1].trim() : '', isMajor: false, excludeFromTrmnl: isRoutineMeeting(title) });
+    occupied.add(date);
+  }
+  return recovered;
+}
+
+export function calendarGaps(expected: string[], actual: Array<{ date: string }>) {
+  const missing = new Map<string, number>();
+  for (const date of expected) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) missing.set(date, (missing.get(date) ?? 0) + 1);
+  }
+  for (const { date } of actual) missing.set(date, (missing.get(date) ?? 0) - 1);
+  return [...missing].filter(([, n]) => n > 0)
+    .map(([date, n]) => `Chronicle calendar may be missing ${n} ${n === 1 ? 'listing' : 'listings'} on ${date}`);
+}
+
+async function extractPdfPages(url: string, grids: PrintedGrid[], gridOnly: boolean): Promise<string[]> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20_000);
   try {
@@ -248,7 +349,15 @@ async function extractPdfPagesLocalFallback(url: string): Promise<string[]> {
     const raw = await res.arrayBuffer();
     if (raw.byteLength > 20 * 1024 * 1024) return [];
     const pdf = await getDocumentProxy(new Uint8Array(raw), { verbosity: 0 });
+    const page = await pdf.getPage(1);
+    const { items } = await page.getTextContent();
+    const grid = chronicleGrid(items.filter(item => 'str' in item));
+    if (grid) grids.push(grid);
+    if (gridOnly) return [];
     const { text } = await extractText(pdf, { mergePages: false });
+    if (grid) {
+      text[0] = grid.text;
+    }
     return text.map((p) => dekernDisplayType(p)).filter((p) => p.length > 0);
   } catch (err) {
     console.warn(`[chronicle] fallback page parse failed on ${url}:`, err);
@@ -408,6 +517,7 @@ export async function fetchAndParseChronicleWithMeta(): Promise<ChronicleExtract
     // Step 2: Classify extracted content into Calendar/Flyer Track vs Editorial/Briefs Track
     const sourcePdfs: ChronicleSourcePdfMeta[] = [];
     const calendarBlocks: string[] = [];
+    const grids: PrintedGrid[] = [];
     const editorialBlocks: string[] = [];
     const calendarRouteLabels: string[] = [];
     const editorialRouteLabels: string[] = [];
@@ -419,6 +529,9 @@ export async function fetchAndParseChronicleWithMeta(): Promise<ChronicleExtract
       const fromParallel = extractedByUrl.get(url);
 
       if (fromParallel) {
+        // A Markdown transcription has no coordinates. Check its coverage
+        // against the main issue's original cells once per uncached issue.
+        if (!isInsert) await extractPdfPages(url, grids, true);
         const text =
           fromParallel.fullMarkdown || fromParallel.excerpts.join('\n\n');
         sourcePdfs.push({
@@ -456,8 +569,12 @@ export async function fetchAndParseChronicleWithMeta(): Promise<ChronicleExtract
         continue;
       }
 
-      // Local page-aware fallback ONLY when origin WAF returns HTTP 202 to Parallel's crawler
-      const pages = await extractPdfPagesLocalFallback(url);
+      const pages = await extractPdfPages(url, grids, false);
+      const article = !isInsert && grids[0]?.article;
+      if (article) {
+        editorialBlocks.push(article);
+        editorialRouteLabels.push('p1');
+      }
       const totalPdfChars = pages.reduce((acc, p) => acc + p.length, 0);
       sourcePdfs.push({
         url,
@@ -497,7 +614,8 @@ export async function fetchAndParseChronicleWithMeta(): Promise<ChronicleExtract
     }
 
     // Step 3: Focused two-track structured synthesis (Calendar/Flyers vs Editorial/Briefs)
-    const calBatches = splitIntoBatches(calendarBlocks, 16_000).slice(0, 2);
+    const calendarBatches = splitIntoBatches(calendarBlocks, 16_000);
+    const calBatches = calendarBatches.slice(0, 2);
     const edBatches = splitIntoBatches(editorialBlocks, 16_000).slice(0, 2);
     const totalCalls = calBatches.length + edBatches.length;
 
@@ -508,11 +626,12 @@ export async function fetchAndParseChronicleWithMeta(): Promise<ChronicleExtract
         calBatches.map((batch, idx) =>
           parallelChatJson<{
             issueLabel?: string;
+            listingDates?: string[];
             events?: ChronicleDigest['events'];
           }>({
             systemPrompt:
               'You extract structured public community events strictly from the supplied Cornwall Chronicle calendar & flyer pages without inventing facts.',
-            userPrompt: `Extract the issue month/year and all notable public community events (talks, art shows, fairs, markets, concerts, library programs, walks, holiday events, Annual Meetings — EXCLUDE routine Board of Selectmen, Board of Finance, P&Z, ZBA, and Inland Wetlands meetings) from calendar/flyer batch ${idx + 1}/${calBatches.length}. Use exact YYYY-MM-DD dates whenever a specific calendar date is given.\n\n${batch}`,
+            userPrompt: `Inventory every listing in every occupied grid cell and flyer for batch ${idx + 1}/${calBatches.length}, then extract one event per dated occurrence. Include routine board and committee meetings, even abbreviated ones such as ZBA. Preserve separately printed dates or times of the same program. Use YYYY-MM-DD only for explicit dates. Leave recurring-only entries as EVERY MON, etc. Never project sessions onto unlisted dates. Use TBA when the time is unclear. Do not add empty dates or holiday labels without an event.\n\n${batch}`,
             schemaName: 'chronicle_events',
             schema: CHRONICLE_EVENTS_SCHEMA,
             model: 'speed',
@@ -559,10 +678,10 @@ export async function fetchAndParseChronicleWithMeta(): Promise<ChronicleExtract
     const mergedEvents: ChronicleDigest['events'] = [];
     for (const c of validCal) {
       for (const ev of c.events ?? []) {
-        const key = `${ev.date}:${ev.title.toLowerCase()}`;
+        const key = `${ev.date}:${ev.title.toLowerCase()}:${ev.time}`;
         if (!seenEvents.has(key)) {
           seenEvents.add(key);
-          mergedEvents.push(ev);
+          mergedEvents.push(ev.excludeFromTrmnl ? { ...ev, isMajor: false } : ev);
         }
       }
     }
@@ -595,11 +714,24 @@ export async function fetchAndParseChronicleWithMeta(): Promise<ChronicleExtract
       }
     }
 
+    const calendarWarnings = new Set<string>();
+    for (const grid of grids) {
+      mergedEvents.push(...recoverPrintedDates(grid, mergedEvents));
+      for (const gap of calendarGaps(grid.listingDates, mergedEvents)) calendarWarnings.add(gap);
+    }
+    for (const result of validCal) {
+      for (const gap of calendarGaps(result.listingDates ?? [], mergedEvents)) calendarWarnings.add(gap);
+    }
+    if (!validCal.length || validCal.length < calBatches.length ||
+        calendarBatches.length > calBatches.length || calendarBlocks.some(b => b.length > 16_000)) {
+      calendarWarnings.add('Chronicle calendar extraction was incomplete. Check the issue and inserts.');
+    }
     const digest: ChronicleDigest = {
       issueLabel,
       pdfUrl: mainPdfUrl,
       fetchedAt: new Date().toISOString(),
       events: mergedEvents,
+      ...(calendarWarnings.size ? { calendarWarnings: [...calendarWarnings] } : {}),
       briefs: mergedBriefs.slice(0, 16),
       natureAndLore: mergedLore.slice(0, 12),
     };

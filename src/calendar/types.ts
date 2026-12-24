@@ -18,6 +18,7 @@ export type CalendarEventSource =
   | 'manual';
 
 export type FollowedFeedType = 'website' | 'instagram' | 'facebook' | 'chronicle';
+export type FeedPolicy = 'local' | 'regional' | 'monitor';
 
 export interface FollowedFeedRecord {
   id: string;
@@ -28,6 +29,7 @@ export interface FollowedFeedRecord {
   town: string;
   category: CalendarEventCategory;
   enabled: boolean;
+  policy?: FeedPolicy;
   autoApprove: boolean;
   notes?: string;
   lastCheckedAt?: string | null;
@@ -45,6 +47,7 @@ export interface CreateFollowedFeedInput {
   town?: string;
   category?: CalendarEventCategory;
   enabled?: boolean;
+  policy?: FeedPolicy;
   autoApprove?: boolean;
   notes?: string;
 }
@@ -57,6 +60,7 @@ export interface UpdateFollowedFeedInput {
   town?: string;
   category?: CalendarEventCategory;
   enabled?: boolean;
+  policy?: FeedPolicy;
   autoApprove?: boolean;
   notes?: string | null;
 }
@@ -105,6 +109,8 @@ export interface WeeklyNewsletterDraft {
   subject: string;
   introNote: string;
   includedEventIds: string[];
+  includedStoryIds: string[];
+  includedPhotoIds: string[];
   html: string;
   markdown: string;
   plainText: string;

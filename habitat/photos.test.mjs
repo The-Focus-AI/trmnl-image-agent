@@ -86,3 +86,10 @@ it('opens before first publication with return links and no external media', asy
   expect(html).toContain('href="/shell/"');
   expect(html).not.toContain('<img');
 });
+
+it('links editors back to the Instagram feeds tab on the correct admin surface', async () => {
+  readInstagram.mockResolvedValue(graph);
+  expect(await photos('/example', [], undefined, true, { edit: true })).toContain('href="/api/admin#instagram"');
+  expect(await photos('/example', [], undefined, false, { edit: true })).toContain('href="/admin#instagram"');
+  expect(await photos('/example', [], undefined, true, { edit: false })).not.toContain('admin#instagram');
+});

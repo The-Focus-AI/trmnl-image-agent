@@ -1,4 +1,4 @@
-# Cornwall Dispatch on Habitat
+# The Cornwall Market Dispatch on Habitat
 
 The Dispatch runs the native Habitat workbench and a Cornwall-specific version of Fisher's data pipeline. The [managed plugin](../habitat/plugin.mjs) adds it to a Gaia worker. A separate [public reader](../habitat/public-server.mjs) on the Gaia host renders Cornwall Market, the storefront display and the phone reader from the verified edition.
 
@@ -20,9 +20,11 @@ The server defaults to 127.0.0.1 port 7461. Set `HABITAT_PORT` to change it. Kee
 | --- | --- |
 | [Cornwall Market](http://127.0.0.1:7461/) | Market hours, directions, ordering and the latest verified Dispatch headline |
 | [Habitat shell](http://127.0.0.1:7461/shell/) | Chats, workspace, terminal, traces, connections and links to the Dispatch |
-| [Story review](http://127.0.0.1:7461/newsroom) | Run collection, replay history, review matches, open prior readings and inspect feed outcomes |
+| [Source reports](http://127.0.0.1:7461/newsroom) | Run collection, replay history, review matches, open prior readings and inspect feed outcomes |
 | [Instagram photos](http://127.0.0.1:7461/newsroom/instagram) | Inspect accounts, check outcomes, archived slides, original posts and associated stories |
-| [Pressroom](http://127.0.0.1:7461/admin) | Edit local calendar approvals and sources, inspect the edition and prepare newsletters |
+| [Today’s Dispatch](http://127.0.0.1:7461/admin#review) | See the current edition and upcoming activities. Check regional stories under Needs review |
+| [Weekly email](http://127.0.0.1:7461/admin#newsletter) | Write a Market note and preview the suggested town events |
+| [Feeds](http://127.0.0.1:7461/admin#sources) | Manage sources and change review policies |
 | [Storefront display](http://127.0.0.1:7461/dispatch) | Raw 800×480 poster for the local screenshot target |
 | [Display preview](http://127.0.0.1:7461/dispatch?frame=1) | Inspect all five layouts using the verified edition. Daypart previews change the label while retaining the same reporting. |
 | [Mobile reader](http://127.0.0.1:7461/whats-on) | Open the current edition and earlier QR fragments. Physical codes still point to the production domain. |
@@ -64,9 +66,9 @@ flowchart LR
 
 ### Social collection
 
-The [collector](../habitat/collect.mjs) sends every enabled Instagram profile from the source registry to Apify through the Gaia proxy. The [default registry](../src/calendar/default-sources.ts) has 34 Instagram accounts. Each run requests up to three posts from the last 21 days per handle, with a USD 0.15 maximum total actor charge for the default batch. Accounts without a matching public post can return zero. The report separates errors, empty results and partial photo failures. Video posts contribute their preview images.
+The [collector](../habitat/collect.mjs) sends every enabled Instagram profile from the source registry to Apify through the Gaia proxy. The [default registry](../src/calendar/default-sources.ts) has 35 Instagram accounts. Each run requests up to three posts from the last 21 days per handle, with a USD 0.15 maximum total actor charge for the default batch. Accounts without a matching public post can return zero. The report separates errors, empty results and partial photo failures. Video posts contribute their preview images.
 
-Local runs are manual. Use **Sync Instagram** in Story review or run one of these commands. Only the first command starts a billable actor. Resume reads the last completed dataset again, which can retry missing slides until their CDN links expire.
+Local runs are manual. Use **Sync Instagram** in Source reports or run one of these commands. Only the first command starts a billable actor. Resume reads the last completed dataset again, which can retry missing slides until their CDN links expire.
 
 ```sh
 mise run habitat -- --sync-instagram
@@ -88,13 +90,21 @@ The canonical managed worker checks Instagram every six hours and refreshes the 
 
 Open the Instagram review page to see the current selection and its origin. The selector checks the verified graph for photos from the lead story, another story in the current edition, then recent local posts. Within each group it prefers newer posts and earlier carousel slides. Automatic choices must be from enabled feeds and published within 21 days. A separate story gets its own linked headline. Unrelated photos appear under Around town.
 
-Editors can pin an individual slide across editions, choose the bridge, or return to automatic selection. The workspace saves the choice in its data directory. A disabled feed, missing photo or failed selection falls back to the covered bridge if no eligible image is available. The Market map and e-ink posters remain unchanged.
+Editors can pin an individual slide across editions, choose the bridge, or return to automatic selection. The workspace saves the choice in its data directory. A disabled feed, missing photo or failed selection falls back to the covered bridge if no eligible image is available. Photo selection leaves the Market map and monochrome posters intact.
 
-The worker checks the archived post owner, shortcode, file type and SHA-256 before creating a static WebP of at most 180,000 bytes with Sharp. Install dependencies on the worker with the frozen lockfile. The public file carries that single rendition and its credit. Only the current rendition is available through the reader's photo query. Source files, CDN links and other slides stay in the private archive. Direct QR destinations skip the front image request. To remove a photo, use the bridge and verify delivery of the new publication.
+The worker checks the archived post owner, shortcode, file type and SHA-256 before creating a static WebP of at most 180,000 bytes with Sharp. Install dependencies on the worker with the frozen lockfile. The public file carries the front image and up to six additional credited renditions from eligible posts cited in the past seven days. The reader matches these to the original Instagram post code. A direct QR visit loads only the image for the selected story. Source files, CDN URLs and other slides stay private. Selecting the bridge removes these photos on the next successful publication.
 
 ### Local feed directory
 
-The [local directory](../src/calendar/social-directory.json) records links from official sites and local directories. The 21 entries with an `instagramCategory` are enabled by default alongside the original 13 accounts. Other candidates stay out of the scheduled registry. In Instagram review, open **Local feed directory** and filter by town, name or subject. Saving an Instagram candidate adds a disabled record to the Pressroom. Check the original account, photo permissions and expected coverage before enabling it. School links and Facebook pages are for manual review. The collector only launches Instagram jobs. A verified website link does not establish whether Apify will return a post.
+In the Pressroom, open **Feeds** to change a source’s review policy. Local stories can enter the edition automatically. Regional feeds such as `@lakevillejournal` require the editor to confirm a Cornwall connection for each promotion. Monitor only feeds need manual promotion. Review calendar events separately under **Calendar**.
+
+**Today** shows the current edition, the reader’s Around town photo stories and the next five approved activities. **Needs review** appears for regional stories awaiting a Cornwall decision. Stories from monitor-only feeds and older Instagram posts with an unverified account remain searchable in **All stories**. Use **Manage** to feature or hold an individual story. Featuring a verified article prioritizes it in the reader and posters. Prioritizing a raw post submits it for the next editorial pass. Existing QR links keep their original articles.
+
+**Weekly email** starts with a suggested subject and the upcoming public activities for the selected Monday through Sunday in Cornwall time. Add a short Market note. Duplicate sessions, past events, routine notices and private functions are excluded from suggestions. Editors can remove an event from the email without changing the calendar. Expand **Change events or add stories and photos** to customize the selection. Saved choices remain in place when you reopen a draft. Copy HTML, Markdown or plain text to your email service. **Mark published** records the status and retains selected public image renditions. It does not send mail.
+
+The **Instagram feeds** tab in the signed-in Pressroom shows enabled accounts, area, subject, and the last check result. **Posts & photos** opens the archive. **Local feed directory** opens the searchable list of potential sources. **Manage feeds** filters Followed Feeds to Instagram.
+
+The [local directory](../src/calendar/social-directory.json) records links from official sites and local directories. New workspaces follow the original 13 accounts, 21 additional Cornwall accounts and the regional Lakeville Journal. The Journal is added once to existing registries, preserving previous choices for that handle. Other candidates stay out of the scheduled registry. In Instagram review, open **Local feed directory** and filter by town, name or subject. Saving an Instagram candidate adds a disabled record to the Pressroom. Check the original account, photo permissions and expected coverage before enabling it. School links and Facebook pages are for manual review. The collector only launches Instagram jobs. A verified website link does not establish whether Apify will return a post.
 
 Existing workspaces keep their saved sources when deploying new code. To add the 21 Cornwall, Cornwall Bridge and West Cornwall accounts to an existing registry, run the following in the Habitat workspace. Supply the absolute directory containing `calendar-state.json`. Review the dry run, stop the worker for the second command, then restart it. The migration enables already saved matches, preserves their IDs and editorial settings, and leaves other accounts unchanged. Neither command calls Apify.
 
@@ -122,11 +132,15 @@ The last command needs a running local Habitat with at least one verified editio
 
 ## Production boundary
 
-Open the [production shell](https://cornwall-dispatch.gaia.thefocus.ai/shell/) with an authorized Gaia account. Use [Instagram review](https://cornwall-dispatch.gaia.thefocus.ai/newsroom/instagram) to inspect original images and [Story review](https://cornwall-dispatch.gaia.thefocus.ai/newsroom) to check the verified edition. The [public reader](https://cornwall-market.gaia.thefocus.ai/whats-on) and [storefront](https://cornwall-market.gaia.thefocus.ai/dispatch) use the same publication as the Market headline, public calendar and ICS subscription.
+Open the [production shell](https://cornwall-dispatch.gaia.thefocus.ai/shell/) with an authorized Gaia account. Use [Instagram review](https://cornwall-dispatch.gaia.thefocus.ai/newsroom/instagram) to inspect original images and [Source reports](https://cornwall-dispatch.gaia.thefocus.ai/newsroom) to check the verified edition. The [public reader](https://cornwall-market.gaia.thefocus.ai/whats-on) and [storefront](https://cornwall-market.gaia.thefocus.ai/dispatch) use the same publication as the Market headline, public calendar and ICS subscription.
 
 Gaia owns sign-in, `/shell/` and the terminal. The worker stores state at `$HABITAT_DATA_DIR/dispatch`. Newsroom bookmarks navigate in the browser to protected `/api/dispatch/` routes because the Gaia relay follows HTTP redirects internally. Only Gaia editors and administrators can write. Keep the worker private with `publicFrontend: false`. The public service redirects `/shell`, `/shell/`, `/admin` and the newsroom pages to the protected worker. It accepts only GET and HEAD on permitted paths and discards incoming credentials and role headers.
 
 The [publisher](../habitat/publication.mjs) exports verified stories, original citations, approved events, the selected front photo and the current display data. Raw images, OCR, evidence, provider responses and unapproved events stay private. After each job and every minute, the scheduled worker checks for changes. It validates the new copy against the previous archive and atomically replaces `$HABITAT_DATA_DIR/dispatch/public/edition.json` when content changes. If publication fails, the previous edition stays readable while the worker retries. The weekly calendar job runs with the first Monday web refresh after noon UTC.
+
+The [Chronicle extractor](../src/sources/chronicle.ts) checks the month and date positions in the printed calendar before using its rows. A missing day with one clearly timed and located event can be recovered directly from the grid. Unresolved counts appear in the Pressroom calendar under **Review Cornwall Chronicle import**. Undated weekly notices never generate speculative holiday sessions. Routine meetings stay off the posters by default.
+
+The [town calendar](https://cornwallmarket.com/whats-on#calendar) switches between the month grid and an upcoming list. The calendar filter **Cornwall Chronicle only** includes shared listings that also have a direct organizer link.
 
 The [public service](../deploy/gaia/cornwall-market.service) runs as a separate systemd user on `127.0.0.1:7464`. Its read-only mount exposes only the public directory. The [reader](../src/publication.ts) checks the file at `CORNWALL_PUBLICATION_FILE=/run/cornwall-edition/edition.json` on each read. It needs no provider credentials or Vercel storage. Even a request with `?refresh=1` cannot trigger collection.
 
@@ -168,4 +182,4 @@ Replace the old web targets. Keep the nameservers, MX, SPF, DKIM, DMARC and veri
 
 The [routing script](../deploy/gaia/include-site.py) validates the Caddy configuration before replacing it. It always includes `cornwall-market.gaia.thefocus.ai`. It activates each Market name once Gaia resolves it to the reserved address or two authoritative nameservers confirm the new target. The second check uses `dig` to avoid waiting for cached records to expire. The path unit handles Gaia regenerating the fleet routes, and the timer checks DNS every minute.
 
-Run the [release checks](../README.md#release-checks) over HTTPS, scan a poster to open [the Gaia reader](https://cornwall-market.gaia.thefocus.ai/whats-on), and check that both [TRMNL screens](../README.md#market-and-cafe-screens) receive the Gaia poster before retiring Vercel. Older QR codes that embed a Vercel hostname depend on that host. Some legacy store and contact links still redirect to Squarespace.
+Run the [release checks](../README.md#release-checks) over HTTPS, scan a poster to open [the Cornwall Market reader](https://cornwallmarket.com/whats-on), and check that both [TRMNL screens](../README.md#market-and-cafe-screens) receive the Gaia poster before retiring Vercel. Older QR codes that embed a Vercel hostname depend on that host. Some legacy store and contact links still redirect to Squarespace.

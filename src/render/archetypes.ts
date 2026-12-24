@@ -1,13 +1,14 @@
+import { DISPATCH_NAME } from '../brand.js';
 import { renderSVG } from 'uqr';
-import { LEDGER_FONTS_HEAD_TAGS } from '../design/ledger-tokens.js';
 import { CORNWALL_TZ, getCornwallClock } from '../seasonal.js';
 import { storyPath } from '../stories.js';
 import type { ArchetypeId, Daypart, Edition } from '../types.js';
 import { DISPLAY_PATH, PREVIEW_PATH, PUBLIC_ORIGIN } from './navigation.js';
-import { DISPATCH_STYLES } from './styles.js';
+import { dispatchWordmark } from './dispatch-wordmark.js';
+import { NOTEBOOK_FONTS_HEAD_TAGS } from './notebook.js';
+import { DISPATCH_STYLES, PREVIEW_STYLES } from './styles.js';
 import {
   escapeHtml,
-  renderCoveredBridgeEmblemSvg,
   renderHourlyChartSvg,
   renderMoonMedallionSvg,
   renderWeatherGlyphSvg,
@@ -30,12 +31,19 @@ function headline(text: string, path: string): string {
   return `<a href="${escapeHtml(path)}">${escapeHtml(text)}</a>`;
 }
 
+// Simplify the compass for the 1-bit display. Small color ticks disappear
+// under the screenshot threshold, so keep only the ring, points and needle.
+const MASTHEAD = `<div class="brand-lockup">
+  <svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34" fill="none">
+    <g stroke="#000" stroke-width="2.6"><circle cx="17" cy="17" r="13.5"/><path d="M17 0v6m0 22v6M0 17h6m22 0h6"/></g>
+    <path d="M22 8 21 19 12 26 13 15Z" fill="#000"/><circle cx="17" cy="17" r="1.8" fill="#fff"/>
+  </svg>
+  <div class="brand-title">${dispatchWordmark(true)}</div>
+</div>`;
+
 function renderTopBar(ed: Edition, showWeather = true): string {
   return `<header class="top-bar">
-    <div class="brand-lockup">
-      ${renderCoveredBridgeEmblemSvg(62, 26)}
-      <div class="brand-title">The Cornwall Dispatch</div>
-    </div>
+    ${MASTHEAD}
     <div class="top-meta">
       <div class="top-date">${escapeHtml(ed.dateLabel)}</div>
       <div class="weather-pill">${showWeather
@@ -233,7 +241,7 @@ function renderSpecialPoster(ed: Edition): string {
   return `<main class="screen card-poster">
     <div class="hazard-stripe"></div>
     <header class="top-bar">
-      <div class="brand-title">The Cornwall Dispatch</div>
+      ${MASTHEAD}
       <div class="top-date">${escapeHtml(ed.dateLabel)} &bull; ${escapeHtml(ed.editionLabel)}</div>
     </header>
     <div class="advisory">▲ ${escapeHtml(banner)}</div>
@@ -284,41 +292,35 @@ function renderPreviewToolbar(ed: Edition, einkSim: boolean): string {
   const einkParam = einkSim ? '1' : '0';
   const archLinks = (Object.keys(ARCHETYPE_LABELS) as ArchetypeId[])
     .map((id) => {
-      const active = ed.archetype === id ? 'active' : '';
-      return `<a class="preview-link ${active}" href="${PREVIEW_PATH}&amp;eink=${einkParam}&amp;archetype=${id}&amp;daypart=${ed.daypart}">${ARCHETYPE_LABELS[id]}</a>`;
+      const active = ed.archetype === id ? ' aria-current="true"' : '';
+      return `<a class="preview-link"${active} href="${PREVIEW_PATH}&amp;eink=${einkParam}&amp;archetype=${id}&amp;daypart=${ed.daypart}">${ARCHETYPE_LABELS[id]}</a>`;
     })
     .join('');
 
   const dayLinks = (Object.keys(DAYPART_LABELS) as Daypart[])
     .map((dp) => {
-      const active = ed.daypart === dp ? 'active' : '';
-      return `<a class="preview-link ${active}" href="${PREVIEW_PATH}&amp;eink=${einkParam}&amp;archetype=${ed.archetype}&amp;daypart=${dp}">${DAYPART_LABELS[dp]}</a>`;
+      const active = ed.daypart === dp ? ' aria-current="true"' : '';
+      return `<a class="preview-link"${active} href="${PREVIEW_PATH}&amp;eink=${einkParam}&amp;archetype=${ed.archetype}&amp;daypart=${dp}">${DAYPART_LABELS[dp]}</a>`;
     })
     .join('');
 
   const toggleEinkHref = `${PREVIEW_PATH}&amp;eink=${einkSim ? '0' : '1'}&amp;archetype=${ed.archetype}&amp;daypart=${ed.daypart}`;
 
   return `<header class="preview-header">
-    <div class="preview-wordmark">The Cornwall Dispatch</div>
-    <div class="preview-subtitle">800×480 Storefront E-Ink Display Preview</div>
+    <a class="preview-wordmark" href="/whats-on">${dispatchWordmark()}</a>
+    <div class="preview-subtitle">Storefront preview <span>800 × 480 · E-ink</span></div>
   </header>
   <nav class="preview-toolbar" aria-label="E-ink display controls">
-    <div class="preview-group">
-      <span>Poster:</span>
+    <div class="preview-group" role="group" aria-label="Poster">
+      <h2>Poster</h2>
       ${archLinks}
     </div>
-    <div class="preview-group">
-      <span>Daypart:</span>
+    <div class="preview-group dayparts" role="group" aria-label="Daypart">
+      <h2>Daypart</h2>
       ${dayLinks}
     </div>
-    <div class="preview-group">
-      <a class="preview-link ${einkSim ? 'active' : ''}" href="${toggleEinkHref}">1-bit sim: ${einkSim ? 'On' : 'Off'}</a>
-      <a class="preview-link" href="/whats-on">What's happening</a>
-      <a class="preview-link" href="/mockups">Design system</a>
-      <a class="preview-link" href="/admin">Admin</a>
-      <a class="preview-link" href="${DISPLAY_PATH}">Raw 800×480</a>
-      <a class="preview-link" href="/">Cornwall Market</a>
-    </div>
+    <a class="preview-sim" href="${toggleEinkHref}">1-bit simulation <span>${einkSim ? 'On' : 'Off'}</span></a>
+    <a class="preview-raw" href="${DISPLAY_PATH}">Raw 800×480 <span aria-hidden="true">↗</span></a>
   </nav>`;
 }
 
@@ -410,10 +412,19 @@ export function renderEditionHtml(
            new ResizeObserver(sizePoster).observe(viewport);
          </script>
          <div class="device-caption">
-           <span>The Cornwall Dispatch · 800×480 e-ink (rotates every 15 minutes)</span>
-           <span>Decisions: ${escapeHtml(edition.routingMeta.decisionProvider)} · Chronicle: ${escapeHtml(edition.routingMeta.chronicleIssue)}</span>
+           <span>${escapeHtml(edition.editionLabel.toLowerCase())}</span>
+           <span>Rotates every 15 minutes</span>
          </div>
-       </div>`
+       </div>
+       <footer class="preview-footer">
+         <nav aria-label="Explore Cornwall">
+           <a href="/whats-on">What's happening</a>
+           <a href="/">Cornwall Market</a>
+           <a href="/mockups">Design system</a>
+           <a href="/admin">Admin</a>
+         </nav>
+         <span>Decisions · ${escapeHtml(edition.routingMeta.decisionProvider)} · Chronicle · ${escapeHtml(edition.routingMeta.chronicleIssue)}</span>
+       </footer>`
     : screenMarkup;
 
   const bodyClasses = [
@@ -428,9 +439,9 @@ export function renderEditionHtml(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=${previewFrame ? 'device-width' : '800'}, initial-scale=1" />
-  <title>The Cornwall Dispatch: ${escapeHtml(edition.dateLabel)} (${escapeHtml(edition.editionLabel)})</title>
-  ${previewFrame ? LEDGER_FONTS_HEAD_TAGS : ''}
-  <style>${DISPATCH_STYLES}</style>
+  <title>${DISPATCH_NAME}: ${escapeHtml(edition.dateLabel)} (${escapeHtml(edition.editionLabel)})</title>
+  ${NOTEBOOK_FONTS_HEAD_TAGS}
+  <style>${DISPATCH_STYLES}${previewFrame ? PREVIEW_STYLES : ''}</style>
 </head>
 <body class="${bodyClasses}" data-archetype="${escapeHtml(edition.archetype)}" data-daypart="${escapeHtml(edition.daypart)}">
   ${bodyContent}

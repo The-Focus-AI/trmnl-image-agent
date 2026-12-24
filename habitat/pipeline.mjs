@@ -12,6 +12,7 @@ import {
 import { stage } from './warehouse/stage.mjs';
 import { enrichPhotos } from './warehouse/ocr.mjs';
 import { publish, readPlacements } from './ontology/publish.mjs';
+import { decisions, editorialId, permitted } from './editorial.mjs';
 import reference from './review-fixture.json' with { type: 'json' };
 
 function captureSources(feeds, batch, digest) {
@@ -33,16 +34,22 @@ function captureSources(feeds, batch, digest) {
   return { observations, checks: checks.map(c => ({ ...c, name: names.get(c.sourceId) ?? c.sourceId })) };
 }
 
-export function reporting(rows, feeds) {
-  const enabled = new Set(feeds.filter(f => f.enabled).map(f => f.id));
+export function reporting(rows, feeds, reviews = new Map()) {
+  const enabled = new Map(feeds.filter(f => f.enabled).map(f => [f.id, f]));
+  const id = row => editorialId(row.url, row.title, row.id);
   const current = rows.filter(o => enabled.has(o.sourceId) && !o.id.startsWith('brief-')
+    && permitted(enabled.get(o.sourceId), id(o), reviews)
     && Date.now() - Date.parse(o.fetchedAt) < 48 * 3600_000);
   const social = current.filter(o => o.nativeId && (o.ocrText || !o.text.startsWith('Instagram post by @')))
     .sort((a, b) => Date.parse(b.publishedAt || b.fetchedAt) - Date.parse(a.publishedAt || a.fetchedAt));
   const sites = current.filter(o => !o.nativeId).sort((a,b) =>
     Number(/events|calendar|notices/i.test(b.title)) - Number(/events|calendar|notices/i.test(a.title)));
   const sources = new Map();
-  for (const row of [...social, ...sites]) if (!sources.has(row.sourceId)) sources.set(row.sourceId, row);
+  // Use the most recently promoted item from a feed before the default
+  // selection. This also protects promotions from the synthesis item cap.
+  const rank = row => reviews.get(id(row))?.at ?? 0;
+  for (const row of [...social, ...sites].sort((a,b) => rank(b) - rank(a)))
+    if (!sources.has(row.sourceId)) sources.set(row.sourceId, row);
   return [...sources.values()].map(row => ({ id: row.id, url: row.url, title: row.title,
     source: row.sourceId, publishedAt: row.publishedAt,
     excerpt: row.ocrText ? row.text.slice(0, 550) + '\nPhoto text (OCR, may contain errors)\n' + row.ocrText.slice(0, 550)
@@ -85,11 +92,15 @@ export async function buildSnapshot({ dir, active, feeds, batch, mode, progress,
     progress('Writing with Parallel');
     const recent = previous.groups.filter(g => Date.now() - Date.parse(g.items[0].timestamp) < 72 * 3600_000)
       .slice(0, 12).map(g => g.title);
-    const evidence = reporting(enriched, feeds);
+    const reviews = decisions(dir);
+    const evidence = reporting(enriched, feeds, reviews);
     const prior = previous.placements.filter(p => Date.now() - Date.parse(p.timestamp) < 72 * 3600_000);
     const excludedBriefs = new Set(prior.map(p => links[p.anchor]).filter(Boolean));
     for (const b of digest?.briefs ?? []) {
-      if (previouslyCovered({ headline: b.headline, deck: b.detail }, prior))
+      const paper = feeds.find(f => f.type === 'chronicle');
+      const recordId = briefId(digest.pdfUrl, b);
+      if (!paper || !permitted(paper, editorialId(digest.pdfUrl, b.headline, recordId), reviews) ||
+          previouslyCovered({ headline: b.headline, deck: b.detail }, prior))
         excludedBriefs.add(briefId(digest.pdfUrl, b));
     }
     let recordIds;
@@ -149,5 +160,8 @@ export async function buildSnapshot({ dir, active, feeds, batch, mode, progress,
   const report = { generatedAt: new Date().toISOString(), mode, graph, groups, review, held, usedPrevious, checks: sources.checks,
     batchId: warehouse.batchId, postsWithPhotoText: enriched.filter(o => o.ocrText).length,
     evaluation: evaluate(groups, reference) };
-  return { report, links, readings: linkedReadings({ readings, links }, resolveSource), view };
+  // Keep the original feed identity after the next sync replaces the batch.
+  // An Instagram permalink by itself does not identify the owning feed.
+  const sourceIds = Object.fromEntries(observations.filter(o => byRecord.has(o.id)).map(o => [o.id, o.sourceId]));
+  return { report, links, sourceIds, readings: linkedReadings({ readings, links }, resolveSource), view };
 }

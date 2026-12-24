@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { isAdminAuthorized, unauthorizedJsonResponse } from '../src/auth.js';
+import { isFeedPolicy } from '../src/calendar/default-sources.js';
 import {
   deleteFollowedFeed,
   listFollowedFeeds,
@@ -92,6 +93,9 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
+  if (!body || (body.policy !== undefined && !isFeedPolicy(body.policy))) {
+    return Response.json({ ok: false, error: 'Invalid feed policy' }, { status: 400, headers: NO_STORE });
+  }
   const type = parseType(body.type);
   if (!body.name?.trim() || !type || !body.handleOrUrl?.trim()) {
     return Response.json(
@@ -109,6 +113,7 @@ export async function POST(request: Request): Promise<Response> {
     town: body.town,
     category: parseCategory(body.category),
     enabled: body.enabled,
+    policy: body.policy,
     autoApprove: body.autoApprove,
     notes: body.notes,
   });
@@ -132,7 +137,10 @@ export async function PATCH(request: Request): Promise<Response> {
     );
   }
 
-  const id = (url.searchParams.get('id') ?? body?.id ?? '').trim();
+  if (!body || (body.policy !== undefined && !isFeedPolicy(body.policy))) {
+    return Response.json({ ok: false, error: 'Invalid feed policy' }, { status: 400, headers: NO_STORE });
+  }
+  const id = (url.searchParams.get('id') ?? body.id ?? '').trim();
   if (!id) {
     return Response.json(
       { ok: false, error: 'Feed id is required' },

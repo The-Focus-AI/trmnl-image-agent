@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { get as blobGet, put as blobPut } from '@vercel/blob';
-import { createDefaultFollowedFeeds } from './default-sources.js';
+import { DISPATCH_NAME } from '../brand.js';
+import { createDefaultFollowedFeeds, feedPolicy, instagramHandle } from './default-sources.js';
 import type {
   CalendarEventCategory,
   CalendarEventRecord,
@@ -576,6 +577,16 @@ function computeFeedId(type: FollowedFeedType, handleOrUrl: string): string {
     .slice(0, 10)}`;
 }
 
+function normalizePolicy(feed: FollowedFeedRecord): FollowedFeedRecord {
+  const policy = feedPolicy(feed);
+  return { ...feed, policy, autoApprove: policy === 'local' && feed.autoApprove === true };
+}
+
+function sameProfile(feed: FollowedFeedRecord, handle: string) {
+  return feed.type === 'instagram' &&
+    (instagramHandle(feed.url) === handle || instagramHandle(feed.handleOrUrl) === handle);
+}
+
 function sortFeeds(feeds: FollowedFeedRecord[]): FollowedFeedRecord[] {
   const order: Record<FollowedFeedType, number> = {
     chronicle: 0,
@@ -590,7 +601,7 @@ function sortFeeds(feeds: FollowedFeedRecord[]): FollowedFeedRecord[] {
 }
 
 export async function saveFollowedFeeds(feeds: FollowedFeedRecord[]): Promise<void> {
-  const sorted = sortFeeds(feeds);
+  const sorted = sortFeeds(feeds.map(normalizePolicy));
   memorySources = sorted;
 
   const upstash = getUpstashCredentials();
@@ -646,9 +657,20 @@ export async function listFollowedFeeds(filter?: {
   if (feeds === null) {
     feeds = createDefaultFollowedFeeds();
     await saveFollowedFeeds(feeds);
+  } else if (feeds.length && feeds.every(feed => feed.policy === undefined)) {
+    // Upgrade legacy registries just once. Every saved feed gets an explicit
+    // policy, so deleting the Journal (or all feeds) remains an editorial choice.
+    const regional = createDefaultFollowedFeeds().filter(feed => feed.policy === 'regional');
+    for (const seed of regional) {
+      const handle = instagramHandle(seed.url);
+      if (handle && !feeds.some(f => f.id === seed.id || sameProfile(f, handle))) {
+        feeds.push(seed);
+      }
+    }
+    await saveFollowedFeeds(feeds);
   }
 
-  const sorted = sortFeeds(feeds);
+  const sorted = sortFeeds(feeds.map(normalizePolicy));
   if (!filter) return sorted;
 
   return sorted.filter((feed) => {
@@ -664,11 +686,13 @@ export async function upsertFollowedFeed(
   const feeds = await listFollowedFeeds();
   const nowIso = new Date().toISOString();
   const handleOrUrl = input.handleOrUrl.trim();
-  const id = input.id?.trim() || computeFeedId(input.type, handleOrUrl);
+  const handle = input.type === 'instagram' && instagramHandle(handleOrUrl);
+  const matching = handle && feeds.find(f => sameProfile(f, handle));
+  const id = input.id?.trim() || (matching && matching.id) || computeFeedId(input.type, handleOrUrl);
   const existingIdx = feeds.findIndex((f) => f.id === id);
   const existing = existingIdx >= 0 ? feeds[existingIdx] : null;
 
-  const record: FollowedFeedRecord = {
+  const record = normalizePolicy({
     id,
     name: input.name.trim(),
     type: input.type,
@@ -677,6 +701,7 @@ export async function upsertFollowedFeed(
     town: (input.town ?? existing?.town ?? 'Cornwall').trim() || 'Cornwall',
     category: input.category ?? existing?.category ?? 'community',
     enabled: input.enabled ?? existing?.enabled ?? true,
+    policy: input.policy ?? existing?.policy,
     autoApprove: input.autoApprove ?? existing?.autoApprove ?? false,
     ...(input.notes !== undefined
       ? { notes: input.notes.trim() }
@@ -687,7 +712,7 @@ export async function upsertFollowedFeed(
     lastFoundCount: existing?.lastFoundCount ?? 0,
     createdAt: existing?.createdAt ?? nowIso,
     updatedAt: nowIso,
-  };
+  });
 
   const next =
     existingIdx >= 0
@@ -710,7 +735,7 @@ export async function updateFollowedFeed(
   const nextHandle =
     patch.handleOrUrl !== undefined ? patch.handleOrUrl.trim() : current.handleOrUrl;
 
-  const updated: FollowedFeedRecord = {
+  const updated = normalizePolicy({
     ...current,
     ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
     type: nextType,
@@ -724,9 +749,10 @@ export async function updateFollowedFeed(
     ...(patch.town !== undefined ? { town: patch.town.trim() } : {}),
     ...(patch.category !== undefined ? { category: patch.category } : {}),
     ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+    ...(patch.policy !== undefined ? { policy: patch.policy } : {}),
     ...(patch.autoApprove !== undefined ? { autoApprove: patch.autoApprove } : {}),
     updatedAt: new Date().toISOString(),
-  };
+  });
 
   if (patch.notes === null) {
     delete updated.notes;
@@ -800,12 +826,12 @@ function parseStartTime24(timeStr: string): { hour: number; minute: number } | n
 
 export function generateIcsFeed(
   events: CalendarEventRecord[],
-  calendarName = 'The Cornwall Dispatch — Community Calendar',
+  calendarName = `${DISPATCH_NAME} — Community Calendar`,
 ): string {
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//The Cornwall Dispatch//Community Calendar//EN',
+    `PRODID:-//${DISPATCH_NAME}//Community Calendar//EN`,
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     `X-WR-CALNAME:${escapeIcsText(calendarName)}`,

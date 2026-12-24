@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { MAX_FRONT_BYTES, validFrontPhoto } from '../src/front-photo.ts';
+import { instagramPostCode, MAX_FRONT_BYTES, MAX_STORY_PHOTOS, validFrontPhoto } from '../src/front-photo.ts';
 import { storyAnchor } from '../src/stories.ts';
 import { readInstagram } from './ontology/publish.mjs';
 import { hash, isDigest, originalBytes } from './warehouse/provenance.mjs';
 import { imageType } from './instagram-media.mjs';
+import { decisions, editorialId, permitted } from './editorial.mjs';
 
 const day = 86_400_000;
 const instagram = /^https:\/\/(?:www\.)?instagram\.com\/(?:[\w.]+\/)?(p|reel|tv)\/([\w-]{1,64})\/?$/i;
@@ -17,10 +18,10 @@ function permalink(url) {
 
 // Prefer the lead's original source, then a post connected to the current
 // edition through the verified graph. Unrelated photos get their own credit.
-export function candidates(snapshot, graph, feeds, pin, now = Date.now()) {
+export function candidates(snapshot, graph, feeds, pin, now = Date.now(), reviews = new Map()) {
   const profiles = new Map(feeds.filter(f => f.enabled && f.type === 'instagram').map(f => [f.id, f]));
   const current = snapshot.readings.find(r => r.generatedAt === snapshot.view.capturedAt);
-  const sources = current?.stories.map(s => permalink(s.source?.url)?.[2]) ?? [];
+  const sources = current?.stories.map(s => instagramPostCode(s.source?.url)) ?? [];
   const groups = new Map(snapshot.report.groups.map(g => [g.id, g.items]));
   const subjects = new Map(graph.subjects.map(s => [s.observationId, groups.get(s.subjectId)]));
   const posts = new Map(graph.posts.map(p => [p.observationId, p]));
@@ -34,6 +35,7 @@ export function candidates(snapshot, graph, feeds, pin, now = Date.now()) {
     const rawId = originals.get(slide.observationId);
     if (!handle || !match || match[2] !== post.nativeId || slide.nativeId !== post.nativeId ||
         !isDigest(slide.artifactId) || !isDigest(rawId)) continue;
+    if (!permitted(feed, editorialId(post.url), reviews)) continue;
     if (pin && (post.nativeId !== pin.post || slide.artifactId !== pin.image)) continue;
     const time = Date.parse(post.publishedAt);
     if (!Number.isFinite(time) || time > now || (!pin && now - time > 21 * day)) continue;
@@ -78,11 +80,42 @@ async function prepare(dir, { post, slide, rawId, handle, url, rank, slot }) {
   }
 }
 
+// Only enrich posts already cited by the Dispatch. The retained QR story
+// never changes when the post ages out or its feed is turned off.
+async function storyPhotos(dir, snapshot, graph, feeds, front, reviews) {
+  const codes = new Set();
+  const cutoff = Date.now() - 7 * day;
+  for (const { generatedAt, stories } of snapshot.readings.toSorted((a, b) => b.generatedAt.localeCompare(a.generatedAt))) {
+    if (Date.parse(generatedAt) < cutoff) break;
+    for (const story of stories) {
+      const code = instagramPostCode(story.source?.url);
+      if (code && code !== front.post) codes.add(code);
+    }
+  }
+  const choices = Map.groupBy(candidates(snapshot, graph, feeds, undefined, Date.now(), reviews), item => item.post.nativeId);
+  const used = new Set([front.image]);
+  const photos = [];
+  let attempts = 0;
+  for (const code of codes) {
+    for (const item of choices.get(code) ?? []) {
+      if (used.has(item.slide.artifactId)) continue;
+      if (++attempts > MAX_STORY_PHOTOS * 2) return photos;
+      used.add(item.slide.artifactId);
+      const photo = await prepare(dir, item).catch(() => undefined);
+      if (!photo || photo.id === front.photo.id || photos.some(other => other.id === photo.id)) continue;
+      photos.push(photo);
+      break;
+    }
+    if (photos.length === MAX_STORY_PHOTOS) break;
+  }
+  return photos;
+}
+
 export function createFrontPage(dir) {
   const file = join(dir, 'front-photo.json');
   let cache;
-  async function choose(snapshot, feeds, pin, graph) {
-    const choices = candidates(snapshot, graph ?? await readInstagram(dir), feeds, pin);
+  async function choose(snapshot, feeds, pin, graph, reviews = decisions(dir)) {
+    const choices = candidates(snapshot, graph ?? await readInstagram(dir), feeds, pin, Date.now(), reviews);
     const tried = new Set();
     for (const item of choices) {
       if (tried.has(item.slide.artifactId)) continue;
@@ -94,7 +127,7 @@ export function createFrontPage(dir) {
     if (tried.size) console.warn('No usable Dispatch front photo. Using the covered bridge.');
   }
 
-  async function current(snapshot, feeds, graph) {
+  async function current(snapshot, feeds, graph, reviews = decisions(dir)) {
     if (!snapshot?.view) return { mode: 'auto' };
     try {
       const setting = await readFile(file, 'utf8').then(JSON.parse, error => {
@@ -104,9 +137,14 @@ export function createFrontPage(dir) {
       if (setting.mode === 'bridge') return { mode: 'bridge' };
       if (!['auto', 'pin'].includes(setting.mode)) throw new Error('Invalid choice');
       const key = JSON.stringify([snapshot.report.graph.commitId, snapshot.view.capturedAt, setting,
-        feeds.filter(f => f.enabled && f.type === 'instagram').map(f => [f.id, f.url])]);
+        feeds.filter(f => f.enabled && f.type === 'instagram').map(f => [f.id, f.url, f.policy]), [...reviews.values()]]);
       if (cache?.key !== key || cache.until <= Date.now()) {
-        const selection = choose(snapshot, feeds, setting.mode === 'pin' ? setting : null, graph);
+        const selection = (async () => {
+          const archive = graph ?? await readInstagram(dir);
+          const front = await choose(snapshot, feeds, setting.mode === 'pin' ? setting : null, archive, reviews);
+          if (!front) return;
+          return { ...front, storyPhotos: await storyPhotos(dir, snapshot, archive, feeds, front, reviews) };
+        })();
         cache = { key, until: Date.now() + 15 * 60_000, selection };
       }
       return { mode: setting.mode, ...await cache.selection };

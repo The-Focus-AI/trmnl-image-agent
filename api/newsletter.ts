@@ -2,81 +2,74 @@ import 'dotenv/config';
 import { isAdminAuthorized, unauthorizedJsonResponse } from '../src/auth.js';
 import {
   generateWeeklyNewsletterDraft,
-  getWeekWindow,
+  newsletterEditor,
+  NewsletterInputError,
+  newsletterWeek,
   updateWeeklyNewsletterDraft,
+  type NewsletterEdits,
 } from '../src/calendar/newsletter.js';
-import { getNewsletterDraft } from '../src/calendar/store.js';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
+function invalid(error: string, status = 400): Response {
+  return Response.json({ ok: false, error }, { status, headers: NO_STORE });
+}
+
+function requestedWeek(request: Request, bodyWeek?: string) {
+  const params = new URL(request.url).searchParams;
+  return newsletterWeek(bodyWeek ?? params.get('weekId') ?? params.get('week') ?? undefined);
+}
+
 export async function GET(request: Request): Promise<Response> {
-  if (!isAdminAuthorized(request)) {
-    return unauthorizedJsonResponse();
+  if (!isAdminAuthorized(request)) return unauthorizedJsonResponse();
+  try {
+    const editor = await newsletterEditor(requestedWeek(request));
+    return Response.json({ ok: true, ...editor }, { headers: NO_STORE });
+  } catch (error) {
+    if (error instanceof NewsletterInputError) return invalid(error.message);
+    throw error;
   }
+}
 
-  const url = new URL(request.url);
-  const weekId = url.searchParams.get('weekId')?.trim() || getWeekWindow().weekId;
-  const draft = await getNewsletterDraft(weekId);
+interface NewsletterRequest extends NewsletterEdits {
+  action?: 'preview' | 'generate' | 'save' | 'update' | 'publish';
+  weekId?: string;
+}
 
-  return Response.json(
-    { ok: true, weekId, draft },
-    { status: 200, headers: NO_STORE },
-  );
+function validInput(value: unknown): value is NewsletterRequest {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const body = value as NewsletterRequest;
+  if (body.action !== undefined && !['preview', 'generate', 'save', 'update', 'publish'].includes(body.action)) return false;
+  if (body.status !== undefined && !['draft', 'published'].includes(body.status)) return false;
+  if (body.status === 'published' && body.action !== 'publish') return false;
+  if ([body.weekId, body.subject, body.introNote].some(v => v !== undefined && typeof v !== 'string')) return false;
+  return [body.includedEventIds, body.includedStoryIds, body.includedPhotoIds].every(ids =>
+    ids === undefined || (Array.isArray(ids) && ids.every(id => typeof id === 'string' && id.trim())));
 }
 
 export async function POST(request: Request): Promise<Response> {
-  if (!isAdminAuthorized(request)) {
-    return unauthorizedJsonResponse();
-  }
-
-  const url = new URL(request.url);
-  let body: {
-    action?: 'generate' | 'update' | 'publish';
-    weekId?: string;
-    subject?: string;
-    introNote?: string;
-    status?: 'draft' | 'published';
-    includedEventIds?: string[];
-  } = {};
-
+  if (!isAdminAuthorized(request)) return unauthorizedJsonResponse();
+  let body: unknown;
   try {
     const text = await request.text();
-    if (text.trim()) {
-      body = JSON.parse(text) as typeof body;
-    }
+    body = text.trim() ? JSON.parse(text) : {};
   } catch {
-    return Response.json(
-      { ok: false, error: 'Invalid JSON body' },
-      { status: 400, headers: NO_STORE },
-    );
+    return invalid('Invalid JSON body');
   }
+  if (!validInput(body)) return invalid('Invalid newsletter edits.');
 
-  const weekId =
-    body.weekId?.trim() || url.searchParams.get('weekId')?.trim() || getWeekWindow().weekId;
-
-  if (body.action === 'update' || body.action === 'publish') {
-    const updated = await updateWeeklyNewsletterDraft(weekId, {
-      subject: body.subject,
-      introNote: body.introNote,
-      status: body.action === 'publish' ? 'published' : body.status,
-      includedEventIds: body.includedEventIds,
-    });
-    if (!updated) {
-      return Response.json(
-        { ok: false, error: `No newsletter draft found for ${weekId}` },
-        { status: 404, headers: NO_STORE },
-      );
+  try {
+    const week = requestedWeek(request, body.weekId);
+    const action = body.action === 'save' ? 'update' : body.action ?? 'update';
+    const draft = action === 'generate'
+      ? await generateWeeklyNewsletterDraft({ ...body, weekId: week.weekId, now: undefined })
+      : await updateWeeklyNewsletterDraft(week.weekId, body, action);
+    return Response.json({ ok: true, draft }, { headers: NO_STORE });
+  } catch (error) {
+    if (error instanceof NewsletterInputError) return invalid(error.message);
+    if (body.action === 'generate') {
+      return invalid('Could not generate the newsletter. You can still edit it manually.', 503);
     }
-    return Response.json({ ok: true, draft: updated }, { status: 200, headers: NO_STORE });
+    throw error;
   }
-
-  const draft = await generateWeeklyNewsletterDraft({
-    weekId,
-    subject: body.subject,
-    introNote: body.introNote,
-    status: body.status,
-    includedEventIds: body.includedEventIds,
-  });
-
-  return Response.json({ ok: true, draft }, { status: 200, headers: NO_STORE });
 }

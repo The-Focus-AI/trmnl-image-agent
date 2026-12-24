@@ -1,3 +1,4 @@
+import { DISPATCH_NAME } from '../brand.js';
 import { escapeHtml } from '../render/svg.js';
 import type {
   MockupDefinition,
@@ -278,7 +279,7 @@ export function renderEditionDocument(
         <h1>${escapeHtml(def.name)} email newsletter</h1>
         <div class="email-meta-grid">
           <span class="email-meta-label">From</span>
-          <span>The Cornwall Dispatch &lt;dispatch@cornwallct.org&gt;</span>
+          <span>${DISPATCH_NAME} &lt;dispatch@cornwallct.org&gt;</span>
           <span class="email-meta-label">Subject</span>
           <span>${escapeHtml(email.subject)}</span>
           <span class="email-meta-label">Preheader</span>

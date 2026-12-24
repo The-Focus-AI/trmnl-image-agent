@@ -2,4 +2,4 @@
 // QR codes and email, which may be opened outside the originating browser.
 export const DISPLAY_PATH = '/dispatch';
 export const PREVIEW_PATH = `${DISPLAY_PATH}?frame=1`;
-export const PUBLIC_ORIGIN = 'https://cornwall-market.gaia.thefocus.ai';
+export const PUBLIC_ORIGIN = 'https://cornwallmarket.com';

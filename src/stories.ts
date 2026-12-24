@@ -20,8 +20,14 @@ export function storyAnchor(generatedAt: string, index = 0): string {
   return `s${edition}${index ? '-' + index : ''}`;
 }
 
+export function editionStoryAnchor(ed: Edition, index = 0): string {
+  if (!ed.storyAnchors) return storyAnchor(ed.generatedAt, index);
+  const anchor = ed.storyAnchors[index];
+  return anchor && /^s[a-z0-9]+(?:-\d+)?$/.test(anchor) ? anchor : 'calendar';
+}
+
 export function storyPath(ed: Edition, index = 0): string {
-  return '/whats-on#' + storyAnchor(ed.generatedAt, index);
+  return '/whats-on#' + editionStoryAnchor(ed, index);
 }
 
 export function sourceLink(label: string, href?: string): PublishedStory['source'] {

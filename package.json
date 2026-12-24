@@ -2,7 +2,7 @@
   "name": "cornwall-dispatch",
   "private": true,
   "type": "module",
-  "description": "Cornwall Market and The Cornwall Dispatch on Gaia, including the 800x480 TRMNL display",
+  "description": "Cornwall Market and The Cornwall Market Dispatch on Gaia, including the 800x480 TRMNL display",
   "scripts": {
     "dev": "tsx watch src/dev.ts",
     "lint": "tsc --noEmit",

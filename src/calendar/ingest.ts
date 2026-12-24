@@ -1,3 +1,5 @@
+import { eventTime, isRoutineMeeting } from './listings.js';
+import { instagramHandle } from './default-sources.js';
 import { getCornwallClock } from '../seasonal.js';
 import { getChronicleDigestWithMeta } from '../sources/chronicle.js';
 import {
@@ -54,6 +56,7 @@ interface ExtractedEventCandidate {
   source: CalendarEventSource;
   sourceLabel: string;
   isMajor: boolean;
+  excludeFromTrmnl?: boolean;
   autoApprove: boolean;
   feedId?: string;
 }
@@ -76,7 +79,10 @@ function inferCategory(text: string): CalendarEventCategory {
 }
 
 function isIsoDate(value: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value.trim());
+  const date = value?.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const utc = new Date(date + 'T00:00:00Z');
+  return Number.isFinite(utc.getTime()) && utc.toISOString().startsWith(date);
 }
 
 function sanitizeCategory(raw: unknown, fallbackText: string): CalendarEventCategory {
@@ -103,39 +109,27 @@ function normalizeHost(urlStr: string): string {
 }
 
 function matchFeedForCandidate(
-  ev: { url?: string; sourceLabel?: string; title?: string; sourceType?: string },
+  ev: { url?: string; sourceLabel?: string; sourceType?: string },
   feeds: FollowedFeedRecord[],
 ): FollowedFeedRecord | undefined {
   const evUrl = (ev.url ?? '').trim().toLowerCase();
   const evHost = evUrl ? normalizeHost(evUrl) : '';
   const evLabel = (ev.sourceLabel ?? '').toLowerCase();
-  const evTitle = (ev.title ?? '').toLowerCase();
-
-  for (const feed of feeds) {
-    const feedHost = normalizeHost(feed.url);
-    if (evUrl && evHost && feedHost && evHost === feedHost) {
-      if (feed.type === 'instagram' || feed.type === 'facebook') {
-        const cleanHandle = feed.handleOrUrl.replace(/^@+/, '').toLowerCase();
-        if (cleanHandle && (evUrl.includes(cleanHandle) || evLabel.includes(cleanHandle))) {
-          return feed;
-        }
-      } else {
-        return feed;
-      }
-    }
-    const cleanHandle = feed.handleOrUrl.replace(/^@+/, '').toLowerCase();
-    if (
-      feed.type === 'instagram' &&
-      cleanHandle &&
-      (evLabel.includes(cleanHandle) || evTitle.includes(cleanHandle) || evUrl.includes(cleanHandle))
-    ) {
-      return feed;
-    }
-    if (feed.name && evLabel && evLabel.includes(feed.name.toLowerCase())) {
-      return feed;
-    }
+  // A regional post can mention a trusted local publication or event host.
+  // Its title and URL slug convey no publishing authority.
+  const candidates = feeds.filter(feed => !evHost || normalizeHost(feed.url) === evHost);
+  if (evHost === 'instagram.com' || ev.sourceType === 'instagram') {
+    const profiles = candidates.filter(f => f.type === 'instagram');
+    const handle = instagramHandle(evUrl) ?? instagramHandle(evLabel) ??
+      /^@([a-z0-9._]{1,30})(?=\s|$)/.exec(evLabel)?.[1];
+    if (handle) return profiles.find(f => instagramHandle(f.url) === handle);
+    return profiles.find(f => f.name.toLowerCase() === evLabel);
   }
-  return undefined;
+  if (evHost === 'facebook.com' || ev.sourceType === 'facebook') {
+    return candidates.find(f => f.type === 'facebook' &&
+      (f.name.toLowerCase() === evLabel || evUrl === f.url.toLowerCase()));
+  }
+  return candidates.find(f => f.type === 'website' && (evHost || f.name.toLowerCase() === evLabel));
 }
 
 function buildSocialSearchQueries(
@@ -168,7 +162,7 @@ function buildSocialSearchQueries(
 
 async function gatherParallelCalendarCandidates(
   dateIso: string,
-  enabledFeeds: FollowedFeedRecord[],
+  feeds: FollowedFeedRecord[],
 ): Promise<{
   candidates: ExtractedEventCandidate[];
   sourcesUsed: string[];
@@ -176,6 +170,7 @@ async function gatherParallelCalendarCandidates(
 }> {
   const parallelKey = requireParallelApiKey();
 
+  const enabledFeeds = feeds.filter(f => f.enabled && f.policy !== 'monitor');
   const websiteFeeds = enabledFeeds.filter((f) => f.type === 'website');
   const igFeeds = enabledFeeds.filter((f) => f.type === 'instagram');
   const fbFeeds = enabledFeeds.filter((f) => f.type === 'facebook');
@@ -360,7 +355,9 @@ async function gatherParallelCalendarCandidates(
     const trimmedDate = ev.date.trim();
     if (trimmedDate < dateIso) continue;
 
-    const matchedFeed = matchFeedForCandidate(ev, enabledFeeds);
+    const matchedFeed = matchFeedForCandidate(ev, feeds);
+    // Parallel search can rediscover a suppressed or monitored site.
+    if (matchedFeed && (!matchedFeed.enabled || matchedFeed.policy === 'monitor')) continue;
     let source: CalendarEventSource = 'parallel-extract';
     if (ev.sourceType === 'instagram' || matchedFeed?.type === 'instagram') {
       source = 'instagram';
@@ -409,14 +406,13 @@ export async function ingestWeeklyCalendar(options?: {
     listFollowedFeeds(),
     listCalendarEvents(),
   ]);
-  const enabledFeeds = allFeeds.filter((f) => f.enabled);
-  const chronicleFeed = enabledFeeds.find((f) => f.type === 'chronicle');
+  const chronicleFeed = allFeeds.find((f) => f.type === 'chronicle' && f.enabled && f.policy !== 'monitor');
 
   const [chronicleTrace, parallelResult] = await Promise.all([
     chronicleFeed
       ? getChronicleDigestWithMeta(options?.requestOrigin, Boolean(options?.forceRefresh))
       : Promise.resolve(null),
-    gatherParallelCalendarCandidates(clock.dateIso, enabledFeeds),
+    gatherParallelCalendarCandidates(clock.dateIso, allFeeds),
   ]);
 
   const sourcesUsed = new Set<string>(parallelResult.sourcesUsed);
@@ -426,6 +422,7 @@ export async function ingestWeeklyCalendar(options?: {
   const digest = chronicleTrace?.digest ?? null;
   if (chronicleFeed && digest) {
     sourcesUsed.add('chronicle');
+    errors.push(...(digest.calendarWarnings ?? []));
     const issueLabel = digest.issueLabel || 'Cornwall Chronicle';
 
     for (const ev of digest.events ?? []) {
@@ -442,6 +439,7 @@ export async function ingestWeeklyCalendar(options?: {
         source: 'chronicle',
         sourceLabel: issueLabel,
         isMajor: Boolean(ev.isMajor),
+        excludeFromTrmnl: ev.excludeFromTrmnl,
         autoApprove: chronicleFeed.autoApprove,
         feedId: chronicleFeed.id,
       });
@@ -482,7 +480,19 @@ export async function ingestWeeklyCalendar(options?: {
   };
   const deduped = new Map<string, ExtractedEventCandidate>();
   for (const cand of candidates) {
-    const id = computeEventId(cand.date, cand.title);
+    let id = computeEventId(cand.date, cand.title);
+    const first = deduped.get(id);
+    // Keep the existing event ID for the first occurrence. Only a second,
+    // explicitly timed session in the same issue needs a distinct ID.
+    if (first?.source === 'chronicle' && cand.source === 'chronicle') {
+      const [a, b] = [eventTime(first.time), eventTime(cand.time)];
+      if (a !== undefined && b !== undefined && a !== b) id = computeEventId(cand.date, cand.title + ' ' + b);
+    }
+    if (cand.excludeFromTrmnl || isRoutineMeeting(cand.title)) {
+      cand.excludeFromTrmnl = true;
+      cand.isMajor = false;
+      cand.category = 'town';
+    }
     const prev = deduped.get(id);
     if (!prev || sourceRank[cand.source] > sourceRank[prev.source]) {
       deduped.set(id, cand);
@@ -497,8 +507,13 @@ export async function ingestWeeklyCalendar(options?: {
   let updatedCount = 0;
   let preservedHumanEdits = 0;
   const feedHitCounts = new Map<string, number>();
+  // A feed may have been suppressed or moved to review during extraction.
+  const latest = new Map((await listFollowedFeeds()).map(feed => [feed.id, feed]));
 
   for (const [id, cand] of deduped.entries()) {
+    const feed = cand.feedId ? latest.get(cand.feedId) : undefined;
+    if (cand.feedId && (!feed?.enabled || feed.policy === 'monitor')) continue;
+    const approved = cand.autoApprove && feed?.autoApprove && feed.policy === 'local';
     if (cand.feedId) {
       feedHitCounts.set(cand.feedId, (feedHitCounts.get(cand.feedId) ?? 0) + 1);
     }
@@ -517,9 +532,9 @@ export async function ingestWeeklyCalendar(options?: {
         category: cand.category,
         source: cand.source,
         sourceLabel: cand.sourceLabel,
-        status: cand.autoApprove ? 'approved' : 'pending',
+        status: approved ? 'approved' : 'pending',
         pinToTrmnl: false,
-        excludeFromTrmnl: false,
+        excludeFromTrmnl: Boolean(cand.excludeFromTrmnl),
         isMajor: cand.isMajor,
         editedByHuman: false,
         createdAt: nowIso,
@@ -539,6 +554,8 @@ export async function ingestWeeklyCalendar(options?: {
       continue;
     }
 
+    // Review-only evidence cannot replace previously published copy in place.
+    if (!approved && existing.status === 'approved') continue;
     byId.set(id, {
       ...existing,
       ...(cand.endDate ? { endDate: cand.endDate } : {}),
@@ -547,6 +564,7 @@ export async function ingestWeeklyCalendar(options?: {
       summary: cand.summary || existing.summary,
       ...(cand.url ? { url: cand.url } : {}),
       category: cand.category,
+      excludeFromTrmnl: existing.excludeFromTrmnl || Boolean(cand.excludeFromTrmnl),
       source: cand.source,
       sourceLabel: cand.sourceLabel,
       isMajor: cand.isMajor,
@@ -559,8 +577,8 @@ export async function ingestWeeklyCalendar(options?: {
   const mergedEvents = Array.from(byId.values());
   await saveCalendarEvents(mergedEvents);
 
-  const updatedFeeds = allFeeds.map((feed) => {
-    if (!feed.enabled) return feed;
+  const updatedFeeds = (await listFollowedFeeds()).map((feed) => {
+    if (!feed.enabled || feed.policy === 'monitor') return feed;
     const found = feedHitCounts.get(feed.id) ?? 0;
     return {
       ...feed,

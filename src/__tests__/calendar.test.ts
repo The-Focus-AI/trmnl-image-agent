@@ -198,6 +198,7 @@ describe('Calendar backend, auth, ingest, newsletter, and API routes', () => {
       expect(fetched?.pinToTrmnl).toBe(true);
 
       const ics = generateIcsFeed([fetched!]);
+      expect(ics).toContain('X-WR-CALNAME:The Cornwall Market Dispatch — Community Calendar');
       expect(ics).toContain('BEGIN:VCALENDAR');
       expect(ics).toContain('BEGIN:VEVENT');
       expect(ics).toContain(`UID:${created.id}@cornwalldispatch.com`);
@@ -213,6 +214,31 @@ describe('Calendar backend, auth, ingest, newsletter, and API routes', () => {
   });
 
   describe('src/calendar/ingest.ts', () => {
+    it('keeps separate Chronicle sessions, excludes routine meetings only from the sign, and reports gaps', async () => {
+      process.env.PARALLEL_API_KEY = 'test-parallel-key';
+      mockPostParallelJson.mockResolvedValue({ results: [] });
+      mockParallelChatJson.mockResolvedValue({ events: [] });
+      const swim = { title: 'Lap swim', date: '2026-12-30', location: 'YMCA', time: '11 AM' };
+      mockGetChronicleDigestWithMeta.mockResolvedValue({
+        digest: {
+          issueLabel: 'DECEMBER 2026',
+          calendarWarnings: ['Chronicle calendar may be missing 1 listing on 2026-12-29'],
+          events: [
+            swim, { ...swim, time: '11:00 AM' }, { ...swim, time: '3 PM' },
+            { ...swim, date: 'EVERY WED' }, { ...swim, date: '2026-12-32' },
+            { date: '2026-12-28', title: 'ZBA', time: '7 pm', isMajor: true },
+          ],
+        },
+      });
+      const result = await ingestWeeklyCalendar({ now: new Date('2026-12-23T17:00:00Z') });
+      expect(result.meta.errors).toContainEqual(expect.stringContaining('2026-12-29'));
+      expect(result.events).toHaveLength(3);
+      expect(result.events.find(e => e.title === 'ZBA')).toMatchObject({
+        status: 'approved', category: 'town', excludeFromTrmnl: true, isMajor: false,
+      });
+      expect(result.events.filter(e => e.title === 'Lap swim').map(e => e.time)).toEqual(['11 AM', '3 PM']);
+    });
+
     it('ingests Chronicle + Parallel events and preserves editedByHuman records', async () => {
       process.env.PARALLEL_API_KEY = 'test-parallel-key';
 
@@ -319,7 +345,7 @@ describe('Calendar backend, auth, ingest, newsletter, and API routes', () => {
       expect(parseWeekIdToWindow(win.weekId)).toEqual(win);
 
       await upsertCalendarEvent({
-        date: win.weekStartIso,
+        date: '2026-11-28',
         time: '10:00 AM',
         title: 'Farmers Market',
         location: 'Town Green',
@@ -517,8 +543,11 @@ describe('Calendar backend, auth, ingest, newsletter, and API routes', () => {
   describe('Followed feeds registry, /api/sources, and feed-driven ingestion', () => {
     it('auto-seeds default Websites, Instagram handles, Facebook pages, and Chronicle', async () => {
       const feeds = await listFollowedFeeds();
-      expect(feeds).toHaveLength(57);
-      expect(feeds.filter(f => f.type === 'instagram' && f.enabled)).toHaveLength(34);
+      expect(feeds).toHaveLength(58);
+      expect(feeds.filter(f => f.type === 'instagram' && f.enabled)).toHaveLength(35);
+      expect(feeds.find(f => f.handleOrUrl === '@lakevillejournal')).toMatchObject({
+        name: 'The Lakeville Journal', town: 'Lakeville', policy: 'regional', autoApprove: false,
+      });
       expect(feeds.some((f) => f.type === 'chronicle')).toBe(true);
       expect(feeds.some((f) => f.type === 'website' && f.url.includes('cornwalllibrary.org'))).toBe(true);
       expect(feeds.some((f) => f.type === 'instagram' && f.handleOrUrl === '@cornwallmarket')).toBe(true);

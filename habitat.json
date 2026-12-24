@@ -1,6 +1,6 @@
 {
   "id": "cornwall-dispatch",
-  "name": "The Cornwall Dispatch",
+  "name": "The Cornwall Market Dispatch",
   "description": "Newsroom for Cornwall, Connecticut. Review sources, events and the next storefront edition.",
   "plugin": "habitat/plugin.mjs",
   "keys": ["parallel", "apify"],
@@ -8,14 +8,14 @@
   "frontDoorModel": "parallel:speed",
   "shellHome": {
     "eyebrow": "CORNWALL, CONNECTICUT",
-    "title": "The Cornwall Dispatch",
+    "title": "The Cornwall Market Dispatch",
     "subtitle": "Manage the local edition and review incoming reports.",
     "cards": [
-      { "title": "Story review", "eyebrow": "NEWSROOM", "subtitle": "Review duplicate stories and source health", "href": "/api/dispatch/newsroom" },
+      { "title": "Today’s Dispatch", "eyebrow": "NEWSROOM", "subtitle": "See the current stories, upcoming events and regional items to review", "href": "/api/admin#review" },
       { "title": "Instagram photos", "eyebrow": "SOURCES", "subtitle": "Inspect feed checks, photos and original posts", "href": "/api/dispatch/newsroom/instagram" },
-      { "title": "Cornwall Market", "eyebrow": "FRONT DOOR", "subtitle": "Visit the market and read The Cornwall Dispatch", "href": "/" },
+      { "title": "Cornwall Market", "eyebrow": "FRONT DOOR", "subtitle": "Visit the market and read The Cornwall Market Dispatch", "href": "/" },
       { "title": "Display preview", "eyebrow": "EDITION", "subtitle": "Try the five storefront layouts", "href": "/dispatch?frame=1" },
-      { "title": "Pressroom", "eyebrow": "SOURCES", "subtitle": "Review the calendar and feeds", "href": "/api/admin" },
+      { "title": "Weekly email", "eyebrow": "PRESSROOM", "subtitle": "Write a Market note and preview this week’s events", "href": "/api/admin#newsletter" },
       { "title": "Terminal", "eyebrow": "WORKSPACE", "subtitle": "Open the Habitat terminal", "targetPanel": "terminal" }
     ]
   }
