@@ -54,7 +54,10 @@ function extract(html) {
     });
   }
   assert(byDate.size, 'Reader archive is empty');
-  assert.equal(html.match(/class="reader"/g)?.length, [...byDate.values()].flat().length, 'Some articles could not be parsed');
+  // The weather section shares the reader layout. Only stories have QR article IDs.
+  const count = [...byDate.values()].flat().length;
+  assert.equal(html.match(/<article\b[^>]*\bclass="reader"/g)?.length, count, 'Some articles could not be parsed');
+  assert.equal([...ids].filter(id => id.startsWith('s')).length, count, 'Unparsed story destination');
   return [...byDate].map(([timestamp, stories]) => ({ timestamp, stories }))
     .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 }
