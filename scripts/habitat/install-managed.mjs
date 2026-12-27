@@ -25,9 +25,9 @@ assert(fleet.hub.baseDomain, 'Cornwall requires a dedicated Gaia subdomain for r
 assert(!fleet.agents.some(a => a.id === id), 'Habitat already exists');
 const local = fleet.nodes.find(n => n.id === 'local' && n.kind === 'managed' && n.connected);
 assert(local, 'No connected local managed node');
-const grants = ['apify', 'parallel'];
+const grants = ['apify', 'parallel', 'mycel'];
 for (const name of grants) {
-  const host = name === 'apify' ? 'api.apify.com' : 'api.parallel.ai';
+  const host = {apify:'api.apify.com',parallel:'api.parallel.ai',mycel:'mycel.thefocus.ai'}[name];
   assert(local.keys.some(k => k.name === name && k.host === host), 'Missing proxy service ' + name);
 }
 const state = await realpath(fleet.hub.stateDir);

@@ -9,7 +9,7 @@ function fail(code) {
 
 // Pi owns the complete conversation, function calling and SSE. Only route
 // this model through Gaia and never forward the SDK's credential headers.
-export async function mycelFetch(proxyFetch, url, init) {
+export async function mycelFetch(proxyFetch, url, init, endUser = 'cornwall-dispatch') {
   if (!proxyFetch) fail('MYCEL_NO_PROXY');
   if (String(url) !== origin+'/v1/chat/completions' || init.method !== 'POST') fail('MYCEL_ENDPOINT');
   const body = JSON.parse(init.body);
@@ -17,7 +17,7 @@ export async function mycelFetch(proxyFetch, url, init) {
   const timeout = AbortSignal.timeout(60000);
   const signal = init.signal ? AbortSignal.any([timeout,init.signal]) : timeout;
   async function request(path, payload) {
-    const headers = {'X-Mycel-End-User':'cornwall-dispatch'};
+    const headers = {'X-Mycel-End-User':endUser};
     if (payload) {
       headers['Content-Type'] = 'application/json';
       headers['X-Exchange-Require-Guarantee'] = guarantees.join(',');
@@ -49,9 +49,9 @@ export async function mycelFetch(proxyFetch, url, init) {
   return request('/v1/chat/completions',{...body,chat_template_kwargs:{enable_thinking:false}});
 }
 
-export function registerMycel(models, pi, completions, getProxy) {
+export function registerMycel(models, pi, completions, getProxy, endUser) {
   const baseUrl = origin+'/v1';
-  const fetch = (url,init) => mycelFetch(getProxy(),url,init);
+  const fetch = (url,init) => mycelFetch(getProxy(),url,init,endUser);
   const viaGaia = stream => (selected,context,options) => stream(selected,context,{
     ...options,fetch,maxRetries:0,cacheRetention:'none',temperature:0.1,
   });

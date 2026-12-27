@@ -3,7 +3,7 @@
   "name": "The Cornwall Market Dispatch",
   "description": "Newsroom for Cornwall, Connecticut. Review sources, events and the next storefront edition.",
   "plugin": "habitat/plugin.mjs",
-  "keys": ["parallel", "apify"],
+  "keys": ["parallel", "apify", "mycel"],
   "shellModel": "parallel:speed",
   "frontDoorModel": "parallel:speed",
   "shellHome": {
@@ -11,6 +11,7 @@
     "title": "The Cornwall Market Dispatch",
     "subtitle": "Manage the local edition and review incoming reports.",
     "cards": [
+      { "title": "Ask Cornwall", "eyebrow": "TOWN RECORDS", "subtitle": "Ask about board decisions, permits and public hours", "href": "/ask-cornwall" },
       { "title": "Today’s Dispatch", "eyebrow": "NEWSROOM", "subtitle": "See the current stories, upcoming events and regional items to review", "href": "/api/admin#review" },
       { "title": "Instagram photos", "eyebrow": "SOURCES", "subtitle": "Inspect feed checks, photos and original posts", "href": "/api/dispatch/newsroom/instagram" },
       { "title": "Town records", "eyebrow": "CORNWALL", "subtitle": "Search meeting minutes, permits and published schedules", "href": "/town-records/" },

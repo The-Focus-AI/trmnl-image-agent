@@ -7,10 +7,8 @@ const el = (tag, text, cls) => {
 };
 const prefix = location.pathname.replace(/\/$/, '');
 const managed = prefix === '/api/dispatch/town-records';
-if (!managed) {
-  $('ask').href = prefix ? '/ask-cornwall' : 'http://127.0.0.1:7461/ask-cornwall';
-  $('ask').textContent = 'Ask Cornwall ↗';
-}
+$('ask').href = managed ? '/api/dispatch/ask-cornwall/' : prefix ? '/ask-cornwall' : 'http://127.0.0.1:7461/ask-cornwall';
+$('ask').textContent = 'Ask Cornwall ↗';
 const num = n => n.toLocaleString('en-US');
 const unique = list => [...new Set(list.filter(Boolean))].sort();
 const year = s => s?.slice(0,4);

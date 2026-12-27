@@ -56,7 +56,7 @@ async function main() {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const state = join(root, 'logs/habitat');
   const workspaceDir = join(state, 'workspace');
-  const once = process.argv.find(arg => ['--sync-instagram','--resume-instagram','--restore-photos','--check-hub','--check-mycel','--edition'].includes(arg));
+  const once = process.argv.find(arg => ['--sync-instagram','--resume-instagram','--restore-photos','--check-hub','--check-mycel','--check-ask','--edition'].includes(arg));
   const runtime = join(state, once ? 'worker' : 'runtime');
   const home = join(runtime, 'home');
   // Avoid picking up Git metadata from the parent checkout or loading the
@@ -67,10 +67,7 @@ async function main() {
   // The local launcher injects the plugin with an isolated, loopback-only workspace.
   const manifest = JSON.parse(await readFile(join(root, 'habitat.json'), 'utf8'));
   delete manifest.plugin;
-  manifest.keys.push('mycel');
   manifest.frontDoorModel = 'mycel:' + model;
-  manifest.shellHome.cards.unshift({title:'Ask Cornwall',eyebrow:'TOWN RECORDS',
-    subtitle:'Ask about board decisions, permits and public hours',href:'/ask-cornwall'});
   await writeFile(join(workspaceDir, 'habitat.json'), JSON.stringify(manifest));
   const port = once ? 0 : Number(process.env.HABITAT_PORT ?? 7461);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid Habitat port');
@@ -160,7 +157,11 @@ async function main() {
         publicOrigin: identity.publicUrl && new URL(identity.publicUrl).origin,
         proxy: authProxy.proxyConfigured, apify: grantNames.includes('apify'), parallel: grantNames.includes('parallel'),
         mycel: grantNames.includes('mycel') });
-      if (once === '--check-mycel') {
+      if (once === '--check-ask') {
+        const { checkAsk } = await import('./civic/check-ask.mjs');
+        const worker = join(root,'../habitats-gaia/packages/gaia-node/src/managed-agent-worker.ts');
+        if (!mycelProxy || !await checkAsk(worker,mycelProxy,join(state,'civic'))) process.exitCode = 1;
+      } else if (once === '--check-mycel') {
         const reply = await models.completeSimple(models.getModel('mycel',model), {
           messages:[{role:'user',content:'Reply with just the word PONG.',timestamp:Date.now()}],
         });

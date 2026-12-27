@@ -12,6 +12,7 @@ const publicOrigin = 'https://cornwallmarket.com';
 const squarespace = 'https://cuboid-algae-fadn.squarespace.com';
 const marketPages = new Set(['/pastries-1', '/lunch', '/contact', '/cornwall-music-bowl', '/store', '/cart']);
 const privatePages = new Map([
+  ['/ask-cornwall', '/ask-cornwall'], ['/ask-cornwall/', '/ask-cornwall'],
   ['/shell', '/shell/'], ['/shell/', '/shell/'], ['/api/shell', '/shell/'],
   ['/admin', '/admin'], ['/api/admin', '/admin'],
   ['/newsroom', '/newsroom'], ['/newsroom/instagram', '/newsroom/instagram'],

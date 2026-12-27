@@ -28,10 +28,8 @@ export function openArchive(dir = root, { managed = false } = {}) {
     const output = JSON.stringify({summary,docs:all,cases,reported,schedules,gaps,
       motions,versions:links.filter(l=>l.superseded && l.sha256)});
     const text = listing.map(d=>[d.sha256,d.pages.map(p=>p.replace(/\s+/g,' '))]);
-    if (!managed) {
-      tools = createCivicTools({listing,links,docket,reported,schedules,motions});
-      originals = new Map(listing.map(d=>[d.sha256,d]));
-    }
+    tools = createCivicTools({listing,links,docket,reported,schedules,motions});
+    if (!managed) originals = new Map(listing.map(d=>[d.sha256,d]));
     data = text;
     browser = output;
     version = ino;
@@ -89,7 +87,6 @@ export function openArchive(dir = root, { managed = false } = {}) {
       send('text/plain','Could not read the verified archive.',503);
     }
   }
-  if (managed) return { handle };
   return {handle, async invoke(name, args) {
     await refresh();
     if (!Object.hasOwn(tools,name)) throw Error('Unknown civic tool');
@@ -99,8 +96,7 @@ export function openArchive(dir = root, { managed = false } = {}) {
 
 // The Hub protects /api/ and injects the caller's role. Its relay follows
 // HTTP redirects internally, so send browsers to that path explicitly.
-export function managedRecords(dir) {
-  const archive = openArchive(dir, { managed: true });
+export function managedRecords(dir, archive = openArchive(dir, { managed: true })) {
   const prefix = '/api/dispatch/town-records';
   return async (req, res) => {
     const { pathname, search } = new URL(req.url, 'http://localhost');

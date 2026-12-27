@@ -118,7 +118,7 @@ it('rejects mutation requests and protects private routes and unapproved calenda
   }
   for (const path of ['/api/publication', '/api/dispatch/photo/a', '/api/sources', '/api/cron',
     '/api/dispatch/refresh', '/_agent/state', '/api/dispatch/newsroom', '/api/health', '/shell/terminal', '/habitat.json',
-    '/town-records/', '/api/dispatch/town-records/data', '/ask-cornwall']) {
+    '/town-records/', '/api/dispatch/town-records/data', '/api/dispatch/ask-cornwall/state']) {
     expect((await get(path)).status, path).toBe(404);
   }
   for (const path of ['?all=1', '?status=pending', '?status=approved&status=hidden']) {
@@ -133,6 +133,7 @@ it('redirects editor bookmarks without query data and retains Market menu, conta
   const get = reader();
   const old = 'https://cuboid-algae-fadn.squarespace.com';
   for (const [path, destination] of [
+    ['/ask-cornwall?threadId=drop', origin + '/ask-cornwall'], ['/ask-cornwall/', origin + '/ask-cornwall'],
     ['/shell?next=https://other.example', origin + '/shell/'], ['/admin?secret=test', origin + '/admin'],
     ['/newsroom/instagram', origin + '/newsroom/instagram'], ['/newsroom', origin + '/newsroom'],
     ['/cornwall', '/'], ['/menus-1', old + '/pastries-1'],

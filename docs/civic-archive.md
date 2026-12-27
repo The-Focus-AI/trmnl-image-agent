@@ -4,7 +4,17 @@ Open the [board overview](http://127.0.0.1:7464/) after starting the reader. It 
 
 ## Gaia viewer
 
-Open [Town records](https://cornwall-dispatch.gaia.thefocus.ai/api/dispatch/town-records/) from the signed-in shell. The managed worker reads a private copy of the verified export at `$HABITAT_DATA_DIR/dispatch/civic/verified.json`. This is a snapshot. After rebuilding locally, verify its checksum and install it atomically as the worker user with mode 0600. Keep originals, extracted text files and chat histories out of the deployment. Ask Cornwall runs locally until chat threads are isolated per signed-in user.
+Open [Town records](https://cornwall-dispatch.gaia.thefocus.ai/api/dispatch/town-records/) from the signed-in shell. The managed worker reads a private copy of the verified export at `$HABITAT_DATA_DIR/dispatch/civic/verified.json`. This is a snapshot. After rebuilding locally, verify its checksum and install it atomically as the worker user with mode 0600. Keep originals, extracted text files and development conversations out of the deployment.
+
+## Ask Cornwall on Gaia
+
+Open [Ask Cornwall](https://cornwallmarket.com/ask-cornwall) or choose **Ask Cornwall** in the [Gaia shell](https://cornwall-dispatch.gaia.thefocus.ai/shell/). Sign in with a personal Gaia account with access to this Habitat. Shared app tokens and operator credentials cannot open a chat. **New chat** starts a separate conversation. **Previous chats** lets you return to one of your own conversations. Numbered citations open the original publisher’s records.
+
+The public reader redirects the bookmark to Gaia and discards the query string. The [managed handler](../habitat/civic/managed-ask.mjs) accepts only the Hub’s authenticated session on the protected API. A digest of the stable Gaia user ID selects a private directory under the worker’s `store/ask-cornwall/`. Each account has its own Habitat front door, SQLite store and thread index. Browser cookies and thread IDs cannot select a different store. Shared shell chat, its history browser and the public edition have no access to these conversations. Authorized host operators can access storage for maintenance.
+
+The worker gives each account a separate pseudonymous Mycel identifier and sends the active conversation and relevant civic evidence to the free Thor model. Only lookup names, answer text and verified citation metadata return to the browser. Keep private details out of questions. Idle runtimes close after five minutes. Restarts preserve history.
+
+Run `mise run civic:test` for the two-account SQLite, stream and restart checks. With a configured local Habitat and verified export, `mise run habitat -- --check-ask` exercises the production handler against the free Mycel offer using a disposable store. It verifies a schedule lookup, a citation and a restored answer without modifying any user’s history.
 
 ## Run locally
 
@@ -20,7 +30,7 @@ mise run civic
 
 Discovery and downloads use public sources. Discovery takes time because it includes archived listings. Downloading resumes from receipts. To recheck changed content at existing URLs, run `python3 -B habitat/civic/archive.py --refresh` before building. With the local archive already populated, only the last two commands are needed. Refresh the viewer after a rebuild.
 
-## Ask Cornwall
+## Ask Cornwall locally
 
 With a verified snapshot and the Cornwall Gaia identity configured, start `mise run habitat`. Open [Ask Cornwall](http://127.0.0.1:7461/ask-cornwall) or [browse the same snapshot](http://127.0.0.1:7461/town-records/). The standalone reader on 7464 remains available for offline browsing. To test chat access alone, `mise run habitat -- --check-mycel` sends a one-word reply request after verifying the free offer.
 
