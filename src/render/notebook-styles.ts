@@ -113,7 +113,6 @@ export const NOTEBOOK_STYLES = `
   .ledger-desk-block:last-child { padding-right: 0; }
   .ledger-desk-block + .ledger-desk-block { border-left: 1px solid var(--ledger-rule); }
   .ledger-desk-block h3 { font: 600 var(--text-body)/1.3 var(--font-sans); color: var(--ledger-accent); letter-spacing: 0; }
-  .day-length { font: 400 var(--text-caption)/1.3 var(--mono); text-transform: uppercase; color: var(--ledger-accent); }
   .ledger-desk-block h3 span { font: 500 var(--text-sm) var(--font-sans); }
   .ledger-desk-stat { margin: 9px 0 3px; font: 700 var(--text-deck)/1.18 var(--font-display); letter-spacing: var(--tracking); }
   .field-icon { float: right; width: 16%; max-width: 48px; margin: -24px 0 4px 8px; }
@@ -124,7 +123,6 @@ export const NOTEBOOK_STYLES = `
   .ledger-desk-note, .river-level time { font-size: var(--text-sm); color: var(--ledger-muted); }
   .ledger-desk-note a { text-decoration: none; }
   .ledger-desk-note a:hover { text-decoration: underline; }
-  .river-level:not(:target) time { display: none; }
   .around-town, .calendar-section { margin-top: 44px; }
   .ledger-section-title { font: 800 var(--text-heading)/1.2 var(--font-sans); color: var(--ledger-accent); text-transform: uppercase; letter-spacing: 0; }
   .photo-row { margin-top: 34px; }

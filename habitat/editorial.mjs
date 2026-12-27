@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { feedPolicy, instagramHandle } from '../src/calendar/default-sources.ts';
 import { instagramPostCode, MAX_STORY_PHOTOS, validFrontPhoto } from '../src/front-photo.ts';
 import { sourceLink, storyAnchor } from '../src/stories.ts';
+import { currentDisplayOrder } from '../src/current-edition.ts';
 
 // Decisions stay in the private data directory across collections and restarts.
 // A decision targets the original post (never its whole account), a captured
@@ -94,7 +95,7 @@ function profiles(feeds, observations, photos, sourceIds) {
 // Compose the review list from verified QR placements and the current batch.
 // Observations without a verified placement can be selected for the next
 // synthesis, but their raw captions never cross into a public edition.
-export function composeEditorial({ readings, capturedAt, links = {}, sourceIds = {}, observations = [],
+export function composeEditorial({ readings, capturedAt, calendar, now, links = {}, sourceIds = {}, observations = [],
     feeds, photos = [], reviews = new Map(), pinned = false }) {
   const owner = profiles(feeds, observations, photos, sourceIds);
   const printed = [];
@@ -152,7 +153,9 @@ export function composeEditorial({ readings, capturedAt, links = {}, sourceIds =
     if (rows.get(id)?.status === 'eligible' && !selected.has(id)) selected.set(id, anchor);
   }
   // An archive can be restored before the first local edition is available.
-  const chosen = capturedAt ? [...selected].slice(0, 4) : [];
+  const visible = calendar && capturedAt && currentDisplayOrder(readings, capturedAt, [...selected.values()],
+    calendar, now, new Set(promoted.map(s => s.anchor)));
+  const chosen = capturedAt ? [...selected].filter(([, anchor]) => !visible || visible.includes(anchor)).slice(0, 4) : [];
   for (const [id] of chosen) rows.get(id).inEdition = true;
   const anchors = chosen.map(([, anchor]) => anchor);
   const displayOrder = anchors.length === printed.length && printed.every((p, i) => p.anchor === anchors[i])

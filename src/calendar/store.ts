@@ -255,7 +255,7 @@ async function writeBundleFallback(bundle: PersistedCalendarBundle): Promise<voi
   await writeLocalBundle(bundle);
 }
 
-function sortEvents(events: CalendarEventRecord[]): CalendarEventRecord[] {
+function sortEvents<T extends Pick<CalendarEventRecord, 'date' | 'time' | 'title'>>(events: T[]): T[] {
   return [...events].sort((a, b) => {
     const dateCmp = a.date.localeCompare(b.date);
     if (dateCmp !== 0) return dateCmp;
@@ -824,9 +824,16 @@ function parseStartTime24(timeStr: string): { hour: number; minute: number } | n
   return null;
 }
 
+// Reader-only outings have no persisted edit timestamps. Use the public
+// edition's timestamp so repeated subscription reads are stable.
+type IcsEvent = Pick<CalendarEventRecord,
+  'id' | 'date' | 'endDate' | 'time' | 'title' | 'summary' | 'sourceLabel' | 'location' | 'url'> &
+  Partial<Pick<CalendarEventRecord, 'createdAt' | 'updatedAt'>> & { category: string };
+
 export function generateIcsFeed(
-  events: CalendarEventRecord[],
+  events: IcsEvent[],
   calendarName = `${DISPATCH_NAME} — Community Calendar`,
+  publishedAt = new Date().toISOString(),
 ): string {
   const lines: string[] = [
     'BEGIN:VCALENDAR',
@@ -851,7 +858,7 @@ export function generateIcsFeed(
 
     lines.push('BEGIN:VEVENT');
     lines.push(`UID:${ev.id}@cornwalldispatch.com`);
-    lines.push(`DTSTAMP:${formatUtcTimestamp(ev.updatedAt || ev.createdAt)}`);
+    lines.push(`DTSTAMP:${formatUtcTimestamp(ev.updatedAt || ev.createdAt || publishedAt)}`);
 
     if (parsedTime) {
       const hh = String(parsedTime.hour).padStart(2, '0');

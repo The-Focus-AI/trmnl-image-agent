@@ -38,7 +38,7 @@ export const CALENDAR_SCRIPT = String.raw`
   const count = n => n + (n === 1 ? ' event' : ' events');
   const overlaps = (event, start, end) => event.start <= end && event.end >= start;
   const ranges = { today:[TODAY_ISO,TODAY_ISO], weekend:[WEEKEND_START,WEEKEND_END], 'next-week':[NEXT_WEEK_START,NEXT_WEEK_END] };
-  let month = monthOf(TODAY_ISO);
+  let month = null;
   let selected = '';
   let category = 'all';
   let range = 'all';
@@ -93,6 +93,17 @@ export const CALENDAR_SCRIPT = String.raw`
     const query = search.value.trim().toLowerCase();
     const items = cards.filter(item => (!issue.checked || item.chronicle) &&
       (category === 'all' || item.card.dataset.category === category) && item.text.includes(query));
+    // Choose a month only on entry. Arrows, Today and subsequent filters
+    // must leave the reader in the month they picked, even if it is empty.
+    if (!month) {
+      let next = '';
+      for (const {start, end} of items) {
+        if (end < TODAY_ISO || !/^\d{4}-\d{2}-\d{2}$/.test(start) || !Number.isFinite(date(start).getTime())) continue;
+        const day = start < TODAY_ISO ? TODAY_ISO : start;
+        if (!next || day < next) next = day;
+      }
+      month = monthOf(next || TODAY_ISO);
+    }
     const last = new Date(month);
     last.setUTCMonth(last.getUTCMonth() + 1, 0);
     const first = iso(month);
@@ -123,7 +134,7 @@ export const CALENDAR_SCRIPT = String.raw`
   function resetDate() {
     selected = '';
     range = 'all';
-    month = monthOf(TODAY_ISO);
+    month = null;
   }
   function selectDay(key) {
     selected = selected === key ? '' : key;
@@ -144,6 +155,7 @@ export const CALENDAR_SCRIPT = String.raw`
       month.setUTCMonth(month.getUTCMonth() + Number(key.move));
     } else if (button.id === 'month-today') {
       resetDate();
+      month = monthOf(TODAY_ISO);
       selected = TODAY_ISO;
     } else if (key.date || key.dayIso) {
       return selectDay(key.date || key.dayIso);

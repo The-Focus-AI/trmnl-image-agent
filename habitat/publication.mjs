@@ -4,7 +4,8 @@ import { chmod, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promi
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gzipSync } from 'node:zlib';
-import { checkPublication, preservesArchive } from '../src/publication.ts';
+import { checkPublication, fieldNoteKeys, preservesArchive } from '../src/publication.ts';
+import { fieldPreview } from '../src/render/field-notes.ts';
 import { sourceLink } from '../src/stories.ts';
 
 // The private signing identity lives only in this Habitat's data directory.
@@ -34,7 +35,7 @@ function pick(value, fields) {
 
 // Exclude graph internals, unapproved events, original media, and provider traces.
 // Preserve the public edition time and the exact order of the graph placements.
-export function publicCopy(snapshot, events, currentView = snapshot.view, frontPhoto, storyPhotos = []) {
+export function publicCopy(snapshot, events, currentView = snapshot.view, frontPhoto, storyPhotos = [], fieldNotes = []) {
   const { graph } = snapshot.report;
   const { capturedAt, leadArchetype, edition, upcomingChronicleEvents, parallel } = currentView;
   assert(edition.generatedAt === capturedAt && capturedAt === snapshot.view.edition.generatedAt);
@@ -51,7 +52,12 @@ export function publicCopy(snapshot, events, currentView = snapshot.view, frontP
   const current = readings.find(r => r.generatedAt === capturedAt);
   assert(current && current.stories[0].headline === edition.leadStory.headline, 'Missing current reading');
   const rendition = photo => pick(photo, 'id webp width height slot handle url alt publishedAt placement');
+  // Apply hidden and pending calendar decisions before removing those private
+  // records. The public side can age an outing out, never restore a hidden one.
+  const notes = fieldPreview(fieldNotes, events, new Date()).fieldNotes
+    .map(note => pick(note, fieldNoteKeys.join(' ')));
   return {
+    ...(notes.length && { fieldNotes: notes }),
     ...(frontPhoto && { frontPhoto: rendition(frontPhoto) }),
     ...(storyPhotos.length && { storyPhotos: storyPhotos.map(rendition) }),
     fullView: {

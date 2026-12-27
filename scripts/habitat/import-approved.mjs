@@ -25,7 +25,7 @@ function validate(event) {
     flags.every(k => typeof event[k] === 'boolean'), 'Incomplete calendar record');
   assert(/^[\w.-]+$/.test(event.id) && event.title.trim(), 'Invalid event ID or title');
   assert(['community','library','town','school','outdoors','arts','business'].includes(event.category));
-  assert(['chronicle','parallel-extract','parallel-search','instagram','facebook','manual'].includes(event.source));
+  assert(['chronicle','cornwallct','parallel-extract','parallel-search','instagram','facebook','manual'].includes(event.source));
   for (const date of [event.date, event.endDate ?? event.date]) {
     assert(/^\d{4}-\d\d-\d\d$/.test(date) && new Date(date).toISOString().startsWith(date), 'Invalid event date');
   }

@@ -2148,6 +2148,7 @@ export function renderAdminHtml(
         var src = ev.source || 'manual';
         var labelMap = {
           chronicle: 'CHRONICLE',
+          cornwallct: 'TOWN CALENDAR',
           'parallel-extract': 'WEBSITE',
           'parallel-search': 'SEARCH',
           instagram: 'INSTAGRAM',
@@ -2156,6 +2157,7 @@ export function renderAdminHtml(
         };
         var clsMap = {
           chronicle: 'badge-ink',
+          cornwallct: 'badge-ok',
           'parallel-extract': 'badge-ok',
           'parallel-search': 'badge-muted',
           instagram: 'badge-accent',

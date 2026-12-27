@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parallelModels } from './parallel.mjs';
+import { managedRecords } from './civic/view.mjs';
 
 // Resolve the *worker's* model registry. A second copy in the workspace
 // would leave the native shell unaware of the Parallel provider.
@@ -28,9 +29,10 @@ export default {
     if (!dataDir || !process.env.GAIA_AGENT_DIR || !process.env.GAIA_AGENT_ID)
       throw new Error('Launch via Gaia or use mise run habitat for a local workspace');
     let dispatch, proxy;
+    const records = managedRecords(join(dataDir, 'dispatch/civic'));
     await registerParallel(process.argv[1], (url, init) => proxy(url, init), () => dispatch?.summary());
     const handle = async (req, res) => {
-      if (dispatch) return dispatch.handle(req, res);
+      if (dispatch) return await records(req, res) || dispatch.handle(req, res);
       res.writeHead(503, { 'Retry-After': '5' }).end();
       return true;
     };

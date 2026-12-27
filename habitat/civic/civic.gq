@@ -1,0 +1,60 @@
+query records() {
+  match {
+    $r: CivicRecord
+    $r filedUnder $b
+    $r cites $o
+    $o rawRecord $a
+  }
+  return {
+    $r.record_id as id, $b.name as board, $r.kind as kind,
+    $r.readability as readability, $o.url as url, $a.artifact_id as sha
+  }
+}
+
+query docket() {
+  match {
+    $x: CivicAction
+    $x addresses $c
+    $c concerns $s
+    $x foundIn $r
+    $r cites $o
+  }
+  return {
+    $x.action_id as id, $c.reference as reference, $s.subject_id as subject,
+    $x.category as category, $x.disposition as disposition,
+    $x.locator as locator, $o.url as url, $x.excerpt as excerpt
+  }
+}
+
+query totals() {
+  match {
+    $t: ReportedTotal
+    $t tabulatedIn $r
+    $r cites $o
+  }
+  return {
+    $t.fiscal_period as period, $t.category as category, $t.quantity as quantity,
+    $t.department as department, $t.locator as locator, $o.url as url
+  }
+}
+
+query meetings() {
+  match {
+    $r: CivicRecord
+    $r documentsDay $d
+    $d convenedBy $b
+  }
+  return { $b.name as board, $d.day as day, $r.record_id as id }
+}
+
+query schedules() {
+  match {
+    $s: ServiceSchedule
+    $s describedIn $r
+    $r cites $o
+  }
+  return {
+    $s.service as service, $s.rule as kind, $s.period as period, $s.value as value,
+    $s.evidence as excerpt, $s.locator as locator, $o.url as url
+  }
+}

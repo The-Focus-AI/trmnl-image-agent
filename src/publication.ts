@@ -7,9 +7,12 @@ import type { CalendarEventRecord } from './calendar/types.js';
 import type { ReaderView, WhatsOnPageProps } from './render/whats-on.js';
 import { sourceLink } from './stories.js';
 import { applyDisplayOrder } from './editorial-order.js';
+import { currentDisplayOrder, currentSign } from './current-edition.js';
+import { fieldPreview, type FieldNote } from './render/field-notes.js';
 import { instagramPostCode, MAX_STORY_PHOTOS, validFrontPhoto, type FrontPhoto } from './front-photo.js';
 
 export interface Publication {
+  fieldNotes?: FieldNote[];
   displayOrder?: string[];
   frontPhoto?: FrontPhoto;
   storyPhotos?: FrontPhoto[];
@@ -51,21 +54,55 @@ async function latest() {
   return { value, etag: blob.blob.etag };
 }
 
-export async function readPublication(): Promise<Publication> {
+export async function readPublication(): Promise<Publication & { readerEvents?: WhatsOnPageProps['events'] }> {
   const file = process.env.CORNWALL_PUBLICATION_FILE;
-  if (file) {
-    const pub: Publication = JSON.parse(await readFile(file, 'utf8'));
-    // A verified edition stays readable during worker maintenance.
-    checkPublication(pub, false);
-    return { ...pub, fullView: applyDisplayOrder(pub.fullView, pub.readings, pub.displayOrder) };
-  }
-  const stored = await latest();
-  if (!stored) throw new Error('Waiting for a verified edition');
-  const pub = stored.value;
-  return { ...pub, fullView: applyDisplayOrder(pub.fullView, pub.readings, pub.displayOrder) };
+  const pub: Publication | undefined = file ? JSON.parse(await readFile(file, 'utf8')) : (await latest())?.value;
+  if (!pub) throw new Error('Waiting for a verified edition');
+  // Validate the unmodified publication. Rollover is a request-time view and
+  // must never rewrite the verified QR archive or the saved editorial order.
+  checkPublication(pub, false);
+  const now = new Date();
+  const { events, fieldNotes } = fieldPreview(pub.fieldNotes ?? [], pub.events, now);
+  const order = currentDisplayOrder(pub.readings, pub.fullView.capturedAt, pub.displayOrder, events,
+    now, new Set(pub.displayOrder));
+  const view = applyDisplayOrder(pub.fullView, pub.readings, order);
+  const edition = view.edition.almanac && view.edition.weather ? currentSign(view.edition, events, now) : view.edition;
+  return { ...pub, fullView: { ...view, edition }, ...(pub.fieldNotes && { fieldNotes, readerEvents: events }) };
 }
 
 const iso = (s: string) => typeof s === 'string' && Number.isFinite(Date.parse(s)) && new Date(s).toISOString() === s;
+
+export const fieldNoteKeys = ['id', 'source', 'kind', 'day', 'starts_at', 'origin', 'title', 'place',
+  'subject', 'url', 'evidence'] as const satisfies readonly (keyof FieldNote)[];
+const localDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
+
+function validFieldNote(note: FieldNote, publishedDay: string) {
+  if (!note || Object.keys(note).length !== fieldNoteKeys.length ||
+      fieldNoteKeys.some(k => typeof note[k] !== 'string' || note[k].length > 1024 ||
+        (k !== 'starts_at' && !note[k].trim())) ||
+      !/^note:[a-f0-9]{64}$/.test(note.id) || !/^\d{4}-\d{2}-\d{2}$/.test(note.day) ||
+      !Number.isFinite(Date.parse(note.day)) || !new Date(note.day).toISOString().startsWith(note.day)) return false;
+  if (note.kind === 'outing') {
+    if (!iso(note.starts_at) || localDay.format(new Date(note.starts_at)) !== note.day) return false;
+  } else if (note.starts_at || note.day > publishedDay) return false;
+
+  // Only public, source-specific permalinks. No provider endpoints, signed
+  // query strings, private locations or free-form redirect destinations.
+  if (note.origin === 'archive') return note.source === 'ebird' && note.kind === 'sighting' &&
+    note.place === 'Cornwall' && /^https:\/\/www\.gbif\.org\/occurrence\/\d+$/.test(note.url);
+  if (note.origin !== 'direct') return false;
+  switch (note.source) {
+    case 'ebird': return note.kind === 'sighting' && note.place === 'Cornwall' &&
+      /^https:\/\/ebird\.org\/checklist\/S\d+$/.test(note.url);
+    case 'inaturalist': return note.kind === 'sighting' && note.place === 'Cornwall' &&
+      /^https:\/\/www\.inaturalist\.org\/observations\/\d+$/.test(note.url);
+    case 'mohawk': return note.kind === 'snow' && note.url === 'https://www.mohawkmtn.com/snow-report/';
+    case 'trust': return note.kind === 'outing'
+      ? /^https:\/\/cornwallconservationtrust\.org\/event\/[a-z0-9-]+\/?$/.test(note.url)
+      : note.kind === 'conservation' && /^https:\/\/cornwallconservationtrust\.org\/[a-z0-9-]+\/?$/.test(note.url);
+    default: return false;
+  }
+}
 
 export function checkPublication(pub: Publication, requireFresh = true) {
   const { edition, capturedAt, parallel } = pub.fullView;
@@ -75,6 +112,11 @@ export function checkPublication(pub: Publication, requireFresh = true) {
       typeof parallel.decisions.hasSchoolDisruption !== 'boolean' ||
       !Array.isArray(pub.events) || pub.events.some(e => e.status !== 'approved' ||
         (e.url && !sourceLink('', e.url)))) throw new Error('Invalid edition');
+  if (pub.fieldNotes !== undefined) {
+    const day = localDay.format(new Date(pub.publishedAt));
+    if (!Array.isArray(pub.fieldNotes) || pub.fieldNotes.some(note => !validFieldNote(note, day)) ||
+      new Set(pub.fieldNotes.map(note => note.id)).size !== pub.fieldNotes.length) throw new Error('Invalid field notes');
+  }
   const editions = new Map<string, Publication['readings'][number]['stories']>();
   for (const { generatedAt, stories } of pub.readings) {
     if (!iso(generatedAt) || editions.has(generatedAt) || !Array.isArray(stories) || !stories.length ||

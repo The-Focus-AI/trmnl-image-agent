@@ -11,6 +11,7 @@ export type CalendarEventCategory =
 
 export type CalendarEventSource =
   | 'chronicle'
+  | 'cornwallct'
   | 'parallel-extract'
   | 'parallel-search'
   | 'instagram'

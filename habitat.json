@@ -13,6 +13,7 @@
     "cards": [
       { "title": "Today’s Dispatch", "eyebrow": "NEWSROOM", "subtitle": "See the current stories, upcoming events and regional items to review", "href": "/api/admin#review" },
       { "title": "Instagram photos", "eyebrow": "SOURCES", "subtitle": "Inspect feed checks, photos and original posts", "href": "/api/dispatch/newsroom/instagram" },
+      { "title": "Town records", "eyebrow": "CORNWALL", "subtitle": "Search meeting minutes, permits and published schedules", "href": "/town-records/" },
       { "title": "Cornwall Market", "eyebrow": "FRONT DOOR", "subtitle": "Visit the market and read The Cornwall Market Dispatch", "href": "/" },
       { "title": "Display preview", "eyebrow": "EDITION", "subtitle": "Try the five storefront layouts", "href": "/dispatch?frame=1" },
       { "title": "Weekly email", "eyebrow": "PRESSROOM", "subtitle": "Write a Market note and preview this week’s events", "href": "/api/admin#newsletter" },

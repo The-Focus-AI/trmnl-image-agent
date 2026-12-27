@@ -1,0 +1,27 @@
+query notes() {
+  match {
+    $n: FieldNote
+    $n atPlace $p
+    $n cites $o
+    $o observes $s
+    $o capturedBy $c
+    $o rawRecord $a
+  }
+  return {
+    $n.note_id as id, $n.kind as kind, $n.day as day, $n.starts_at as starts_at,
+    $n.origin as origin, $p.name as place, $s.title as subject,
+    $o.source_id as source, $o.title as title, $o.evidence as evidence,
+    $o.url as url, $o.fetched_at as fetched, $c.batch_id as batch, $a.artifact_id as artifact
+  }
+}
+
+query snow() {
+  match {
+    $n: FieldNote
+    $n conditions $r
+  }
+  return {
+    $n.note_id as id, $r.trails_open as trails_open, $r.trails_total as trails_total,
+    $r.lifts_open as lifts_open, $r.lifts_total as lifts_total
+  }
+}

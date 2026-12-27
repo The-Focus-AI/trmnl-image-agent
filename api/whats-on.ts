@@ -99,7 +99,7 @@ export async function GET(request: Request): Promise<Response> {
     });
   }
   const props: WhatsOnPageProps = publication ? {
-    events: publication.events,
+    events: publication.readerEvents ?? publication.events,
     fullView: publication.fullView,
     generatedAt: publication.fullView.edition.generatedAt,
   } : await standaloneProps(url.origin);
@@ -119,7 +119,7 @@ export async function GET(request: Request): Promise<Response> {
   const readings = publication ? publication.readings
     : (await listHistory(MAX_HISTORY_ITEMS)).flatMap(({ timestamp, stories }) =>
       stories?.length ? [{ generatedAt: timestamp, stories }] : []);
-  return new Response(renderWhatsOnHtml({ ...props, readings, frontPhoto: publication?.frontPhoto,
+  return new Response(renderWhatsOnHtml({ ...props, readings, fieldNotes: publication?.fieldNotes, frontPhoto: publication?.frontPhoto,
     storyPhotos: publication?.storyPhotos }), {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',

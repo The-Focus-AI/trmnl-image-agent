@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Town records · Cornwall Market Dispatch</title>
+<style>
+  :root{--blue:#173c9d;--ink:#22221d;--paper:#faf8f0;--line:#cbc9bf;--muted:#59594f}
+  *{box-sizing:border-box}
+  body{background:var(--paper);color:var(--ink);margin:0 auto;max-width:1160px;padding:22px clamp(16px,4vw,48px) 60px;font:16px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+  header,.row,nav,.filters,footer,.jump{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  header,.row,footer{justify-content:space-between}
+  header{color:var(--blue);font:700 23px/1 Georgia,serif;letter-spacing:-.9px;padding-bottom:16px;border-bottom:4px double var(--ink)}
+  h1,h2,h3,p{margin:0}
+  h1,h2,h3{font-family:Georgia,serif;line-height:1.1;letter-spacing:-.045em}
+  h1{font-size:clamp(42px,7vw,78px);margin:21px 0 10px}
+  h2{font-size:clamp(25px,4vw,35px);margin:20px 0 5px}
+  h3{font-size:22px}
+  p{max-width:74ch}
+  .meta,small,footer{font:13px/1.45 "Courier New",monospace;letter-spacing:0;color:var(--muted)}
+  nav{gap:0 19px;border-bottom:1px solid;margin:17px 0 6px}
+  button,a,select{color:var(--blue);cursor:pointer}
+  a{text-underline-offset:3px}
+  button,select,input{font:inherit;border:1px solid var(--line);padding:9px 11px;border-radius:4px;background:transparent;max-width:100%}
+  input,select{color:var(--ink);background:#ffffff80;min-width:0}
+  button:hover{background:#173c9d0a}
+  nav button{padding:12px 0;border:0;border-bottom:4px solid transparent;border-radius:0;color:var(--muted);font-weight:600}
+  nav button[aria-pressed=true]{border-color:var(--blue);color:var(--blue)}
+  :focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th,td{text-align:left;padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:13px;color:var(--muted);font-weight:500}
+  th:first-child,td:first-child{padding-left:0}
+  th:last-child,td:last-child{text-align:right;padding-right:0}
+  td a{font-weight:500}
+  table button,.jump button{padding:0;border:none;text-align:left;text-decoration:underline;text-underline-offset:3px}
+  .num{font-weight:600;text-align:right}
+  .filters{margin:17px 0 9px;gap:7px}
+  .filters input{flex:2 1 245px}
+  .filters select{flex:1 1 130px}
+  .filters select:first-of-type{flex-basis:180px}
+  .jump{margin-top:12px;font-size:14px;gap:8px 18px}
+  article{padding:15px 0;border-bottom:1px solid var(--line)}
+  article p{margin:7px 0;overflow-wrap:anywhere}
+  article a{display:inline-block;margin-right:16px;font-size:14px}
+  article h3{margin:4px 0 6px;overflow-wrap:anywhere}
+  footer{border-top:2px solid var(--ink);margin-top:24px;padding-top:14px}
+  .note{font-size:15px;color:var(--muted);margin:7px 0 14px}
+  .chart{display:block;background:#e1e5f2;height:6px;width:100%;margin:7px 0 2px}
+  .chart span{height:100%;display:block;background:var(--blue)}
+  .next{margin-top:17px}
+  .vol{width:20%;vertical-align:middle}
+  mark{background:#f6e09a;color:inherit}
+  .warn{color:#8b400e}
+  @media (max-width:620px){.wide,.vol{display:none} td,th{font-size:14px} header{font-size:19px} nav{gap:0 13px;font-size:15px} nav button{padding:9px 0} .filters select:first-of-type{flex-basis:100%} .filters input{flex-basis:100%} .jump button, article a, table button{padding:6px 0} }
+</style>
+<header>Cornwall Market Dispatch <span class="meta"><a id="ask" href="/shell/">Habitat shell ↗</a></span></header>
+<main>
+<h1>Town records</h1>
+<p id="summary" role="status">Opening the archive…</p>
+<nav id="views" aria-label="Explore records"></nav>
+<div id="intro"></div>
+<div class="filters" id="filters"></div>
+<div class="meta" id="count" aria-live="polite"></div>
+<div id="body"></div>
+</main>
+<footer><span id="stamp"></span><a href="https://www.cornwallct.gov/AgendaCenter">Town Agenda Center ↗</a></footer>
+<script src="./reader.js" type="module"></script>
+</html>

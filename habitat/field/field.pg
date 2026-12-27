@@ -1,0 +1,28 @@
+// The civil date is the date of the sighting, report or outing, never the fetch date.
+node FieldNote {
+  note_id: String @key
+  kind: String
+  day: String
+  starts_at: String
+  origin: String
+}
+node FieldPlace {
+  place_id: String @key
+  name: String
+}
+node SnowReport {
+  report_id: String @key
+  trails_open: I64
+  trails_total: I64
+  lifts_open: I64
+  lifts_total: I64
+}
+edge Cites: FieldNote -> Observation @card(1..1) {
+  @key(@src, @dst)
+}
+edge AtPlace: FieldNote -> FieldPlace @card(1..1) {
+  @key(@src, @dst)
+}
+edge Conditions: FieldNote -> SnowReport @card(0..1) {
+  @key(@src, @dst)
+}

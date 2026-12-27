@@ -6,6 +6,10 @@ import { editionStoryAnchor, publishStories, sourceLink, storyAnchor } from '../
 import { reviewedStories } from '../reviewed-sources.js';
 import { instagramPostCode, type FrontPhoto } from '../front-photo.js';
 import { selectTownStories } from '../town-stories.js';
+import { expiredEventDay } from '../current-edition.js';
+import { renderFieldNotes, type FieldNote } from './field-notes.js';
+import { buildAlmanacData } from '../sources/almanac.js';
+import { isWeatherCurrent } from '../sources/weather.js';
 import type { FullDataView, PublishedStory, UpcomingEventItem } from '../types.js';
 import { PREVIEW_PATH } from './navigation.js';
 import { READER_STYLES } from './reader-styles.js';
@@ -50,6 +54,7 @@ export type ReaderView = Pick<FullDataView,
 };
 
 export interface WhatsOnPageProps {
+  fieldNotes?: FieldNote[];
   frontPhoto?: FrontPhoto;
   storyPhotos?: FrontPhoto[];
   events: WhatsOnEvent[];
@@ -60,6 +65,7 @@ export interface WhatsOnPageProps {
 }
 
 const CORNWALL_TZ = 'America/New_York';
+const cornwallDay = new Intl.DateTimeFormat('en-CA', { timeZone: CORNWALL_TZ });
 
 function getCornwallDateParts(date: Date): {
   iso: string;
@@ -196,7 +202,7 @@ function dateline(iso: string): string {
 
 const MARKET_LINK = '<a href="/">Cornwall Market</a>';
 
-function renderReadings(props: WhatsOnPageProps): string {
+function renderReadings(props: WhatsOnPageProps, today: string): string {
   const { fullView, readings = [], frontPhoto } = props;
   const photos = photoIndex(props);
   const editions = new Map(readings.map((item) => [item.generatedAt, item.stories]));
@@ -207,6 +213,7 @@ function renderReadings(props: WhatsOnPageProps): string {
   return [...editions].map(([generatedAt, stories]) => {
     const date = dateline(generatedAt);
     if (!date) return '';
+    const oldEdition = cornwallDay.format(new Date(generatedAt)) < today;
     return stories.map((story, i) => {
       // Keep printed destinations intact. Cross-links from a reviewed edition
       // should follow its actual running order, including promoted archives.
@@ -218,6 +225,8 @@ function renderReadings(props: WhatsOnPageProps): string {
       const briefs = reviewed ? reviewed.dispatches : stories.slice(1);
       const destination = (slot: number) => reviewed ? editionStoryAnchor(reviewed, slot) : storyAnchor(generatedAt, slot);
       const source = sourceLink(story.source?.label ?? '', story.source?.url);
+      const ended = expiredEventDay(source?.url, props.events, today);
+      const archive = ended ? 'This event has passed.' : oldEdition ? 'From the Dispatch archive.' : '';
       const post = instagramPostCode(source?.url);
       const photo = post ? photos.get(post) :
         current && frontPhoto && frontPhoto.slot >= 0 &&
@@ -225,6 +234,7 @@ function renderReadings(props: WhatsOnPageProps): string {
       return `<article id="${anchor}" class="reader">
         <h1>${copy(story.headline)}</h1>
         ${date}
+        ${archive ? `<div class="archive-note"><strong>${archive}</strong> <a href="#calendar">See upcoming events →</a></div>` : ''}
         ${photo ? printPhoto(photo) : ''}
         <p class="ledger-deck">${copy(story.deck)}</p>
         ${story.paragraphs.map((p) => `<p>${copy(p)}</p>`).join('')}
@@ -394,7 +404,7 @@ function aroundTown({ fullView, readings = [], storyPhotos = [], frontPhoto }: W
   </section>` : '';
 }
 
-function renderNotebookFront(props: WhatsOnPageProps): string {
+function renderNotebookFront(props: WhatsOnPageProps, now: Date): string {
   const { fullView, frontPhoto } = props;
   if (!fullView) {
     return `<section class="ledger-front" aria-label="Town edition front page">
@@ -409,21 +419,63 @@ function renderNotebookFront(props: WhatsOnPageProps): string {
     </section>`;
   }
   const { edition, parallel } = fullView;
-  const { weather, river, almanac, seasonalSpotlight } = edition;
+  const { weather, river } = edition;
+  // Sun and moon follow the reader's Cornwall date. The original edition
+  // date still controls which stories and posted events belong to that day.
+  const almanac = buildAlmanacData(now);
+  const sameDay = cornwallDay.format(new Date(edition.generatedAt)) === almanac.dateIso;
+  const current = isWeatherCurrent(weather, now);
   const riverVal = river.dischargeCfs === null
     ? 'No recent flow reading'
     : `${river.dischargeCfs.toLocaleString('en-US')} cfs${river.gageHeightFt != null ? ` · ${river.gageHeightFt.toFixed(2)} ft` : ''}`;
-  const alert = edition.alertBanner || weather.alerts[0]?.headline ||
-    (parallel.decisions.hasSchoolDisruption ? 'Check Region 1 school notices for schedule changes.' : '');
+  const alert = (current && weather.alerts[0]?.headline) || (sameDay && (
+    (current && edition.alertBanner) ||
+    (parallel.decisions.hasSchoolDisruption && 'Check Region 1 school notices for schedule changes.')));
   const briefs = edition.dispatches.slice(0, 3).map((d, i) => `
     <article class="ledger-brief">
       <h3><a href="#${editionStoryAnchor(edition, i + 1)}">${copy(d.headline)}</a></h3>
       <p>${copy(d.body)}</p>
     </article>`).join('');
-  const glyph = weather.conditions ? renderWeatherGlyphSvg(weather.conditions, 54) : '';
-  const moon = Number.isFinite(almanac.moonPhaseFraction) ? renderMoonMedallionSvg(almanac.moonPhaseFraction, 54) : '';
+  const glyph = current && weather.conditions ? renderWeatherGlyphSvg(weather.conditions, 54) : '';
+  const moon = renderMoonMedallionSvg(almanac.moonPhaseFraction, 54);
+  const conditions = current ? (weather.hourly?.length ? `${weather.currentTempF}°F · ` : '') + copy(weather.conditions) : 'Forecast delayed';
+  const forecastLink = '<a href="https://forecast.weather.gov/MapClick.php?lat=41.8456&amp;lon=-73.3284">National Weather Service ↗</a>';
+  const outlook = current ? `High ${weather.highF}° / Low ${weather.lowF}° · ${copy(weather.wind)}` : forecastLink;
+  const phase = `${copy(almanac.moonPhaseName)} · ${almanac.moonIlluminationPct}% lit`;
+  const sunlight = `<span>Sunrise ${copy(almanac.sunrise)}</span> · <span>Sunset ${copy(almanac.sunset)}</span>`;
+  const riverSource = `<a href="https://waterdata.usgs.gov/monitoring-location/USGS-01199000/">USGS at Falls Village ↗</a>${river.dischargeCfs !== null && river.statusLabel === 'PROVISIONAL' ? ' · Provisional' : ''}`;
   return `
     ${alert ? `<div class="ledger-alert" role="status">${copy(alert)}</div>` : ''}
+    <section id="weather" class="reader" aria-label="Weather and almanac">
+      <h1>Weather &amp; almanac</h1>
+      ${props.fieldNotes?.length ? '<a class="field-jump" href="#field-notes">Field notes ↓</a>' : ''}
+      ${current ? `<div class="weather-source">${forecastLink} ${dateline(weather.fetchedAt)}</div>` : ''}
+      <div class="weather-now">
+        ${glyph}
+        <div><strong>${conditions}</strong>${outlook}</div>
+      </div>
+      <section id="almanac" aria-label="Sun and moon">
+        <div class="weather-now">
+          ${renderWeatherGlyphSvg('Sunny', 48)}
+          <div><strong>${sunlight}</strong>${copy(almanac.dayLengthLabel)} of daylight · ${copy(almanac.daylightDeltaLabel)} from yesterday</div>
+        </div>
+        <div class="weather-now">
+          ${moon}
+          <div><strong>${copy(almanac.moonPhaseName)}</strong>${almanac.moonIlluminationPct}% illuminated</div>
+        </div>
+      </section>
+      <div class="weather-now river-level">
+        ${RIVER}
+        <div><strong>Housatonic River <span>${escapeHtml(riverVal)}</span></strong>
+          <div class="weather-source">${riverSource} ${river.dischargeCfs !== null && river.observedAt ? dateline(river.observedAt) : ''}</div>
+        </div>
+      </div>
+      ${current && weather.periods.length ? `<h2 class="ledger-section-title">Forecast</h2>
+        ${weather.periods.slice(0, 5).map(period => `<div class="forecast-period">
+          <h3>${copy(period.name)}</h3><p>${copy(period.detailedForecast || period.shortForecast)}</p>
+        </div>`).join('')}` : ''}
+      ${renderFieldNotes(props.fieldNotes ?? [], almanac.dateIso)}
+    </section>
     <section class="ledger-front" aria-label="Town edition front page">
       <article class="ledger-lead">
         <div class="lead-copy">
@@ -439,49 +491,23 @@ function renderNotebookFront(props: WhatsOnPageProps): string {
       </article>
       ${briefs ? `<div class="ledger-briefs-row">${briefs}</div>` : ''}
       <aside class="ledger-rail" aria-label="Conditions in Cornwall">
-        <div class="ledger-desk-block" id="weather">
-          <div class="reader-only">
-            <h1>Cornwall forecast</h1>
-            ${dateline(weather.fetchedAt || edition.generatedAt)}
-            <div class="weather-now">
-              ${glyph}
-              <div><strong>${weather.currentTempF}°F · ${copy(weather.conditions)}</strong>
-              High ${weather.highF}° / Low ${weather.lowF}° · ${copy(weather.wind)}</div>
-            </div>
-          </div>
+        <div class="ledger-desk-block">
           <h3><a href="#weather">Weather and wind <span aria-hidden="true">↗</span></a></h3>
           <div class="field-icon">${glyph}</div>
-          <div class="ledger-desk-stat">${weather.currentTempF}°F · ${copy(weather.conditions)}</div>
-          <p class="ledger-desk-note">High ${weather.highF}° / Low ${weather.lowF}° · ${copy(weather.wind)}</p>
-          ${weather.periods.slice(0, 5).map(period => `<p class="forecast-period">
-            <strong>${copy(period.name)}</strong> ${copy(period.detailedForecast || period.shortForecast)}
-          </p>`).join('')}
+          <div class="ledger-desk-stat">${conditions}</div>
+          <p class="ledger-desk-note">${outlook}</p>
         </div>
         <div class="ledger-desk-block river-level">
           <h3>Housatonic River</h3>
           <div class="field-icon">${RIVER}</div>
           <div class="ledger-desk-stat">${escapeHtml(riverVal)}</div>
-          <p class="ledger-desk-note"><a href="https://waterdata.usgs.gov/monitoring-location/USGS-01199000/">USGS at Falls Village ↗</a>${river.dischargeCfs !== null && river.statusLabel === 'PROVISIONAL' ? ' · Provisional' : ''}</p>
-          ${river.dischargeCfs !== null && river.observedAt ? dateline(river.observedAt) : ''}
+          <p class="ledger-desk-note">${riverSource}</p>
         </div>
-        <div class="ledger-desk-block" id="almanac">
-          <div class="reader-only">
-            <h1>Cornwall almanac</h1>
-            ${dateline(edition.generatedAt)}
-            <div class="weather-now">
-              ${moon}
-              <div><strong>${copy(almanac.moonPhaseName)} · ${almanac.moonIlluminationPct}% lit</strong>
-                Sunrise ${copy(almanac.sunrise)} · Sunset ${copy(almanac.sunset)}</div>
-            </div>
-            <h2>${copy(seasonalSpotlight.headline)}</h2>
-            <p>${copy(seasonalSpotlight.body)}</p>
-            ${almanac.phenologyNote ? `<p>${copy(almanac.phenologyNote)}</p>` : ''}
-            <p class="day-length">${copy(almanac.dayLengthLabel)} of daylight · ${copy(almanac.daylightDeltaLabel)} from yesterday</p>
-          </div>
-          <h3><a href="#almanac">Almanac <span aria-hidden="true">↗</span></a></h3>
+        <div class="ledger-desk-block">
+          <h3><a href="#weather">Sun and moon <span aria-hidden="true">↗</span></a></h3>
           <div class="field-icon">${moon}</div>
-          <div class="ledger-desk-stat">${copy(almanac.moonPhaseName)} · ${almanac.moonIlluminationPct}% lit</div>
-          <p class="ledger-desk-note">Sunrise ${copy(almanac.sunrise)} · Sunset ${copy(almanac.sunset)}</p>
+          <div class="ledger-desk-stat">${phase}</div>
+          <p class="ledger-desk-note">${sunlight}</p>
         </div>
       </aside>
       ${aroundTown(props)}
@@ -625,16 +651,17 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
       <a class="ledger-wordmark" href="/whats-on">${dispatchWordmark()}</a>
       <nav class="ledger-nav" aria-label="Primary navigation">
         <a href="#calendar">Calendar</a>
-        ${props.fullView ? '<a href="#weather">Forecast</a><a href="#almanac">Almanac</a>' : ''}
+        ${props.fullView ? '<a href="#weather">Weather &amp; almanac</a>' : ''}
+        ${props.fullView && props.fieldNotes?.length ? '<a href="#field-notes">Field notes</a>' : ''}
       </nav>
       ${MARKET_LINK}
       <a class="edition-back" href="/whats-on"><span aria-hidden="true">←</span> Today’s edition</a>
     </header>
 
     <main>
-      ${renderReadings(props)}
+      ${renderReadings(props, todayParts.iso)}
       <p id="expired-story" role="status" hidden>That story is no longer available. Here’s the latest edition.</p>
-      ${renderNotebookFront(props)}
+      ${renderNotebookFront(props, now)}
 
       <section class="calendar-section" id="calendar" aria-label="Town calendar">
         <div class="reader-only">
@@ -722,7 +749,7 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
         ${MARKET_LINK}
         <a href="/whats-on">Today’s edition</a>
         <a href="#calendar">Town calendar</a>
-        ${props.fullView ? '<a href="#weather">Forecast</a>' : ''}
+        ${props.fullView ? '<a href="#weather">Weather &amp; almanac</a>' : ''}
       </nav>
 
       <footer class="footer-note">
@@ -753,6 +780,20 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
       // the reader actually returns to the edition, including via Back.
       const front = document.querySelector('.ledger-front');
       const frontTitle = document.title;
+      // Hash navigation does not request a new edition. Refresh the weather
+      // when returning to a long-open tab or crossing midnight in Cornwall.
+      const opened = Date.now();
+      const localDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
+      const openedDay = localDay.format(opened);
+      function refreshConditions() {
+        if (document.hidden) return;
+        const conditions = ['#weather', '#almanac', '#field-notes'].includes(location.hash);
+        if ((conditions && Date.now() - opened >= 900000) || localDay.format(Date.now()) !== openedDay) location.reload();
+      }
+      setInterval(refreshConditions, 60000);
+      document.addEventListener('visibilitychange', refreshConditions);
+      window.addEventListener('pageshow', refreshConditions);
+      window.addEventListener('hashchange', refreshConditions);
       const filters = document.querySelector('.calendar-filters');
       // Native summary activation keeps the controls immediate. Keyboard and
       // assistive clicks have no pointer click count.
@@ -760,15 +801,16 @@ export function renderWhatsOnHtml(props: WhatsOnPageProps): string {
         filters.classList.toggle('pointer-toggle', event.detail > 0);
       });
       function showDestination() {
-        const target = document.getElementById(location.hash.slice(1));
-        const focused = target?.matches('.reader, .calendar-section, .ledger-desk-block');
+        const target = document.getElementById(['#almanac', '#field-notes'].includes(location.hash) ? 'weather' : location.hash.slice(1));
+        const focused = target?.matches('.reader, .calendar-section');
         const section = focused ? target : front;
         section.querySelectorAll('.dispatch-photo template').forEach(template => {
           const photo = template.content.querySelector('img');
           photo.addEventListener('error', () => { photo.closest('figure').hidden = true; }, { once: true });
           template.replaceWith(photo);
         });
-        if (focused) window.scrollTo(0, 0);
+        if (location.hash === '#field-notes') document.getElementById('field-notes')?.scrollIntoView();
+        else if (focused) window.scrollTo(0, 0);
         const title = target && target.querySelector('h1');
         document.title = title ? title.textContent + ' | ${DISPATCH_NAME}' : frontTitle;
         filters.classList.remove('pointer-toggle');

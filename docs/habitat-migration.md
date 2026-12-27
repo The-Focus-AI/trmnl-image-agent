@@ -4,6 +4,8 @@ The Dispatch runs the native Habitat workbench and a Cornwall-specific version o
 
 ## Start it locally
 
+The [local civic archive](civic-archive.md) has a separate reader, warehouse and graph for historical minutes and permit research.
+
 Use a sibling checkout of `habitats-agent` with its pnpm dependencies installed. This branch was exercised with `habitats-agent` at `605ab7f` and Node 24.18.0. The launcher imports the local runtime and its Pi model library. The data tools are DuckDB 1.5.5 and Omnigraph 0.17.1, matching the local `habitat-ontology` stack at `89c2370`. Put both CLIs on PATH or set `DUCKDB_BIN` and `OMNIGRAPH_BIN` to their executable paths. The local Nix store is also checked for those versions.
 
 The ignored `.env` supplies the Gaia identity. The runtime accepts `GAIA_HUB_URL` with `GAIA_AGENT_TOKEN` or the corresponding `HABITAT_HUB_URL` and `HABITAT_HUB_KEY`. A configured laptop proxy can also supply access. Gaia controls actual grants for `parallel` and `apify`. The [manifest](../habitat.json) requests both. The local publisher never needs GitHub credentials.
@@ -14,12 +16,13 @@ mise run secrets:list
 mise run habitat
 ```
 
-The server defaults to 127.0.0.1 port 7461. Set `HABITAT_PORT` to change it. Keep it on loopback. The native terminal has the operator's filesystem permissions. It starts in a separate workspace with a clean home directory. The chat model gets a compact report summary and can answer editorial questions. It cannot use the terminal or modify files.
+The server defaults to 127.0.0.1 port 7461. Set `HABITAT_PORT` to change it. Keep it on loopback. The native terminal has the operator's filesystem permissions. It starts in a separate workspace with a clean home directory. The shell chat model gets a compact report summary and can answer editorial questions. It cannot use the terminal or modify files.
 
 | Local page | Purpose |
 | --- | --- |
 | [Cornwall Market](http://127.0.0.1:7461/) | Market hours, directions, ordering and the latest verified Dispatch headline |
 | [Habitat shell](http://127.0.0.1:7461/shell/) | Chats, workspace, terminal, traces, connections and links to the Dispatch |
+| [Ask Cornwall](http://127.0.0.1:7461/ask-cornwall) | Ask about [town records](http://127.0.0.1:7461/town-records/) through the local Mycel front door. Requires the verified civic snapshot and a Gaia Mycel grant for generated answers. |
 | [Source reports](http://127.0.0.1:7461/newsroom) | Run collection, replay history, review matches, open prior readings and inspect feed outcomes |
 | [Instagram photos](http://127.0.0.1:7461/newsroom/instagram) | Inspect accounts, check outcomes, archived slides, original posts and associated stories |
 | [Today’s Dispatch](http://127.0.0.1:7461/admin#review) | See the current edition and upcoming activities. Check regional stories under Needs review |
@@ -28,6 +31,7 @@ The server defaults to 127.0.0.1 port 7461. Set `HABITAT_PORT` to change it. Kee
 | [Storefront display](http://127.0.0.1:7461/dispatch) | Raw 800×480 poster for the local screenshot target |
 | [Display preview](http://127.0.0.1:7461/dispatch?frame=1) | Inspect all five layouts using the verified edition. Daypart previews change the label while retaining the same reporting. |
 | [Mobile reader](http://127.0.0.1:7461/whats-on) | Open the current edition and earlier QR fragments. Physical codes still point to the production domain. |
+| [Field notes](http://127.0.0.1:7461/whats-on#field-notes) | See dated Cornwall observations, Trust outings and Mohawk reports under Weather & almanac |
 | [Edition JSON](http://127.0.0.1:7461/api/dispatch/edition) | Inspect the local edition. Habitat owns `/api/state`. |
 
 The [Market home page](../src/render/market.ts) serves the wordmark and illustrated map from the [design preview](https://headless-mjqdoeiyopw-theelmiran-140a.wix-site-host.com/). The map links to directions. Menus and ordering open Toast. Catering and mailing list requests open the visitor's email app. Loading the page never starts a refresh. The Dispatch section links to the reader before an edition exists, then adds the lead story using its original QR fragment.
@@ -37,6 +41,16 @@ Old Habitat preview bookmarks such as `/?frame=1` still work. The standalone ser
 The Habitat checks the [Falls Village gauge](https://waterdata.usgs.gov/monitoring-location/USGS-01199000/) independently of story publication. The worker caches a successful reading for 15 minutes and can retry a failed request after one minute. The public reader gets the measurement from the verified file. Flow expires three hours after observation. The poster then shows daylight information, and the reader links to USGS. This leaves the saved edition and its QR links intact.
 
 The [launcher](../habitat/server.mjs) copies the manifest into the local workspace. The [Dispatch plugin](../habitat/dispatch.mjs) seeds calendar, history and Chronicle cache from existing local files only when no Habitat copy exists. It isolates storage under `logs/habitat/` even if Redis or Vercel Blob settings are present. Nothing from that directory belongs in Git.
+
+## Local Field Notes
+
+Run `mise run field:sync` to fetch public records, then reload the reader. The local sync is manual. It writes private response bytes, receipts, Parquet and a separate DuckDB warehouse under `logs/habitat/field/`. The [field schema](../habitat/field/field.pg) extends the Dispatch ontology in a separate local graph. The reader uses only the verified [query results](../habitat/field/field.gq). Run `mise run field:test` for offline adapter, rendering and graph checks.
+
+- iNaturalist contributes public, research-grade observations from the past 30 days. Both wildlife feeds use Cornwall’s municipal boundary and show the latest sighting per species. Public notes omit coordinates and observer identities.
+- With `EBIRD_API_KEY` configured, the [eBird API](https://documenter.getpostman.com/view/664302/S1ENwy59?version=latest) supplies recent public hotspot sightings from a 14-day window. Without a key, the [GBIF archive](https://www.gbif.org/dataset/4fa7b334-ce0d-4e88-aaae-2e0c138d049e) supplies a separately labeled historical sample. The live adapter never substitutes old sightings when a request fails or a window is empty. See [Cornell’s commercial permission requirements](https://www.birds.cornell.edu/home/ebird-api-terms-of-use/) and [key request](https://ebird.org/api/keygen). Check configuration with `mise run secrets:list`.
+- The Cornwall Conservation Trust contributes dated reports and upcoming outings. The reader includes upcoming walks in the calendar until their scheduled start and respects hidden entries. Mohawk trail and lift counts belong to the date on the mountain’s report.
+
+If an approved event’s unique source link matches a story and the end date has passed, the reader drops it from the front page and keeps the original QR article readable. After 48 hours it falls back to the calendar unless an editor has promoted a story. These changes leave the published QR records intact.
 
 ## How an edition is produced
 
@@ -136,7 +150,9 @@ Open the [production shell](https://cornwall-dispatch.gaia.thefocus.ai/shell/) w
 
 Gaia owns sign-in, `/shell/` and the terminal. The worker stores state at `$HABITAT_DATA_DIR/dispatch`. Newsroom bookmarks navigate in the browser to protected `/api/dispatch/` routes because the Gaia relay follows HTTP redirects internally. Only Gaia editors and administrators can write. Keep the worker private with `publicFrontend: false`. The public service redirects `/shell`, `/shell/`, `/admin` and the newsroom pages to the protected worker. It accepts only GET and HEAD on permitted paths and discards incoming credentials and role headers.
 
-The [publisher](../habitat/publication.mjs) exports verified stories, original citations, approved events, the selected front photo and the current display data. Raw images, OCR, evidence, provider responses and unapproved events stay private. After each job and every minute, the scheduled worker checks for changes. It validates the new copy against the previous archive and atomically replaces `$HABITAT_DATA_DIR/dispatch/public/edition.json` when content changes. If publication fails, the previous edition stays readable while the worker retries. The weekly calendar job runs with the first Monday web refresh after noon UTC.
+The [publisher](../habitat/publication.mjs) exports verified stories, original citations, approved events, reader-facing Field Notes, the selected front photo and the current display data. Raw images, OCR, private records, original provider responses and unapproved events stay private. After each job and every minute, the scheduled worker checks for changes. It validates the new copy against the previous archive and atomically replaces `$HABITAT_DATA_DIR/dispatch/public/edition.json` when content changes. If publication fails, the previous edition stays readable while the worker retries. The weekly calendar job runs with the first Monday web refresh after noon UTC.
+
+On the first hourly refresh due after six hours, the managed worker checks the [town calendar](../habitat/town-calendar.mjs) and [Field Notes](../habitat/field/sync.mjs). The town feed covers the rest of this month and the next two months. It respects the Cornwall CT Portal policy, hidden events and editor overrides. The worker checks the full response before reconciling listings. Each verified field graph replaces the previous one while original responses and receipts remain private for replay. See the [civic archive](civic-archive.md) for the separate, signed-in records viewer.
 
 The [Chronicle extractor](../src/sources/chronicle.ts) checks the month and date positions in the printed calendar before using its rows. A missing day with one clearly timed and located event can be recovered directly from the grid. Unresolved counts appear in the Pressroom calendar under **Review Cornwall Chronicle import**. Undated weekly notices never generate speculative holiday sessions. Routine meetings stay off the posters by default.
 

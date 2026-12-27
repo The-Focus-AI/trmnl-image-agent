@@ -1,4 +1,4 @@
-import { CORNWALL_TZ } from '../seasonal.js';
+import { CORNWALL_TZ, getCornwallClock } from '../seasonal.js';
 import type { ForecastDay, HourlyPoint, WeatherAlert, WeatherData } from '../types.js';
 
 const NWS_HEADERS = {
@@ -11,9 +11,9 @@ const FORECAST_URL = 'https://api.weather.gov/gridpoints/ALY/92,29/forecast';
 const HOURLY_URL = 'https://api.weather.gov/gridpoints/ALY/92,29/forecast/hourly';
 const ALERTS_URL = 'https://api.weather.gov/alerts/active?point=41.8456,-73.3284';
 
-async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 4500): Promise<T | null> {
+async function fetchJsonWithTimeout<T>(url: string, timeoutMs: number): Promise<T | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), process.env.CORNWALL_LOCAL_DIR ? 14_000 : timeoutMs);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, {
       headers: NWS_HEADERS,
@@ -42,15 +42,19 @@ function formatHourShort(iso: string): string {
   }
 }
 
-export async function fetchCornwallWeather(): Promise<WeatherData> {
+export async function fetchCornwallWeather(timeoutMs = process.env.CORNWALL_LOCAL_DIR ? 14_000 : 4500): Promise<WeatherData> {
   const [forecastRaw, hourlyRaw, alertsRaw] = await Promise.all([
-    fetchJsonWithTimeout<any>(FORECAST_URL),
-    fetchJsonWithTimeout<any>(HOURLY_URL),
-    fetchJsonWithTimeout<any>(ALERTS_URL),
+    fetchJsonWithTimeout<any>(FORECAST_URL, timeoutMs),
+    fetchJsonWithTimeout<any>(HOURLY_URL, timeoutMs),
+    fetchJsonWithTimeout<any>(ALERTS_URL, timeoutMs),
   ]);
 
-  const rawPeriods: any[] = forecastRaw?.properties?.periods ?? [];
-  const rawHourly: any[] = hourlyRaw?.properties?.periods ?? [];
+  // NWS can serve an older response at a period boundary. The moment we
+  // downloaded it does not extend the validity of any of its forecasts.
+  const fetched = new Date();
+  const valid = (period: { endTime?: string }) => !period.endTime || Date.parse(period.endTime) > fetched.getTime();
+  const rawPeriods: any[] = (forecastRaw?.properties?.periods ?? []).filter(valid);
+  const rawHourly: any[] = (hourlyRaw?.properties?.periods ?? []).filter(valid);
 
   if (rawPeriods.length === 0 && rawHourly.length === 0) {
     throw new Error('NWS weather API returned no forecast or hourly periods for Cornwall, CT');
@@ -110,7 +114,7 @@ export async function fetchCornwallWeather(): Promise<WeatherData> {
     }));
 
   return {
-    fetchedAt: new Date().toISOString(),
+    fetchedAt: fetched.toISOString(),
     currentTempF,
     conditions,
     wind,
@@ -130,5 +134,42 @@ export async function fetchCornwallWeather(): Promise<WeatherData> {
     hourly,
     periods,
     alerts,
+  };
+}
+
+const HOUR = 60 * 60_000;
+
+export function isWeatherCurrent(weather: WeatherData, now: Date): boolean {
+  const fetched = Date.parse(weather.fetchedAt);
+  const age = now.getTime() - fetched;
+  const firstHour = weather.hourly?.[0];
+  return age >= 0 && age < 3 * HOUR &&
+    getCornwallClock(new Date(fetched)).dateIso === getCornwallClock(now).dateIso &&
+    (!firstHour || Math.abs(Date.parse(firstHour.isoTime) - fetched) < HOUR);
+}
+
+// Weather ages independently of the story edition. Share one NWS request
+// across simultaneous readers, keeping the previous timestamp on failure.
+export function createWeatherReader() {
+  let latest: WeatherData | undefined;
+  let pending: Promise<void> | undefined;
+  let retryAt = 0;
+  return async (saved: WeatherData): Promise<WeatherData> => {
+    const now = new Date();
+    if (isWeatherCurrent(saved, now) && (!latest || Date.parse(saved.fetchedAt) > Date.parse(latest.fetchedAt))) {
+      latest = saved;
+    }
+    if (latest && isWeatherCurrent(latest, now) && now.getTime() - Date.parse(latest.fetchedAt) < 15 * 60_000) {
+      return latest;
+    }
+    if (now.getTime() >= retryAt) {
+      pending ??= fetchCornwallWeather(3500).then(result => {
+        if (!isWeatherCurrent(result, new Date())) throw new Error('Expired NWS forecast');
+        latest = result;
+      }).catch(() => { retryAt = Date.now() + 60_000; })
+        .finally(() => { pending = undefined; });
+      await pending;
+    }
+    return latest ?? saved;
   };
 }

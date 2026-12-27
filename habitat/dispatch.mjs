@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { DISPATCH_NAME } from '../src/brand.ts';
 import { configureHabitatTransport } from '../src/sources/parallel.ts';
 import { createRiverReader } from '../src/sources/river.ts';
+import { createWeatherReader } from '../src/sources/weather.ts';
 import { listCalendarEvents, listFollowedFeeds } from '../src/calendar/store.ts';
 import { eventTitle } from '../src/calendar/listings.ts';
 import { suggestedEvents } from '../src/calendar/newsletter.ts';
@@ -30,6 +31,10 @@ import { linkedReadings, originalSources } from './coverage.mjs';
 import { composeEditorial, decide, decisions, editorialId, withEditorial } from './editorial.mjs';
 import { configureEditorialQueue } from '../src/editorial.ts';
 import { applyDisplayOrder } from '../src/editorial-order.ts';
+import { currentSign } from '../src/current-edition.ts';
+import { fieldPreview } from '../src/render/field-notes.ts';
+import { syncTownCalendar } from './town-calendar.mjs';
+import { syncField } from './field/sync.mjs';
 import { retainPublishedPhotos, weeklyPhotoBytes } from '../src/editorial-photos.ts';
 
 const routes = new Set(['/','/dispatch','/dispatch/','/api','/api/index','/whats-on','/api/whats-on',
@@ -61,10 +66,18 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
   let job = null;
   let status = { phase: 'ready' };
   const readRiver = createRiverReader();
+  const readWeather = createWeatherReader();
   const front = createFrontPage(dir);
   const schedule = createSchedule({ dir, run: mode => run(mode, false, true) });
+  async function readerListings(now) {
+    const [calendar, field] = await Promise.all([listCalendarEvents(), load(join(dir, 'field/verified.json'))]);
+    return { ...fieldPreview(field?.notes ?? [], calendar, now), calendar };
+  }
   async function editorial(snapshot = active) {
-    const [feeds, batch] = await Promise.all([listFollowedFeeds(), load(incoming)]);
+    const now = new Date();
+    const [feeds, batch, listings] = await Promise.all([
+      listFollowedFeeds(), load(incoming), editorialPreview ? undefined : readerListings(now),
+    ]);
     const reviews = decisions(dir);
     const { photo, storyPhotos = [], mode } = editorialPreview
       ? { photo: editorialPreview.frontPhoto, storyPhotos: editorialPreview.storyPhotos }
@@ -73,10 +86,11 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     const readings = editorialPreview?.readings ?? snapshot?.readings ?? [];
     const result = composeEditorial({
       feeds, photos, readings, reviews, observations: batch?.observations, pinned: mode === 'pin',
+      calendar: listings?.events, now,
       links: editorialPreview ? {} : snapshot?.links, sourceIds: snapshot?.sourceIds,
       capturedAt: editorialPreview?.fullView.capturedAt ?? snapshot?.view?.capturedAt,
     });
-    return { ...result, photos, readings };
+    return { ...result, photos, readings, listings, now };
   }
   const publicFile = join(dir, 'public/edition.json');
   configureEditorialQueue(async () => (await editorial()).queue, ids => retainPublishedPhotos(publicFile, ids));
@@ -85,7 +99,8 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
   /** @returns {Promise<import('../src/editorial.ts').EditorialOverview>} */
   async function today() {
     const snapshot = active;
-    const [result, events] = await Promise.all([editorial(snapshot), listCalendarEvents({ status: 'approved' })]);
+    const result = await editorial(snapshot);
+    const events = result.listings?.events ?? await listCalendarEvents({ status: 'approved' });
     const { readings, displayOrder, frontPhoto, storyPhotos, queue } = result;
     const view = editorialPreview?.fullView ?? snapshot?.view;
     const townIds = view ? selectTownStories({
@@ -102,9 +117,15 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     const events = await listCalendarEvents({ status: 'approved' });
     return withEditorial({ ...editorialPreview, events }, await editorial());
   }
+  function project(view, result) {
+    const ordered = applyDisplayOrder(view, result.readings, result.displayOrder);
+    return result.listings
+      ? { ...ordered, edition: currentSign(ordered.edition, result.listings.events, result.now) }
+      : ordered;
+  }
   async function displayedView(snapshot) {
-    const [view, result] = await Promise.all([withCurrentRiver(snapshot.view), editorial(snapshot)]);
-    return applyDisplayOrder(view, result.readings, result.displayOrder);
+    const [view, result] = await Promise.all([withCurrentConditions(snapshot.view), editorial(snapshot)]);
+    return project(view, result);
   }
 
   const publisher = scheduled ? createPublisher({
@@ -112,9 +133,9 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     async copy() {
       const snapshot = active;
       if (!snapshot?.view || job) return;
-      const events = await listCalendarEvents({ status: 'approved' });
       const result = await editorial(snapshot);
-      const copy = publicCopy(snapshot, events, await withCurrentRiver(snapshot.view), result.frontPhoto, result.storyPhotos);
+      const copy = publicCopy(snapshot, result.listings.calendar, await withCurrentConditions(snapshot.view),
+        result.frontPhoto, result.storyPhotos, result.listings.fieldNotes);
       if (result.displayOrder) copy.displayOrder = result.displayOrder;
       return copy;
     },
@@ -148,6 +169,21 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
             console.warn('Weekly calendar ingest failed. Keeping the approved calendar.');
           }
         }
+        // The normal writer lease covers these direct feeds as well. An
+        // unavailable provider must not block the rest of the edition.
+        const direct = join(dir, 'town-and-field-attempt.json');
+        const last = Date.parse((await load(direct))?.attemptedAt);
+        if (!Number.isFinite(last) || now.getTime() - last >= 6 * 3600_000) {
+          await save(direct, { attemptedAt: now.toISOString() });
+          try { await syncTownCalendar(dir, now); }
+          catch { console.warn('Town calendar sync failed or disabled. Keeping the existing calendar.'); }
+          try {
+            const { checks } = await syncField(dir, now);
+            for (const check of checks) {
+              if (check.status === 'error' || check.detail) console.warn('Incomplete field feed', check.sourceId);
+            }
+          } catch { console.warn('Field sync failed. Keeping the last verified snapshot.'); }
+        }
       }
       await refresh(mode, refreshChronicle, requestedUrls);
       return true;
@@ -166,9 +202,14 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     return job;
   }
 
-  async function withCurrentRiver(view) {
-    const river = await readRiver(view.edition.river);
-    return { ...view, edition: { ...view.edition, river } };
+  async function withCurrentConditions(view) {
+    const { edition } = view;
+    const [river, weather] = await Promise.all([readRiver(edition.river), readWeather(edition.weather)]);
+    // Keep the sign's outlook in step with the numbers when the NWS feed
+    // changes between editions. Story timestamps and QR anchors stay intact.
+    const weatherCallout = weather.fetchedAt === edition.weather.fetchedAt ? edition.weatherCallout :
+      { summaryLine: weather.todaySummary, lookaheadLine: weather.tonightSummary };
+    return { ...view, edition: { ...edition, river, weather, weatherCallout } };
   }
 
   async function refresh(mode, refreshChronicle, requestedUrls) {
@@ -301,8 +342,7 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
       if (!hasDisplayParams(url.searchParams)) {
         const snapshot = active;
         if (!snapshot?.view) return send(200, marketHome(), 'text/html');
-        const { readings, displayOrder } = await editorial(snapshot);
-        return send(200, marketHome(applyDisplayOrder(snapshot.view, readings, displayOrder).edition), 'text/html');
+        return send(200, marketHome(project(snapshot.view, await editorial(snapshot)).edition), 'text/html');
       }
       url.pathname = DISPLAY_PATH;
     }
@@ -396,15 +436,15 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     }
     if (active?.view && ['/whats-on', '/api/whats-on'].includes(pathname)) {
       const snapshot = active;
-      const [events, view, result] = await Promise.all([
-        listCalendarEvents({ status: 'approved' }), withCurrentRiver(snapshot.view), editorial(snapshot),
-      ]);
-      const fullView = applyDisplayOrder(view, result.readings, result.displayOrder);
-      const props = { fullView, events, generatedAt: new Date().toISOString() };
+      const [view, result] = await Promise.all([withCurrentConditions(snapshot.view), editorial(snapshot)]);
+      const events = result.listings?.events ?? await listCalendarEvents({ status: 'approved' });
+      const fullView = project(view, result);
+      const props = { fullView, events, generatedAt: fullView.edition.generatedAt };
       if (url.searchParams.get('format') === 'json') return send(200, props);
       const resolveSource = originalSources(snapshot.view.parallel.snippetsSentToSynthesis, events);
       const { frontPhoto, storyPhotos } = result;
-      return send(200, renderWhatsOnHtml({ ...props, frontPhoto, storyPhotos, readings: linkedReadings(snapshot, resolveSource) }), 'text/html');
+      return send(200, renderWhatsOnHtml({ ...props, frontPhoto, storyPhotos, fieldNotes: result.listings?.fieldNotes,
+        readings: linkedReadings(snapshot, resolveSource) }), 'text/html');
     }
     if (!routes.has(pathname)
         && !pathname.startsWith('/mockups/') && !pathname.startsWith('/mockup-assets/')) return false;

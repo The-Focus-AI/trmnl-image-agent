@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import { GET as reader } from '../api/whats-on.ts';
+import { GET as calendar } from '../api/calendar.ts';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -7,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { get, head, put } from '@vercel/blob';
 import { POST } from '../api/publication.ts';
-import { readPublication } from '../src/publication.ts';
+import { checkPublication, readPublication } from '../src/publication.ts';
+import { storyAnchor } from '../src/stories.ts';
 import { createPublisher, deliver, publicCopy, publishLocal, verificationKey } from './publication.mjs';
 
 vi.mock('@vercel/blob', () => ({ get: vi.fn(), put: vi.fn(), head: vi.fn() }));
@@ -15,7 +17,7 @@ const { privateKey } = generateKeyPairSync('ed25519');
 const generated = '2026-12-22T16:12:13.512Z';
 const story = { headline: 'Holiday hours', deck: 'Updated hours', paragraphs: [],
   source: { label: 'Library', url: 'https://cornwalllibrary.org/events/' } };
-function copy(photo) {
+function copy(photo, fieldNotes, events = []) {
   const current = { generatedAt: generated, stories: [story] };
   return publicCopy({
     view: {
@@ -25,7 +27,8 @@ function copy(photo) {
     },
     readings: [{ ...current, generatedAt: '2026-12-21T01:02:03.004Z' }, current],
     report: { graph: { verifiedPlacements: 2, placements: 2 }, checks: ['private'] },
-  }, [{ status: 'hidden', title: 'private' }, { status: 'approved', title: 'Public', other: 'private' }], undefined, photo);
+  }, [{ status: 'hidden', title: 'private' }, { status: 'approved', title: 'Public', other: 'private' }, ...events],
+    undefined, photo, [], fieldNotes);
 }
 const send = (url, init) => POST(new Request(url, init));
 beforeEach(() => {
@@ -41,6 +44,97 @@ beforeEach(() => {
   put.mockImplementation(async (_path, text) => { file = text; });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.clearAllMocks(); });
+
+const sighting = {
+  id: 'note:' + 'a'.repeat(64), source: 'inaturalist', origin: 'direct', kind: 'sighting', day: '2026-12-21',
+  title: 'Gray Fox', place: 'Cornwall', subject: 'Urocyon cinereoargenteus', starts_at: '',
+  url: 'https://www.inaturalist.org/observations/123', evidence: 'Seen in Cornwall.',
+};
+const outing = {
+  id: 'note:' + 'b'.repeat(64), source: 'trust', origin: 'direct', kind: 'outing', day: '2027-01-02',
+  title: 'Winter walk', place: 'Cooley Preserve', subject: 'Winter walk', starts_at: '2027-01-02T15:00:00.000Z',
+  url: 'https://cornwallconservationtrust.org/event/walk/', evidence: 'Meet at the trailhead.',
+};
+
+it('projects only public field attributes and keeps calendar decisions private', () => {
+  const rich = { ...sighting, artifact: 'private', batch: 'private', path: 'private', observer: 'private',
+    coordinates: [41.8, -73.3], fetched: 'private' };
+  const notes = [rich, outing];
+  for (const status of ['pending', 'hidden']) {
+    const pub = copy(undefined, notes, [{ status, url: outing.url, title: 'private' }]);
+    expect(pub.fieldNotes).toEqual([sighting]);
+    expect(JSON.stringify(pub)).not.toContain('private');
+    expect(pub.fullView.edition).not.toHaveProperty('storyAnchors');
+  }
+  expect(copy()).not.toHaveProperty('fieldNotes');
+});
+
+it('includes verified Trust outings once in the public calendar and subscription through their start', async () => {
+  const pub = copy(undefined, [{ ...outing, artifact: 'private', coordinates: [41.8, -73.3] }, sighting]);
+  pub.events = [];
+  await deliver(pub, privateKey, send);
+  const getCalendar = query => calendar(new Request('https://example.org/api/calendar?' + query));
+  const list = async query => (await getCalendar(query)).json();
+  const subscription = async () => (await getCalendar('format=ics')).text();
+  const readerJson = await (await reader(new Request('https://example.org/whats-on?format=json'))).json();
+  expect(await list('')).toEqual({ ok: true, count: 1, events: readerJson.events });
+  expect(await list('category=library')).toMatchObject({ count: 0 });
+  expect(await list('from=2027-01-03')).toMatchObject({ count: 0 });
+  expect(await list('category=outdoors&to=2027-01-02')).toMatchObject({ count: 1 });
+  vi.advanceTimersByTime(60_000);
+  const feed = await subscription();
+  expect(feed.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+  expect(feed).toContain('DTSTAMP:20261222T170000Z');
+  expect(feed).toContain('DTSTART;TZID=America/New_York:20270102T100000');
+  expect(feed).toContain('SUMMARY:' + outing.title);
+  expect(feed).toContain('URL:' + outing.url);
+  expect(feed + JSON.stringify(readerJson.events)).not.toMatch(/private|coordinates|Gray Fox/);
+  vi.setSystemTime(new Date(outing.starts_at));
+  expect(await list('')).toMatchObject({ count: 0 });
+  expect(await subscription()).not.toContain('BEGIN:VEVENT');
+});
+
+it('rejects malformed field records, mismatched origins and cross-site or signed URLs', () => {
+  const check = fieldNotes => checkPublication({ ...copy(), fieldNotes, publishedAt: new Date().toISOString() });
+  expect(check([sighting, outing]).size).toBe(2);
+  for (const invalid of [
+    { ...sighting, latitude: 41.8 }, { ...sighting, place: 'private' }, { ...sighting, origin: 'archive' },
+    { ...sighting, day: '2026-02-30' }, { ...sighting, day: '2026-12-23' }, { ...sighting, kind: 'snow' },
+    { ...sighting, url: 'https://www.inaturalist.org.evil.invalid/observations/123' },
+    { ...sighting, url: sighting.url + '?token=private' }, { ...outing, day: '2027-01-03' },
+    { ...outing, url: 'https://cornwallconservationtrust.org/wp-json/' },
+  ]) expect(() => check([invalid])).toThrow('Invalid field notes');
+  expect(() => check([sighting, sighting])).toThrow('Invalid field notes');
+});
+
+it('ages the sign, QR reader and outing independently of publication while preserving promotions', async () => {
+  const publication = copy(undefined, [sighting, outing]);
+  Object.assign(publication.fullView.edition, {
+    almanac: { dateIso: '2026-12-22' }, weather: { fetchedAt: generated, alerts: [], periods: [] },
+    river: { dischargeCfs: null }, upcomingEvents: [], almanacFeature: {}, seasonalSpotlight: {},
+  });
+  publication.events = [];
+  await deliver(publication, privateKey, send);
+  vi.setSystemTime(new Date('2026-12-27T17:00:00Z'));
+  const old = await readPublication();
+  expect(old.fullView.edition.leadStory.headline).toBe(outing.title);
+  expect(old.fullView.edition.storyAnchors).toEqual([]);
+  expect(old.readings.at(-1).stories[0]).toEqual(story);
+  const page = await reader(new Request('https://example.org/whats-on'));
+  const html = await page.text();
+  expect(html).toContain('id="field-notes"');
+  expect(html).toContain(sighting.url);
+  expect(html).toContain(outing.url);
+  expect(html).toContain('id="' + storyAnchor(generated) + '"');
+
+  await deliver({ ...publication, displayOrder: [storyAnchor(generated)] }, privateKey, send);
+  vi.setSystemTime(new Date(outing.starts_at));
+  const later = await readPublication();
+  expect(later.fullView.edition.leadStory.headline).toBe(story.headline);
+  expect(later.fieldNotes).toEqual([sighting]);
+  expect(later.readerEvents).toEqual([]);
+  expect(later.readings).toEqual(old.readings);
+});
 
 it('serves a durable local edition without a Vercel client or a second sync', async ({ onTestFinished }) => {
   const dir = await mkdtemp(join(tmpdir(), 'dispatch-site-'));

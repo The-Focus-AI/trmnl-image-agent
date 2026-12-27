@@ -105,6 +105,16 @@ async function committed(lake, current) {
   return Object.fromEntries(tables.map(table => [table, '[' + files[table].join(',') + ']']));
 }
 
+// A dated field report can be replayed after a newer check of the same
+// observation. Select its exact typed capture, not the current silver row.
+export async function batchObservations(dataDir, batchId) {
+  assert(isDigest(batchId), 'Invalid capture batch');
+  return run(resolve(dataDir), 'warehouse.duckdb', `
+    SELECT id, sourceId, subjectId, url, title, text, batchId, recordHash,
+      strftime(fetchedAt, '%Y-%m-%dT%H:%M:%S.%gZ') AS fetchedAt
+    FROM bronze.observations WHERE batchId = '${batchId}' ORDER BY id`);
+}
+
 // The directory rename commits observations, photos and checks together. A failed
 // batch never enters lake/. A byte-identical retry reuses the same files.
 export async function stage(input, dataDir) {

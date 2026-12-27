@@ -49,11 +49,14 @@ async function main() {
   }
   const { serveHabitat } = await import('../../habitats-agent/src/habitat.ts');
   const { parallelModels } = await import('./parallel.mjs');
+  const { openArchive } = await import('./civic/view.mjs');
+  const { installCivicTools, civicPrompt } = await import('./civic/chat.mjs');
+  const { registerMycel, model } = await import('./civic/mycel.mjs');
   const { startDispatch } = await import('./dispatch.mjs');
   const root = fileURLToPath(new URL('../', import.meta.url));
   const state = join(root, 'logs/habitat');
   const workspaceDir = join(state, 'workspace');
-  const once = process.argv.find(arg => ['--sync-instagram','--resume-instagram','--restore-photos','--check-hub','--edition'].includes(arg));
+  const once = process.argv.find(arg => ['--sync-instagram','--resume-instagram','--restore-photos','--check-hub','--check-mycel','--edition'].includes(arg));
   const runtime = join(state, once ? 'worker' : 'runtime');
   const home = join(runtime, 'home');
   // Avoid picking up Git metadata from the parent checkout or loading the
@@ -64,6 +67,10 @@ async function main() {
   // The local launcher injects the plugin with an isolated, loopback-only workspace.
   const manifest = JSON.parse(await readFile(join(root, 'habitat.json'), 'utf8'));
   delete manifest.plugin;
+  manifest.keys.push('mycel');
+  manifest.frontDoorModel = 'mycel:' + model;
+  manifest.shellHome.cards.unshift({title:'Ask Cornwall',eyebrow:'TOWN RECORDS',
+    subtitle:'Ask about board decisions, permits and public hours',href:'/ask-cornwall'});
   await writeFile(join(workspaceDir, 'habitat.json'), JSON.stringify(manifest));
   const port = once ? 0 : Number(process.env.HABITAT_PORT ?? 7461);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid Habitat port');
@@ -72,7 +79,35 @@ async function main() {
   let dispatch;
   const pi = await import('../../habitats-agent/node_modules/@earendil-works/pi-ai/dist/index.js');
   const models = parallelModels((url, init) => proxyFetch(url, init), () => dispatch?.summary(), pi);
+  const archive = openArchive(join(state, 'civic'));
+  const { openAICompletionsApi } = await import('../../habitats-agent/node_modules/@earendil-works/pi-ai/dist/api/openai-completions.lazy.js');
+  let mycelProxy;
+  registerMycel(models, pi, openAICompletionsApi(), () => mycelProxy);
   const handle = async (req, res) => {
+    const { pathname, search } = new URL(req.url, 'http://localhost');
+    if (pathname === '/town-records') {
+      res.writeHead(302, {Location:'/town-records/'+search}).end();
+      return true;
+    }
+    if (pathname.startsWith('/town-records/')) {
+      await archive.handle(req, res, pathname.slice('/town-records'.length)+search);
+      return true;
+    }
+    if (pathname === '/ask-cornwall/prompt') {
+      res.writeHead(200, {'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'})
+        .end(civicPrompt(new Date()));
+      return true;
+    }
+    if (['/ask-cornwall','/ask-cornwall.js'].includes(pathname)) {
+      const js = pathname.endsWith('.js');
+      const data = await readFile(join(root,'habitat/civic',js?'ask.js':'ask.html'));
+      res.writeHead(200, {
+        'Content-Type':(js?'text/javascript':'text/html')+'; charset=utf-8',
+        'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        'Referrer-Policy':'no-referrer', 'X-Content-Type-Options':'nosniff', 'Cache-Control':'no-store',
+      }).end(data);
+      return true;
+    }
     if (dispatch) return dispatch.handle(req, res);
     res.writeHead(503, { 'Retry-After': '1' }).end();
     return true;
@@ -103,7 +138,10 @@ async function main() {
         async onStart(server) {
           protectLoopback(server.httpServer);
           proxyFetch = server.proxyFetch;
-          if (useHub && !(await server.introspect()).authProxy.proxyConfigured) {
+          const { authProxy, hub } = await server.introspect();
+          if (authProxy.proxyConfigured && (!useHub || hub.connected)) mycelProxy = proxyFetch;
+          installCivicTools(server.frontDoor.agent, archive.invoke);
+          if (useHub && !authProxy.proxyConfigured) {
             console.warn('Gaia did not provide a proxy. Check the Habitat identity and Hub connection.');
           }
           dispatch = await startDispatch({ proxyFetch, dir: state });
@@ -120,8 +158,16 @@ async function main() {
       const grantNames = authProxy.grantedKeys.map(k => k.name);
       console.log({ habitat: identity.id, node: identity.node, connected: hub.connected,
         publicOrigin: identity.publicUrl && new URL(identity.publicUrl).origin,
-        proxy: authProxy.proxyConfigured, apify: grantNames.includes('apify'), parallel: grantNames.includes('parallel') });
-      if (once !== '--check-hub') {
+        proxy: authProxy.proxyConfigured, apify: grantNames.includes('apify'), parallel: grantNames.includes('parallel'),
+        mycel: grantNames.includes('mycel') });
+      if (once === '--check-mycel') {
+        const reply = await models.completeSimple(models.getModel('mycel',model), {
+          messages:[{role:'user',content:'Reply with just the word PONG.',timestamp:Date.now()}],
+        });
+        const ok = reply.stopReason==='stop' && /^pong[.!]?$/i.test(pi.contentText(reply.content).trim());
+        console.log({model, supplier:'thor', free:true, chat:ok});
+        if (!ok) process.exitCode = 1;
+      } else if (once !== '--check-hub') {
         if (!authProxy.proxyConfigured || (useHub && !hub.connected)) throw new Error('No proxy');
         const mode = { '--sync-instagram': 'instagram', '--resume-instagram': 'resume',
           '--restore-photos': 'restore', '--edition': 'edition' }[once];
@@ -131,7 +177,7 @@ async function main() {
     } finally { await running.close(); }
     return;
   }
-  console.log(`Cornwall Market ${running.url}/ · Dispatch ${running.url}/dispatch?frame=1 · Habitat ${running.url}/shell/`);
+  console.log(`Cornwall Market ${running.url}/ · Dispatch ${running.url}/dispatch?frame=1 · Ask ${running.url}/ask-cornwall · Habitat ${running.url}/shell/`);
   let closing = false;
   async function stop() {
     if (closing) return;

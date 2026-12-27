@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderEditionHtml } from '../render/archetypes.js';
 import { renderWhatsOnHtml, type WhatsOnPageProps } from '../render/whats-on.js';
 import { fetchCornwallWeather } from '../sources/weather.js';
+import { buildAlmanacData } from '../sources/almanac.js';
 import { publishStories, sourceLink, storyPath, storySource, supportsFigures } from '../stories.js';
 import { prepareEditionCopy } from '../synthesize.js';
 import type { ArchetypeId, Edition, FullDataView } from '../types.js';
@@ -221,12 +222,55 @@ describe('Poster links and phone stories', () => {
     expect(article).toContain(`datetime="${archivedAt}"`);
     expect(article).toContain('6:30 AM ET');
     expect(article).not.toContain(ed.generatedAt);
-    const forecast = page.split('id="weather"')[1].split('<h3>Weather and wind')[0];
+    const forecast = page.split('id="weather"')[1].split('class="ledger-front"')[0];
     expect(forecast).toContain(`datetime="${ed.weather.fetchedAt}"`);
     const filters = page.split('<details class="calendar-filters">')[1].split('</details>')[0];
     expect(filters).toContain('<summary>Search and filter');
     expect(filters).toContain('id="whats-on-search"');
     expect(filters).not.toContain('id="events-list"');
+  });
+
+  it('opens one weather and almanac reader from either sign, with current sky data on an old edition', () => {
+    const edition = makeFixtureEdition('almanac');
+    const nowIso = '2026-12-28T02:00:00Z'; // Still Sunday evening in Cornwall
+    const today = buildAlmanacData(new Date(nowIso));
+    const page = renderWhatsOnHtml({
+      fullView: { edition, parallel: { decisions: { hasSchoolDisruption: false } } } as FullDataView,
+      generatedAt: edition.generatedAt, events: [], nowIso,
+    });
+    const section = page.split('id="weather"')[1].split('class="ledger-front"')[0];
+    expect(page.match(/id="almanac"/g)).toHaveLength(1);
+    expect(section).toContain('id="almanac"');
+    expect(section).toContain('<h1>Weather &amp; almanac</h1>');
+    expect(page).toContain('Sunday, December 27, 2026');
+    expect(page).toContain('href="#weather">Weather &amp; almanac</a>');
+    expect(page).not.toContain('href="#almanac"');
+    for (const label of [today.sunrise, today.sunset, today.moonPhaseName, today.dayLengthLabel]) {
+      expect(section).toContain(label);
+    }
+    expect(section).not.toContain(edition.seasonalSpotlight.headline);
+    expect(section).not.toContain(edition.almanac.moonPhaseName);
+    expect(section).toContain('Forecast delayed');
+    expect(section).not.toContain('42°F');
+    expect(page).toContain(`id="${storyPath(edition).split('#')[1]}"`);
+    expect(edition.almanac.dateIso).toBe('2026-11-15');
+  });
+
+  it('can show new NWS data without reviving an old warning or yesterday’s listings', () => {
+    const edition = makeFixtureEdition('dispatch');
+    const nowIso = '2026-11-16T12:30:00Z';
+    edition.alertBanner = 'Expired town advisory';
+    edition.weather.fetchedAt = nowIso;
+    edition.weather.hourly[0].isoTime = '2026-11-16T12:00:00Z';
+    const page = renderWhatsOnHtml({
+      fullView: { edition, parallel: { decisions: { hasSchoolDisruption: true } } } as FullDataView,
+      generatedAt: edition.generatedAt, events: [], nowIso,
+    });
+    expect(page).toContain('42°F · Mostly Sunny');
+    expect(page).toContain(`datetime="${nowIso}"`);
+    expect(page).not.toContain('Expired town advisory');
+    expect(page).not.toContain('Check Region 1 school notices');
+    expect(page).not.toContain(edition.upcomingEvents[0].title);
   });
 
   it('upgrades town documents but never accepts untrusted HTTP, credentials or an index as an original', () => {

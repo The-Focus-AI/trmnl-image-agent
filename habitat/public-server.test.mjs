@@ -43,6 +43,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   const requests = fetch.mock.calls.length;
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -76,6 +77,7 @@ it('requires a dedicated publication file and a distinct HTTPS editor origin', (
 });
 
 it('serves a single verified edition including archive, posters, read-only APIs, mockups and assets', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date(publication.publishedAt));
   await writeFile(file, JSON.stringify(publication));
   const get = reader();
   for (const path of ['/', '/whats-on', '/api/whats-on?format=json', '/api/calendar?format=ics',
@@ -92,6 +94,9 @@ it('serves a single verified edition including archive, posters, read-only APIs,
   expect((await get('/mockups/the-cornwall-ledger')).body).toContain('Market opens early');
   expect((await get('/mockup-assets/covered-bridge.png')).headers.get('content-type')).toBe('image/png');
   expect((await get('/market/market.css', 'HEAD')).status).toBe(200);
+  vi.setSystemTime(new Date('2026-12-25T12:02:00.000Z'));
+  expect((await get('/mockups/the-cornwall-ledger')).body).not.toContain('Market opens early');
+  expect((await get('/whats-on')).body).toContain('Market opens early');
 });
 
 it('serves store information but never regenerates missing publications or discloses error details', async () => {
@@ -112,7 +117,8 @@ it('rejects mutation requests and protects private routes and unapproved calenda
     expect(response.headers.get('allow')).toBe('GET, HEAD');
   }
   for (const path of ['/api/publication', '/api/dispatch/photo/a', '/api/sources', '/api/cron',
-    '/api/dispatch/refresh', '/_agent/state', '/api/dispatch/newsroom', '/api/health', '/shell/terminal', '/habitat.json']) {
+    '/api/dispatch/refresh', '/_agent/state', '/api/dispatch/newsroom', '/api/health', '/shell/terminal', '/habitat.json',
+    '/town-records/', '/api/dispatch/town-records/data', '/ask-cornwall']) {
     expect((await get(path)).status, path).toBe(404);
   }
   for (const path of ['?all=1', '?status=pending', '?status=approved&status=hidden']) {

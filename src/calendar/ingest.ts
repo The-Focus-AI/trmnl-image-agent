@@ -472,6 +472,7 @@ export async function ingestWeeklyCalendar(options?: {
   // Deduplicate candidates by deterministic id, preferring manual > chronicle > parallel-extract > instagram/facebook > parallel-search
   const sourceRank: Record<CalendarEventSource, number> = {
     manual: 5,
+    cornwallct: 4,
     chronicle: 4,
     'parallel-extract': 3,
     instagram: 2,

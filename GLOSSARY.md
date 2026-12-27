@@ -31,3 +31,19 @@ _Avoid_: Primary story, active stack
 **Almanac**:
 Year-round astronomical and natural-history context for Cornwall—sunrise/sunset, daily daylight delta, moon phase, and seasonal wildlife or flora observations.
 _Avoid_: Sun/moon widget, filler
+
+**Field note**:
+A dated account of a local wildlife sighting, conservation update, scheduled outing or mountain report, attributed to its original source. A sighting belongs to the day it was observed, an outing to its scheduled date and conditions to the day they were reported.
+_Avoid_: Seasonal prediction, current conditions without a report date
+
+**Meeting day**:
+A date associated with a board's minutes, agenda or packet. Several sessions can fall on one day. An agenda alone leaves attendance and outcomes unconfirmed.
+_Avoid_: Meeting count
+
+**Case reference**:
+A number used in a particular series of board records, such as a zoning permit or a wetlands application. The same number can recur in later proceedings or be corrected by the clerk.
+_Avoid_: Unique project, approval
+
+**Reported total**:
+A figure a department publishes for a stated period and measure. One permit can cover several devices, and one project can require several permits.
+_Avoid_: Installed units, count of mentions

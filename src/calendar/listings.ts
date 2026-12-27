@@ -36,6 +36,23 @@ interface Listing {
   pinToTrmnl?: boolean;
 }
 
+// The town and the organizer may put the venue in different parts of a title.
+// Keep repeat sessions separate, even on the same day.
+export function sameSession(a: Listing, b: Listing): boolean {
+  if (a.date !== b.date) return false;
+  const start = eventTime(a.time);
+  if (start === undefined || start !== eventTime(b.time)) return false;
+  const key = (s: string) => s.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const venue = key(a.location.split(',')[0]);
+  if (!venue || venue !== key(b.location.split(',')[0])) return false;
+  const name = (row: Listing) => {
+    const title = key(eventTitle(row));
+    const suffix = ' at ' + venue;
+    return title.endsWith(suffix) ? title.slice(0, -suffix.length) : title;
+  };
+  return name(a) === name(b);
+}
+
 // A dated brief and the printed grid can both describe one gathering.
 // Match only inside one issue. Preserve editor changes and distinct sessions.
 export function distinctListings<T extends Listing>(rows: T[]): T[] {

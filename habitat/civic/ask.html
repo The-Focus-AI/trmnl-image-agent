@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ask Cornwall · The Cornwall Market Dispatch</title>
+<style>
+  :root{--blue:#173c9d;--ink:#22221d;--paper:#faf8f0;--rule:#c8c6ba;--muted:#5c5b52}
+  *{box-sizing:border-box}
+  body{background:var(--paper);color:var(--ink);font:17px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:1120px;padding:22px clamp(18px,4vw,48px) 50px;margin:auto}
+  header,.brand,.row,form,.example,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  header{border-bottom:4px double var(--ink);padding-bottom:17px;font-size:15px}
+  .brand{font:bold clamp(18px,3vw,25px)/1.04 Georgia,serif;letter-spacing:-.04em;text-decoration:none;gap:9px}
+  .brand svg{flex:none}
+  a,button{color:var(--blue);text-underline-offset:3px}
+  button{cursor:pointer;font:inherit;border:none;background:none;padding:0}
+  button:disabled{cursor:wait;opacity:.7}
+  :focus-visible{outline:3px solid var(--blue);outline-offset:4px}
+  main{max-width:760px;margin:clamp(35px,8vh,110px) auto 0}
+  p,h1,h2{margin:0}
+  h1,h2,.example{font-family:Georgia,serif;line-height:1.13;letter-spacing:-.04em}
+  h1{font-size:clamp(46px,8vw,82px);margin:6px 0 12px;letter-spacing:-.062em}
+  h2{font-size:clamp(25px,4vw,33px);margin-bottom:12px}
+  .meta,footer{font:13px/1.4 "Courier New",monospace;color:var(--muted)}
+  .meta{text-transform:uppercase;letter-spacing:.06em}
+  .intro{font-size:18px;max-width:55ch}
+  form{margin:28px 0 10px;padding:8px;background:#fffef9;border:1px solid var(--blue);border-radius:5px;box-shadow:0 3px var(--blue)}
+  textarea{flex:1;min-width:0;resize:vertical;border:0;font:inherit;background:transparent;padding:9px;color:var(--ink);line-height:1.45}
+  textarea:focus{outline:0}
+  form:focus-within{outline:2px solid #173c9d45;outline-offset:4px}
+  form button{align-self:stretch;min-height:46px;background:var(--blue);color:white;padding:0 21px;border-radius:3px;font-weight:600}
+  form button:hover{background:#102d78}
+  #examples{margin:42px 0 0}
+  .example{display:flex;width:100%;border-top:1px solid var(--rule);padding:16px 0;text-align:left;font-size:clamp(20px,3vw,25px);letter-spacing:-.025em}
+  .example::after{content:'↗';font:20px sans-serif}
+  .example:hover,#reset:hover{text-decoration:underline;text-underline-offset:4px}
+  #examples p{margin-bottom:10px}
+  article{padding-top:22px;overflow-wrap:anywhere;scroll-margin:18px}
+  article+article{margin-top:22px;border-top:1px solid var(--rule)}
+  .answer{white-space:pre-wrap;font-size:18px}
+  .answer a{font:600 .8em sans-serif;vertical-align:super}
+  ol{list-style:none;padding:0;margin:18px 0 0;font-size:15px}
+  li{border-left:2px solid var(--blue);padding:3px 0 3px 13px;margin:8px 0}
+  li a:first-child{font-weight:600;margin-right:14px}
+  li a+a{color:var(--muted);white-space:nowrap;font-size:14px}
+  .checks{margin-bottom:9px;color:var(--muted);font-size:14px}
+  .writing:empty{display:none}
+  .working{color:var(--blue)}
+  .working::before,.writing::after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--blue);vertical-align:middle;margin:0 8px 2px 0}
+  .writing::after{margin:0 0 2px 5px}
+  @media(prefers-reduced-motion:no-preference){
+    .working::before,.writing::after{animation:pulse 1.2s ease-in-out infinite alternate}
+    @keyframes pulse{to{opacity:.3}}
+  }
+  summary{cursor:pointer;color:var(--blue)}
+  details[open]{flex-basis:100%}
+  details p{margin:8px 0;max-width:65ch;font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+  #reset{font-size:15px}
+  body.started main{margin-top:32px}
+  body.started h1{font-size:38px;margin:0}
+  body.started .intro,body.started #examples,body.started main>.meta{display:none}
+  footer{margin:50px auto 0;border-top:1px solid var(--ink);padding-top:14px;flex-wrap:wrap;gap:6px}
+  [hidden]{display:none}
+  @media(max-width:600px){header{font-size:14px}.brand{max-width:195px}header>a:last-child{text-align:right}form{gap:3px}form button{padding:0 13px}textarea{font-size:16px;padding:9px 6px}.intro{font-size:16px}li a+a{display:block;margin-top:5px}footer{margin-top:34px}}
+</style>
+<header>
+  <a class="brand" href="/whats-on">
+    <svg aria-hidden="true" width="32" height="32" viewBox="0 0 34 34" fill="none">
+      <g stroke="currentColor" stroke-width="2"><circle cx="17" cy="17" r="13.5"/><path d="M17 0v6m0 22v6M0 17h6m22 0h6"/></g>
+      <path d="M22 8 21 19 12 26 13 15Z" fill="currentColor"/><circle cx="17" cy="17" r="1.8" fill="#faf8f0"/>
+    </svg>
+    Cornwall Market Dispatch
+  </a>
+  <a href="/town-records/">Browse town records</a>
+</header>
+<main>
+  <p class="meta">Cornwall, Connecticut</p>
+  <div class="row"><h1>Ask Cornwall</h1><button hidden id="reset">New chat</button></div>
+  <p class="intro">Ask about board decisions, permits or town hours. Follow the numbered links to read the original records.</p>
+  <section id="conversation" aria-label="Conversation" aria-live="polite" aria-relevant="additions"></section>
+  <form>
+    <textarea required maxlength="600" rows="2" aria-label="Your question" placeholder="What would you like to know?"></textarea>
+    <button type="submit">Ask →</button>
+  </form>
+  <section id="examples">
+    <p class="meta">Try a question</p>
+    <button class="example">How many generator permits did Cornwall issue in 2025–26?</button>
+    <button class="example">What happened to IWA-698 on Great Hollow Road?</button>
+    <button class="example">When is the transfer station open on Sundays?</button>
+  </section>
+  <footer>
+    <span>Local archive · Check the source before relying on an answer.</span>
+    <a href="/ask-cornwall/prompt" target="_blank" rel="noopener">Civic prompt and tools ↗</a>
+    <details>
+      <summary>Chat privacy</summary>
+      <p>Habitat saves this chat on this computer. To answer your questions, Mycel sends the conversation and relevant excerpts from town records to Qwen on Thor. Please keep personal information out of your questions.</p>
+    </details>
+  </footer>
+</main>
+<script type="module" src="/ask-cornwall.js"></script>
+</html>

@@ -20,6 +20,60 @@ run = "node --import tsx habitat/server.mjs"
 description = "Test the local DuckDB warehouse and Omnigraph publisher with disposable data"
 run = "node --import tsx --test habitat/warehouse/verify.mjs habitat/ontology/verify.mjs habitat/verify-sync.mjs"
 
+[tasks."field:sync"]
+description = "Archive Cornwall field reports and verify the local Field Notes graph"
+run = "node habitat/field/sync.mjs"
+
+[tasks."calendar:sync"]
+description = "Refresh the next two months of Cornwall community events in the local demo"
+run = "node --import tsx habitat/town-calendar.mjs"
+
+[tasks."field:test"]
+description = "Check field adapters, private originals and a disposable local graph offline"
+run = """
+pnpm exec vitest run habitat/field src/__tests__/current-edition.test.ts src/__tests__/field-notes.test.ts
+node --test habitat/field/verify.mjs
+"""
+
+[tasks."civic:discover"]
+description = "Index public town, school and legacy civic documents"
+run = '''
+set -eu
+python3 -B habitat/civic/town.py
+python3 -B habitat/civic/schools.py --refresh
+python3 -B habitat/civic/legacy.py
+'''
+
+[tasks."civic:archive"]
+description = "Resume local Bronze downloads and follow agenda attachments"
+run = '''
+set -eu
+python3 -B habitat/civic/archive.py
+python3 -B habitat/civic/attachments.py
+python3 -B habitat/civic/archive.py --only attachments
+'''
+
+[tasks."civic:build"]
+description = "Rebuild the isolated civic warehouse and graph offline"
+run = '''
+set -eu
+python3 -B habitat/civic/extract.py --ocr
+python3 -B habitat/civic/records.py
+node habitat/civic/build.mjs
+'''
+
+[tasks."civic:test"]
+description = "Test civic discovery, extraction and a disposable local graph"
+run = '''
+set -eu
+python3 -B -m unittest discover -s habitat/civic -p 'test_*.py'
+node --import tsx --test habitat/civic/verify.mjs habitat/civic/*.verify.mjs
+'''
+
+[tasks.civic]
+description = "Browse verified town records on port 7464"
+run = "node habitat/civic/view.mjs"
+
 [tasks."habitat:verify"]
 description = "Check the running shell, routes, five poster layouts and every verified QR fragment"
 run = "node scripts/verify-habitat.mjs"

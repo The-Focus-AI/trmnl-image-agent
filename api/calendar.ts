@@ -101,7 +101,7 @@ export async function GET(request: Request): Promise<Response> {
   if (managed && !publication) return publicationUnavailable();
   const headers = publication ? publicationHeaders(publication) : PUBLIC_CACHE;
   const events = publication
-    ? publication.events.filter((event) =>
+    ? (publication.readerEvents ?? publication.events).filter((event) =>
         event.status === 'approved' &&
         (!category || event.category === category) &&
         (!fromDate || event.date >= fromDate) &&
@@ -109,7 +109,7 @@ export async function GET(request: Request): Promise<Response> {
     : await listCalendarEvents({ status: 'approved', category, fromDate, toDate });
 
   if (format === 'ics') {
-    const ics = generateIcsFeed(events);
+    const ics = generateIcsFeed(events, undefined, publication?.publishedAt);
     return new Response(ics, {
       status: 200,
       headers: {

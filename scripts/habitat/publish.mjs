@@ -24,6 +24,9 @@ if (mode === '--replay') {
   const { listFollowedFeeds } = await import('../../src/calendar/store.ts');
   const snapshot = await load('active.json');
   const { photo, storyPhotos } = await createFrontPage(dir).current(snapshot, await listFollowedFeeds());
-  const copy = publicCopy(snapshot, (await load('calendar-state.json')).events, snapshot.view, photo, storyPhotos);
+  const field = await load('field/verified.json').catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  const copy = publicCopy(snapshot, (await load('calendar-state.json')).events, snapshot.view, photo, storyPhotos, field?.notes);
   console.log(await publishLocal(dir, copy));
 }

@@ -8,6 +8,7 @@ const configured = {
   laptopProxy: has('HTTPS_PROXY', 'HTTP_PROXY'),
   proxyCa: has('NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE'),
   directParallel: has('PARALLEL_API_KEY'),
+  eBirdApi: has('EBIRD_API_KEY'),
 };
 console.log(configured);
 if (process.argv.includes('--check') && !configured.laptopProxy &&

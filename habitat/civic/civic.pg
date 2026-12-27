@@ -1,0 +1,81 @@
+// Appended to the Dispatch schema for an isolated local snapshot.
+node CivicBoard {
+  board_id: String @key
+  name: String
+}
+
+// A day may have a special and a regular meeting or just a cancellation.
+node MeetingDay {
+  day_id: String @key
+  day: String
+}
+
+node CivicRecord {
+  record_id: String @key
+  kind: String
+  readability: String
+  superseded: String
+}
+
+node CivicCase {
+  case_id: String @key
+  reference: String
+}
+
+// A cited observation, never an inferred vote or an installed device.
+node CivicAction {
+  action_id: String @key
+  kind: String
+  category: String
+  disposition: String
+  locator: I64
+  excerpt: String
+}
+
+node ReportedTotal {
+  total_id: String @key
+  fiscal_period: String
+  department: String
+  category: String
+  quantity: I64
+  locator: I64
+}
+
+node ServiceSchedule {
+  schedule_id: String @key
+  service: String
+  rule: String
+  period: String
+  value: String
+  evidence: String
+  locator: I64
+}
+
+edge DescribedIn: ServiceSchedule -> CivicRecord @card(1..1) {
+  @key(@src, @dst)
+}
+
+edge FiledUnder: CivicRecord -> CivicBoard @card(1..1) {
+  @key(@src, @dst)
+}
+edge Cites: CivicRecord -> Observation @card(1..1) {
+  @key(@src, @dst)
+}
+edge DocumentsDay: CivicRecord -> MeetingDay {
+  @key(@src, @dst)
+}
+edge ConvenedBy: MeetingDay -> CivicBoard @card(1..1) {
+  @key(@src, @dst)
+}
+edge Addresses: CivicAction -> CivicCase @card(0..1) {
+  @key(@src, @dst)
+}
+edge Concerns: CivicCase -> Subject @card(1..1) {
+  @key(@src, @dst)
+}
+edge FoundIn: CivicAction -> CivicRecord @card(1..1) {
+  @key(@src, @dst)
+}
+edge TabulatedIn: ReportedTotal -> CivicRecord @card(1..1) {
+  @key(@src, @dst)
+}
