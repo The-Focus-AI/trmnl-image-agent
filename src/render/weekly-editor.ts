@@ -72,6 +72,8 @@ export const WEEKLY_EDITOR = `
 export const WEEKLY_SCRIPT = String.raw`
 function weeklyEditor() {
   const subject = byId('nl-subject'), note = byId('nl-intro'), week = byId('nl-week-input');
+  const linkedWeek = new URLSearchParams(window.location.search).get('weekId');
+  if (linkedWeek && /^[1-9]\d{3}-W(?:0[1-9]|[1-4]\d|5[0-3])$/.test(linkedWeek)) week.value = linkedWeek;
   const mode = byId('nl-mode'), frame = byId('nl-preview-iframe'), code = byId('nl-source-pre');
   const notice = byId('nl-toast'), copy = byId('nl-copy'), choices = byId('nl-options');
   const search = byId('nl-search'), only = byId('nl-only'), groups = byId('nl-groups');

@@ -20,7 +20,8 @@ import { configureHabitatReader } from '../src/synthesize.ts';
 import { renderWhatsOnHtml } from '../src/render/whats-on.ts';
 import { hasDisplayParams, marketHome } from '../src/render/market.ts';
 import { DISPLAY_PATH } from '../src/render/navigation.ts';
-import { serveMarketAsset } from '../src/market-assets.ts';
+import { isMarketAsset, serveMarketAsset } from '../src/market-assets.ts';
+import { readMarket } from '../src/market-content.ts';
 import { collect, restorePhotos } from './collect.mjs';
 import { claimOnboarding } from './instagram-onboarding.mjs';
 import { createFrontPage } from './front-photo.mjs';
@@ -35,10 +36,11 @@ import { currentSign } from '../src/current-edition.ts';
 import { fieldPreview } from '../src/render/field-notes.ts';
 import { syncTownCalendar } from './town-calendar.mjs';
 import { syncField } from './field/sync.mjs';
+import { createMarketEditor } from './market-editor.mjs';
 import { retainPublishedPhotos, weeklyPhotoBytes } from '../src/editorial-photos.ts';
 
 const routes = new Set(['/','/dispatch','/dispatch/','/api','/api/index','/whats-on','/api/whats-on',
-  '/admin','/api/admin','/api/calendar','/api/calendar-ingest','/api/sources',
+  '/admin','/api/admin','/api/market-editor','/api/calendar','/api/calendar-ingest','/api/sources',
   '/api/newsletter','/api/chronicle','/api/cron','/api/health','/mockups','/favicon.ico']);
 
 async function load(path) {
@@ -279,6 +281,9 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     return displayedView(active);
   });
 
+  const editMarket = createMarketEditor({ dir, managed, today, readOnly: managed && !scheduled,
+    changed: () => { void publisher?.tick(); } });
+
   async function handle(req, res) {
     const send = (code, value, type = 'application/json') => {
       res.writeHead(code, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -336,19 +341,23 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
       if (pathname === '/whats-on' && url.searchParams.get('format') === 'json') return send(404, {});
       if (['/dispatch', '/dispatch/', '/whats-on'].includes(pathname) && !active?.view) return send(503, { error: 'Preparing first edition' });
     }
+    if (pathname === '/api/market-editor') return editMarket(req, send);
     // Keep existing bookmarked poster controls on / working. Ordinary visits
     // (including campaign links) open the market without invoking synthesis.
-    if (pathname === '/') {
+    if (pathname === '/' || pathname === '/cornwall' || pathname === '/cornwall/') {
       if (!hasDisplayParams(url.searchParams)) {
         const snapshot = active;
-        if (!snapshot?.view) return send(200, marketHome(), 'text/html');
-        return send(200, marketHome(project(snapshot.view, await editorial(snapshot)).edition), 'text/html');
+        const page = await readMarket();
+        if (!snapshot?.view) return send(200, marketHome(undefined, page), 'text/html');
+        return send(200, marketHome(project(snapshot.view, await editorial(snapshot)).edition, page), 'text/html');
       }
       url.pathname = DISPLAY_PATH;
     }
-    if (pathname.startsWith('/market/')) {
-      return await serveMarketAsset(pathname, res) || send(404, 'Not found', 'text/plain');
+    if (isMarketAsset(pathname)) {
+      if (!['GET', 'HEAD'].includes(req.method)) return send(405, {});
+      return serveMarketAsset(pathname, res, url.search);
     }
+    if (pathname.startsWith('/market/')) return send(404, 'Not found', 'text/plain');
     if (pathname === '/api/dispatch/editorial' || pathname.startsWith('/api/dispatch/editorial/photo/')) {
       if (managed && !editor) return send(403, { error: 'Editor access required' });
       const photoId = /^\/api\/dispatch\/editorial\/photo\/([a-f0-9]{64})$/.exec(pathname)?.[1];

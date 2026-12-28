@@ -1,0 +1,36 @@
+.market-shop { max-width: 1290px; margin-inline: auto; overflow-wrap: anywhere; }
+.market-shop a { color: var(--blue); font-weight: 700; }
+.market-shop h1 {
+  width: auto;
+  max-width: none;
+  font: bold clamp(38px, 5vw, 72px)/1 Georgia, serif;
+  letter-spacing: -.045em;
+}
+.market-shop h2 { margin: 28px 0 12px; font-size: 19px; }
+.market-shop p { max-width: 64ch; margin-top: 14px; font-size: 17px; line-height: 1.5; }
+.market-shop .shop-note, .market-shop .shop-label { font-size: 15px; }
+.market-shop .shop-label { font: bold 16px/1.4 var(--mono); }
+.market-shop .shop-notice { white-space: pre-line; border-left: 4px solid var(--blue); padding-left: 15px; font-weight: 700; }
+.shop-detail { display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1fr); gap: clamp(26px, 5vw, 80px); align-items: start; }
+.shop-detail dl { margin: 0; }
+.shop-detail dl div {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 13px 0;
+  border-top: 1px solid var(--rule);
+}
+.shop-detail dd { margin: 0; }
+.shop-shows dt { font: 15px/1.4 var(--mono); flex: 0 0 116px; }
+.shop-shows dd { font: bold 20px/1.2 Georgia, serif; }
+@media (max-width: 900px) {
+  .shop-detail { grid-template-columns: 1fr; }
+  .shop-detail > a { max-width: 440px; justify-self: center; }
+  .shop-detail > div { display: contents; }
+  .shop-detail h1, .shop-detail .shop-notice, .shop-detail .shop-label { order: -1; }
+  .shop-detail { row-gap: 16px; }
+  .shop-detail :is(p, h2) { margin: 0; }
+}
+@media (max-width: 580px) {
+  .shop-shows dt { flex-basis: 84px; }
+}

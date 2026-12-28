@@ -187,3 +187,17 @@ footer {
   header { column-gap: 10px; }
   address { font-size: 10px; }
 }
+
+header .brand { width: 90%; max-width: 340px; }
+header .brand a { display: block; }
+.ribbon, .offerings, footer { overflow-wrap: anywhere; }
+header nav { gap: 10px clamp(12px, 2vw, 32px); font-size: clamp(13px, 1.35vw, 21px); }
+@media (max-width: 760px) {
+  header .brand { grid-column: 1/-1; width: 100%; max-width: 300px; }
+  header nav { font-size: 13px; gap: 0 15px; }
+}
+@media (max-width: 640px) {
+  header nav { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 8px; }
+  header .dispatch-link { grid-column: 1/-1; }
+  header .social { display: none; }
+}

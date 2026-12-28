@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Family-style catering · Cornwall Market</title>
+  <meta name="description" content="Choose family-style mains, spreads, salads and desserts for pickup at Cornwall Market in Cornwall Bridge, CT. Print the order form or request pickup by email.">
+  <link rel="stylesheet" href="/market/market.css">
+  <link rel="stylesheet" href="/market/catering.css">
+  <script src="/market/catering.js" defer></script>
+</head>
+<body>
+  <nav class="top" aria-label="Cornwall Market">
+    <a href="/" aria-label="Cornwall Market home"><img src="/market/logo.png" alt="Cornwall Market" width="682" height="257"></a>
+    <a class="back" href="/">← Back to Market</a>
+    <a class="paper" href="/market/catering-order-form.pdf">Printable order form (PDF) <span aria-hidden="true">↗</span></a>
+  </nav>
+  <main>
+    <!-- pickup -->
+    <form id="catering" method="dialog">
+      <div class="pad">
+        <div class="masthead">
+          <div>
+            <h1>Family-style<br><em>Catering</em></h1>
+            <p>Order ahead! <span>100% made from scratch</span></p>
+          </div>
+          <img src="/market/catering-stamp.png" width="453" height="453" alt="">
+        </div>
+        <section aria-labelledby="mains">
+          <h2 id="mains">Mains <small>Serves 4–6</small> <data value="85">$85</data></h2>
+          <label><input type="checkbox">Baked Rigatoni Bolognese</label>
+          <label><input type="checkbox">Vegetarian Béchamel Lasagna</label>
+          <label><input type="checkbox">Pork Dan Dan Lo Mein with Steamed Veggies</label>
+          <label><input type="checkbox">Crispy Chicken Katsu &amp; Rice Lettuce Cups</label>
+        </section>
+        <section aria-labelledby="spreads">
+          <h2 id="spreads">Spreads <small>Serves 6–8</small> <data value="95">$95</data></h2>
+          <label><input type="checkbox">Fresh Falafel, Hummus, Tzatziki, Pickled &amp; Raw Veggies with Pita Wedges</label>
+          <label><input type="checkbox">Local Cheeses, Assorted Tinned Fishes, Cured Meats with Crostini</label>
+        </section>
+        <section aria-labelledby="salads">
+          <h2 id="salads">Salads <small>Serves 4–6</small> <data value="55">$55</data></h2>
+          <label><input type="checkbox">Classic Tuna Niçoise</label>
+          <label><input type="checkbox">Assorted Grains, Seasonal Vegetables &amp; Greens</label>
+          <label><input type="checkbox">Chopped Bitter Greens, Fresh Falafel with Green Goddess Dressing</label>
+        </section>
+        <section aria-labelledby="desserts">
+          <h2 id="desserts">Desserts <data value="28">$28</data></h2>
+          <label><input type="checkbox">Pan of 6 Frosted Cinnamon Buns</label>
+          <label><input type="checkbox">Six Jumbo Chocolate Chunk Sea Salt Cookies</label>
+          <label><input type="checkbox">Pain au Chocolat Bread Pudding</label>
+        </section>
+        <p class="strip">Cornwall Bridge, CT · Route 7 · Bakery · Chocolates · Natural wine · Music Bowl</p>
+      </div>
+      <aside>
+        <noscript>For catering, call the Market or email us with your dishes, phone number and preferred pickup time.</noscript>
+        <div id="request" hidden>
+          <h2>Your request</h2>
+          <p id="hint">Select dishes, then enter your pickup details.</p>
+          <ul id="items" aria-label="Selected dishes"></ul>
+          <div class="total">Subtotal <output id="subtotal" aria-live="polite">$0</output></div>
+          <label>Who's ordering<input id="customer" type="text" required pattern=".*\S.*" maxlength="80" autocomplete="name"></label>
+          <label>Phone<input id="phone" type="tel" required pattern=".*\S.*" maxlength="32" autocomplete="tel"></label>
+          <div class="when">
+            <label>Pickup date<input id="day" type="date" required></label>
+            <label>Time (ET)<input id="time" type="time" required></label>
+          </div>
+          <p>Pickup at 25 Kent Road South, Cornwall Bridge, CT.</p>
+          <button type="submit">Prepare email <span aria-hidden="true">→</span></button>
+          <p class="fine">Review and send the request in your email app. The Market will confirm availability, pickup time and total.</p>
+          <div id="fallback" hidden>
+            <label>Email didn’t open? Copy this request to info@cornwallmarket.com.
+              <textarea rows="6" readonly></textarea>
+            </label>
+          </div>
+        </div>
+        <p class="contact">Questions or phone orders<br><a href="tel:+18602483053">(860) 248-3053</a><br><a href="mailto:info@cornwallmarket.com?subject=Catering%20inquiry">info@cornwallmarket.com</a></p>
+      </aside>
+    </form>
+  </main>
+</body>
+</html>

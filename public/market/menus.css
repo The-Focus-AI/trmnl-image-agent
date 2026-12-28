@@ -1,0 +1,43 @@
+.food-menu { max-width: 1290px; margin-inline: auto; overflow-wrap: anywhere; }
+.menu-heading, .food-menu nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  align-items: baseline;
+}
+.menu-heading { justify-content: space-between; border-top: 4px double var(--ink); padding-block: 24px; }
+.menu-heading h1 {
+  width: auto;
+  max-width: none;
+  font: bold clamp(38px, 6vw, 78px)/1 Georgia, serif;
+  letter-spacing: -.045em;
+}
+.menu-heading a { font-weight: 700; color: var(--blue); }
+.food-menu nav {
+  border-block: 1px solid var(--rule);
+  padding-block: 14px;
+  font: bold 15px/1.4 var(--mono);
+}
+.food-menu nav a { color: var(--blue); }
+.food-menu nav [aria-current] { color: var(--ink); text-decoration: underline; text-underline-offset: .28em; }
+.menu-columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-block: 32px; }
+.menu-columns > div { padding-inline: clamp(22px, 3vw, 42px); }
+.menu-columns > div + div { border-left: 1px solid var(--rule); }
+.menu-columns > div:first-child { padding-left: 0; }
+.menu-columns > div:last-child { padding-right: 0; }
+.food-menu section { margin: 0; display: block; }
+.food-menu section + section { margin-top: 36px; }
+.food-menu h2 { font-size: clamp(19px, 1.6vw, 24px); line-height: 1.1; margin: 0; }
+.food-menu ul { padding: 0; margin: 14px 0 0; list-style: none; }
+.food-menu li { border-top: 1px solid var(--rule); padding-block: 13px; break-inside: avoid; }
+.food-menu li:last-child { padding-bottom: 0; }
+.food-menu strong { font: bold clamp(20px, 1.65vw, 25px)/1.15 Georgia, serif; letter-spacing: -.018em; }
+.food-menu p { margin-top: 5px; line-height: 1.45; font-size: 16px; }
+.food-menu .menu-note { font: 15px/1.45 var(--mono); margin-top: 9px; }
+
+@media (max-width: 880px) {
+  .menu-columns { display: block; }
+  .menu-columns > div { padding: 0; }
+  .menu-columns > div + div { border: 0; margin-top: 36px; }
+  .food-menu nav { gap: 12px 20px; font-size: 14px; }
+}

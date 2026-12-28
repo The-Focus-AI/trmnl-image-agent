@@ -75,7 +75,8 @@ async function main() {
   let proxyFetch;
   let dispatch;
   const pi = await import('../../habitats-agent/node_modules/@earendil-works/pi-ai/dist/index.js');
-  const models = parallelModels((url, init) => proxyFetch(url, init), () => dispatch?.summary(), pi);
+  const models = parallelModels((url, init) => proxyFetch(url, init), () => dispatch?.summary(), pi,
+    undefined, 'http://127.0.0.1:' + port);
   const archive = openArchive(join(state, 'civic'));
   const { openAICompletionsApi } = await import('../../habitats-agent/node_modules/@earendil-works/pi-ai/dist/api/openai-completions.lazy.js');
   let mycelProxy;

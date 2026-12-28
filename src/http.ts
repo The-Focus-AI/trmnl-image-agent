@@ -123,7 +123,7 @@ export async function serveDispatch(req: IncomingMessage, res: ServerResponse, f
         res.end(renderCoveredBridgeEmblemSvg());
         return;
       default: {
-        if (await serveMarketAsset(fullUrl.pathname, res)) return;
+        if (!hasBody && await serveMarketAsset(fullUrl.pathname, res, fullUrl.search)) return;
         if (fullUrl.pathname.startsWith('/mockups/')) {
           const slug = fullUrl.pathname.slice('/mockups/'.length).replace(/\/+$/, '');
           const rewrittenUrl = new URL(fullUrl.toString());

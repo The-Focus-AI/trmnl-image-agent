@@ -15,9 +15,26 @@ assert(home.includes('Cornwall Market'));
 assert(!home.includes('<iframe'));
 assert.equal(await (await get('/?utm_source=market')).text(), home);
 assert.equal((await fetch(origin + '/market/index.mjs')).status, 404);
-for (const route of ['/whats-on', '/whats-on#calendar', '/whats-on#weather', '/dispatch?frame=1']) {
+for (const route of ['/catering', '/menus', '/contact', '/cornwall-music-bowl', '/store', '/cart',
+  '/whats-on', '/whats-on#calendar', '/whats-on#weather', '/dispatch?frame=1']) {
   assert(home.includes('href="' + route + '"'), 'Missing market link to ' + route);
 }
+const sitemap = await (await get('/sitemap.xml')).text();
+for (const route of ['/menus', '/menus-1', '/breakfast', '/pastries', '/pastries-1', '/lunch', '/contact', '/cornwall-music-bowl']) {
+  assert(sitemap.includes('<loc>https://cornwallmarket.com' + route + '</loc>'), 'Missing Market page ' + route);
+  const body = await (await get(route)).text();
+  assert(body.includes('<main class="market-page">') && !/squarespace/i.test(body), 'Expected native page for ' + route);
+}
+for (const route of ['/store', '/cart', '/store/p/cornwall-music-bowl-fan-club', '/store/p/eu1e5jpwyk9u48w5lz8cc7megoqhbt']) {
+  const query = '?utm_source=market%20flyer&ref=qr';
+  const response = await fetch(origin + route + '/' + query, { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+  assert.equal(response.status, 307, 'Expected a store redirect on ' + route);
+  assert.equal(response.headers.get('location'), 'https://cuboid-algae-fadn.squarespace.com' + route + query);
+  await response.body?.cancel();
+}
+const catering = await (await get('/catering')).text();
+assert(catering.includes('href="/market/catering-order-form.pdf"'));
+assert((await get('/market/catering-order-form.pdf')).headers.get('content-type')?.startsWith('application/pdf'));
 for (const [asset, type] of [['logo.png','image/png'], ['map-preview.jpg','image/jpeg'], ['market.css','text/css']]) {
   const path = '/market/' + asset;
   assert(home.includes('="' + path + '"'));
@@ -27,6 +44,8 @@ for (const [asset, type] of [['logo.png','image/png'], ['map-preview.jpg','image
 }
 const shell = await get('/shell/');
 assert(shell.headers.get('content-type').includes('text/html'));
+const editor = await (await get('/api/market-editor')).text();
+assert(editor.includes('Edit website') && editor.includes('Preview change'));
 const { authProxy, capabilities } = await (await get('/api/introspect')).json();
 assert(capabilities.plugins.includes('dispatch'));
 const status = await (await get('/api/dispatch/status')).json();

@@ -4,6 +4,8 @@ The [Cornwall Market Dispatch Habitat](https://cornwall-dispatch.gaia.thefocus.a
 
 ## Local Habitat
 
+Use [Edit website](http://127.0.0.1:7461/api/market-editor) in the shell to preview a Market change or prepare a newsletter. See the [one-page guide for Ksenia and Michael](docs/publishing-runbook.md).
+
 With the [Habitat runtime and data tools](docs/habitat-migration.md) installed, run `mise run habitat` from this directory. The server binds to loopback and loads your ignored `.env`. Open [Cornwall Market](http://127.0.0.1:7461/) and choose **The Cornwall Market Dispatch** for the [reader](http://127.0.0.1:7461/whats-on). The [display preview](http://127.0.0.1:7461/dispatch?frame=1) and [800×480 display](http://127.0.0.1:7461/dispatch) use the same verified edition.
 
 Open the [management shell](http://127.0.0.1:7461/shell/), [Today’s Dispatch](http://127.0.0.1:7461/admin#review), [Weekly email](http://127.0.0.1:7461/admin#newsletter) or [Source reports](http://127.0.0.1:7461/newsroom). Use **Refresh from web** to collect reports and write a local edition, or **Replay history** to recheck saved stories offline.

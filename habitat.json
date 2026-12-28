@@ -8,16 +8,18 @@
   "frontDoorModel": "parallel:speed",
   "shellHome": {
     "eyebrow": "CORNWALL, CONNECTICUT",
-    "title": "The Cornwall Market Dispatch",
-    "subtitle": "Manage the local edition and review incoming reports.",
+    "title": "Cornwall Market",
+    "subtitle": "Update the website, choose stories and write the weekly email.",
+    "placeholder": "Ask a question here. To publish a change, choose Edit website below.",
     "cards": [
+      { "title": "Edit website", "eyebrow": "CORNWALL MARKET", "subtitle": "Describe a change, preview it and approve it.", "href": "/api/market-editor" },
+      { "title": "Weekly email", "eyebrow": "PRESSROOM", "subtitle": "Write a Market note and preview this week’s events", "href": "/api/admin#newsletter" },
       { "title": "Ask Cornwall", "eyebrow": "TOWN RECORDS", "subtitle": "Ask about board decisions, permits and public hours", "href": "/ask-cornwall" },
       { "title": "Today’s Dispatch", "eyebrow": "NEWSROOM", "subtitle": "See the current stories, upcoming events and regional items to review", "href": "/api/admin#review" },
       { "title": "Instagram photos", "eyebrow": "SOURCES", "subtitle": "Inspect feed checks, photos and original posts", "href": "/api/dispatch/newsroom/instagram" },
       { "title": "Town records", "eyebrow": "CORNWALL", "subtitle": "Search meeting minutes, permits and published schedules", "href": "/town-records/" },
       { "title": "Cornwall Market", "eyebrow": "FRONT DOOR", "subtitle": "Visit the market and read The Cornwall Market Dispatch", "href": "/" },
       { "title": "Display preview", "eyebrow": "EDITION", "subtitle": "Try the five storefront layouts", "href": "/dispatch?frame=1" },
-      { "title": "Weekly email", "eyebrow": "PRESSROOM", "subtitle": "Write a Market note and preview this week’s events", "href": "/api/admin#newsletter" },
       { "title": "Terminal", "eyebrow": "WORKSPACE", "subtitle": "Open the Habitat terminal", "targetPanel": "terminal" }
     ]
   }

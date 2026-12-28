@@ -1,6 +1,7 @@
 import { createServer as httpServer } from 'node:http';
 import { devNull } from 'node:os';
 import { isAbsolute } from 'node:path';
+import { isMarketAsset } from '../src/market-assets.ts';
 
 // This service gets its configuration from the service manager. The shared
 // development handlers import dotenv, but the reader needs no workspace secrets.
@@ -9,8 +10,6 @@ const { serveDispatch } = await import('../src/http.ts');
 const { habitatEnabled } = await import('../src/publication.ts');
 
 const publicOrigin = 'https://cornwallmarket.com';
-const squarespace = 'https://cuboid-algae-fadn.squarespace.com';
-const marketPages = new Set(['/pastries-1', '/lunch', '/contact', '/cornwall-music-bowl', '/store', '/cart']);
 const privatePages = new Map([
   ['/ask-cornwall', '/ask-cornwall'], ['/ask-cornwall/', '/ask-cornwall'],
   ['/shell', '/shell/'], ['/shell/', '/shell/'], ['/api/shell', '/shell/'],
@@ -20,7 +19,6 @@ const privatePages = new Map([
 const publicPages = new Set([
   '/', '/dispatch', '/dispatch/', '/whats-on', '/mockups', '/favicon.ico',
   '/api', '/api/index', '/api/market', '/api/whats-on', '/api/state', '/api/calendar', '/api/mockups',
-  '/market/logo.png', '/market/map-preview.jpg', '/market/market.css',
 ]);
 
 function respond(res, status, headers = {}) {
@@ -40,12 +38,9 @@ function route(req, res, habitatOrigin) {
   const editor = privatePages.get(pathname);
   if (editor) return respond(res, 307, { Location: habitatOrigin + editor, 'Referrer-Policy': 'no-referrer' });
 
-  if (pathname === '/cornwall') return respond(res, 307, { Location: '/' + search });
-  if (pathname === '/menus-1' || marketPages.has(pathname) || /^\/store\/p\/[\w-]+$/.test(pathname)) {
-    return respond(res, 307, { Location: squarespace + (pathname === '/menus-1' ? '/pastries-1' : pathname) + search });
-  }
+  if (pathname === '/cornwall' || pathname === '/cornwall/') return respond(res, 307, { Location: '/' + search });
 
-  if (!publicPages.has(pathname) && !/^\/mockups\/[a-z0-9-]+\/?$/.test(pathname) &&
+  if (!publicPages.has(pathname) && !isMarketAsset(pathname) && !/^\/mockups\/[a-z0-9-]+\/?$/.test(pathname) &&
       !/^\/mockup-assets\/[a-z0-9-]+\.png$/.test(pathname)) return respond(res, 404);
   if (pathname === '/api/calendar' && (searchParams.has('all') ||
       searchParams.getAll('status').some(status => status !== 'approved'))) return respond(res, 403);

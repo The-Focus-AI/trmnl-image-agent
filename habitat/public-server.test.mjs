@@ -109,6 +109,31 @@ it('serves store information but never regenerates missing publications or discl
   }
 });
 
+it('keeps catering and its printable order pad available independently of the edition', async () => {
+  const get = reader();
+  const home = (await get('/')).body;
+  expect(home.match(/href="\/catering"/g)).toHaveLength(2);
+  expect(home).toContain('https://cornwallmarket.toast.site/order/');
+  const page = await get('/catering');
+  expect(page.status).toBe(200);
+  expect((await get('/catering/')).body).toBe(page.body);
+  expect(page.body.match(/type="checkbox"/g)).toHaveLength(12);
+  expect(page.body).toContain('mailto:info@cornwallmarket.com');
+  for (const [file, type] of [
+    ['catering.css', 'text/css'], ['catering.js', 'text/javascript'],
+    ['catering-stamp.png', 'image/png'], ['catering-order-form.pdf', 'application/pdf'],
+  ]) {
+    const path = '/market/' + file;
+    expect(page.body).toContain('="' + path + '"');
+    const asset = await get(path);
+    expect(asset.status, path).toBe(200);
+    expect(asset.headers.get('content-type')).toContain(type);
+    if (type === 'application/pdf') expect(asset.body.startsWith('%PDF-')).toBe(true);
+  }
+  expect((await get('/catering', 'POST')).status).toBe(405);
+  expect((await get('/market/private.pdf')).status).toBe(404);
+});
+
 it('rejects mutation requests and protects private routes and unapproved calendar data', async () => {
   const get = reader();
   for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
@@ -116,7 +141,8 @@ it('rejects mutation requests and protects private routes and unapproved calenda
     expect(response.status).toBe(405);
     expect(response.headers.get('allow')).toBe('GET, HEAD');
   }
-  for (const path of ['/api/publication', '/api/dispatch/photo/a', '/api/sources', '/api/cron',
+  expect((await get('/api/market-editor', 'POST')).status).toBe(405);
+  for (const path of ['/api/market-editor', '/api/market-editor/', '/api/publication', '/api/dispatch/photo/a', '/api/sources', '/api/cron',
     '/api/dispatch/refresh', '/_agent/state', '/api/dispatch/newsroom', '/api/health', '/shell/terminal', '/habitat.json',
     '/town-records/', '/api/dispatch/town-records/data', '/api/dispatch/ask-cornwall/state']) {
     expect((await get(path)).status, path).toBe(404);
@@ -129,19 +155,105 @@ it('rejects mutation requests and protects private routes and unapproved calenda
   }
 });
 
-it('redirects editor bookmarks without query data and retains Market menu, contact and store links', async () => {
+it('redirects editor bookmarks without query data and keeps campaign parameters on the old Market homepage', async () => {
   const get = reader();
-  const old = 'https://cuboid-algae-fadn.squarespace.com';
   for (const [path, destination] of [
     ['/ask-cornwall?threadId=drop', origin + '/ask-cornwall'], ['/ask-cornwall/', origin + '/ask-cornwall'],
     ['/shell?next=https://other.example', origin + '/shell/'], ['/admin?secret=test', origin + '/admin'],
     ['/newsroom/instagram', origin + '/newsroom/instagram'], ['/newsroom', origin + '/newsroom'],
-    ['/cornwall', '/'], ['/menus-1', old + '/pastries-1'],
-    ...['/contact', '/pastries-1', '/lunch', '/cornwall-music-bowl', '/store',
-      '/store/p/cornwall-music-bowl', '/cart'].map(path => [path, old + path]),
+    ['/cornwall', '/'], ['/cornwall/?utm_source=flyer', '/?utm_source=flyer'],
   ]) {
     const result = await get(path);
     expect(result.status, path).toBe(307);
     expect(result.headers.get('location')).toBe(destination);
   }
+});
+
+it('keeps the original Squarespace store, cart and product QR destinations intact', async () => {
+  const get = reader();
+  const sitemap = (await get('/sitemap.xml')).body;
+  for (const path of ['/store', '/cart', '/store/p/cornwall-music-bowl', '/store/p/cornwall-music-bowl-fan-club',
+    '/store/p/cornwall-music-bowl-booster-club-1', '/store/p/eu1e5jpwyk9u48w5lz8cc7megoqhbt', '/store/p/future_item-2']) {
+    expect(sitemap).not.toContain('<loc>https://cornwallmarket.com' + path + '</loc>');
+    for (const [method, suffix, query] of [['GET', '', ''], ['GET', '/', '?utm_source=tea%20flyer&item=2'], ['HEAD', '', '?ref=market']]) {
+      const response = await get(path + suffix + query, method);
+      expect(response.status, path).toBe(307);
+      expect(response.headers.get('location')).toBe('https://cuboid-algae-fadn.squarespace.com' + path + query);
+    }
+  }
+  for (const path of ['/checkout', '/store/p/', '/store/p/fake/extra', '/store/p/fake%2Fextra', '/market/shop.js']) {
+    expect((await get(path)).status, path).toBe(404);
+  }
+  expect((await get('/cart', 'POST')).status).toBe(405);
+});
+
+it('serves native Market pages even without an edition', async () => {
+  const get = reader();
+  const home = (await get('/')).body;
+  for (const path of ['/menus', '/contact', '/cornwall-music-bowl', '/store', '/cart', '/lunch', '/pastries']) {
+    expect(home).toContain('href="' + path + '"');
+  }
+  const sitemap = await get('/sitemap.xml');
+  expect(sitemap.status).toBe(200);
+  expect(sitemap.headers.get('content-type')).toContain('application/xml');
+  expect(home + sitemap.body).not.toMatch(/squarespace/i);
+  for (const [path, title] of [
+    ['/menus', 'Market menus'], ['/lunch', 'Breakfast &amp; lunch'], ['/breakfast', 'Breakfast &amp; lunch'],
+    ['/menus-1', 'Pastries &amp; bread'], ['/pastries-1', 'Pastries &amp; bread'], ['/pastries', 'Pastries &amp; bread'],
+    ['/contact', 'Contact the Market'], ['/cornwall-music-bowl', 'Cornwall Music Bowl'],
+  ]) {
+    const page = await get(path);
+    expect(page.status, path).toBe(200);
+    expect(page.headers.get('location')).toBeNull();
+    expect(page.headers.get('content-type')).toContain('text/html');
+    expect(page.headers.get('cache-control')).toContain('no-store');
+    expect(page.body, path).toContain('<h1>' + title + '</h1>');
+    expect(page.body).not.toMatch(/squarespace/i);
+    expect((await get(path + '/?utm_source=flyer')).body).toBe(page.body);
+    expect(sitemap.body).toContain('<loc>https://cornwallmarket.com' + path + '</loc>');
+  }
+  for (const [asset, type] of [
+    ['menus.css', 'text/css'], ['contact.css', 'text/css'], ['contact.js', 'text/javascript'],
+    ['shop.css', 'text/css'], ['shop-bowl.webp', 'image/webp'],
+  ]) {
+    const response = await get('/market/' + asset);
+    expect(response.status, asset).toBe(200);
+    expect(response.headers.get('content-type'), asset).toContain(type);
+    expect(response.body.length, asset).toBeGreaterThan(0);
+  }
+});
+
+it('reads published Market edits alongside the edition without exposing raw files or drafts', async () => {
+  const get = reader();
+  const market = join(dir, 'market.json');
+  await writeFile(file, JSON.stringify(publication));
+  await writeFile(market, JSON.stringify({
+    announcement: 'Closed <today>', hours: 'Wednesday 8–3', offerings: 'Bread & coffee',
+    pastries: 'Plum tart', breads: 'Seeded rye', breakfast: 'Baked eggs', lunch: 'Soup | Carrot & ginger',
+    salads: 'Winter slaw', contactNote: 'Call for pickup', cateringNotice: 'Order by <Friday>',
+    musicBowlNotice: 'Music & dancing', draft: 'PRIVATE_DRAFT',
+  }));
+  for (const [path, ...copy] of [
+    ['/', 'Closed &lt;today&gt;', 'Wednesday 8–3', 'Bread &amp; coffee'],
+    ['/menus', 'Plum tart', 'Seeded rye', 'Baked eggs', 'Carrot &amp; ginger', 'Winter slaw'],
+    ['/pastries-1', 'Plum tart', 'Seeded rye'], ['/menus-1', 'Plum tart'],
+    ['/lunch', 'Baked eggs', 'Carrot &amp; ginger', 'Winter slaw'],
+    ['/contact', 'Call for pickup', 'Wednesday 8–3'], ['/catering', 'Order by &lt;Friday&gt;'],
+    ['/cornwall-music-bowl', 'Music &amp; dancing'],
+  ]) {
+    const page = await get(path);
+    expect(page.status, path).toBe(200);
+    for (const text of copy) expect(page.body, path).toContain(text);
+    expect(page.body).not.toMatch(/PRIVATE_DRAFT|<today>|<Friday>/);
+  }
+  for (const path of ['/market.json', '/market/market.json', '/public/market.json', '/api/dispatch/market']) {
+    expect((await get(path)).status, path).toBe(404);
+  }
+  await writeFile(market, JSON.stringify({ pastries: 'Cherry tart' }));
+  expect((await get('/pastries-1')).body).toContain('Cherry tart');
+  expect((await get('/menus')).body).not.toContain('Plum tart');
+  await writeFile(market, JSON.stringify({ hours: ['invalid'] }));
+  const broken = await get('/contact');
+  expect(broken.status).toBe(503);
+  expect(broken.body).not.toContain(dir);
 });

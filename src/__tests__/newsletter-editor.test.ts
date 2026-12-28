@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, POST } from '../../api/newsletter.js';
 import { parseWeekIdToWindow, suggestedEvents } from '../calendar/newsletter.js';
@@ -8,6 +9,7 @@ import {
 } from '../calendar/store.js';
 import { configureEditorialQueue, type EditorialStory } from '../editorial.js';
 import { markManagedEditor } from '../managed-access.js';
+import { WEEKLY_SCRIPT } from '../render/weekly-editor.js';
 import { configureHabitatTransport } from '../sources/parallel.js';
 
 const route = 'http://localhost/api/newsletter';
@@ -37,6 +39,34 @@ async function read(search = '?weekId=' + weekId) {
 function write(edits: object) {
   return POST(request('', { weekId, action: 'update', ...edits }));
 }
+
+it.each([
+  ['?weekId=2026-W52', '?weekId=2026-W52'],
+  ['?weekId=2026-W54', ''],
+  ['', ''],
+])('opens the weekly email link %s and previews the requested edition', async (search, expected) => {
+  const control = () => ({ value: '', dataset: {}, addEventListener() {}, setAttribute() {}, querySelectorAll: () => [] });
+  const controls = new Map<string, ReturnType<typeof control>>();
+  const byId = (id: string) => {
+    if (!controls.has(id)) controls.set(id, control());
+    return controls.get(id)!;
+  };
+  const selected = expected ? '2026-W52' : weekId;
+  const deskRequest = vi.fn().mockResolvedValueOnce({
+    ...parseWeekIdToWindow(selected), events: [], stories: [], photos: [], suggestedEventIds: [],
+    draft: { subject: 'Market news', introNote: 'See you Saturday.' },
+  }).mockResolvedValueOnce({ draft: {} });
+  const editor = runInNewContext(WEEKLY_SCRIPT + '\nweeklyEditor()', {
+    window: { location: new URL('https://cornwallmarket.com/api/admin' + search + '#newsletter'), addEventListener() {} },
+    byId, URLSearchParams, deskRequest, clearTimeout,
+  });
+  await editor.load();
+  expect(deskRequest).toHaveBeenNthCalledWith(1, '/api/newsletter' + expected);
+  expect(byId('nl-week-input').value).toBe(selected);
+  expect(deskRequest).toHaveBeenNthCalledWith(2, '/api/newsletter', expect.objectContaining({
+    action: 'preview', weekId: selected, subject: 'Market news', introNote: 'See you Saturday.',
+  }));
+});
 
 describe('Weekly email editor', () => {
   let dir: string;

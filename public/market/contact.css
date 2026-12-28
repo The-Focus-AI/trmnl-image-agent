@@ -1,0 +1,11 @@
+.contact-page { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; padding: 40px 0; max-width: 1160px; margin: auto; border-top: 4px double; }
+.contact-page h1 { font: bold clamp(44px,6vw,72px)/1 Georgia, serif; letter-spacing: -.04em; max-width: 9em; }
+.contact-page a { color: var(--blue); }
+.contact-page p { margin: 20px 0; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
+.contact-page label { display: grid; gap: 6px; margin-bottom: 16px; font-weight: 700; }
+.contact-page input, .contact-page textarea, .contact-page button { border: 1px solid; color: inherit; background: #fffc; padding: 12px; font: 16px/1.4 Arial,sans-serif; min-width: 0; }
+.contact-page button { background: var(--blue); color: white; font-weight: 700; cursor: pointer; }
+.contact-page form p { font-size: 15px; }
+@media (max-width: 720px) {
+  .contact-page { grid-template-columns: minmax(0,1fr); gap: 16px; padding: 24px 0; }
+}

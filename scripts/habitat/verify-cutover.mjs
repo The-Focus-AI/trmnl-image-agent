@@ -129,9 +129,38 @@ async function verifySurfaces() {
   check(root, '/');
   const home = await root.text();
   assert(home.includes('Cornwall Market') && home.includes('class="headline" href="/whats-on#' + lead + '"'));
-  for (const path of ['/whats-on#calendar', '/whats-on#weather', '/dispatch?frame=1']) {
+  for (const path of ['/catering', '/menus', '/pastries', '/lunch', '/contact', '/cornwall-music-bowl',
+    '/store', '/cart', '/whats-on#calendar', '/whats-on#weather', '/dispatch?frame=1']) {
     assert(home.includes('href="' + path + '"'), 'Missing homepage link to ' + path);
   }
+  const sitemap = await (await get('/sitemap.xml', 'application/xml')).text();
+  const marketPages = ['/menus', '/menus-1', '/breakfast', '/pastries', '/pastries-1', '/lunch', '/contact',
+    '/cornwall-music-bowl'];
+  for (const path of marketPages) {
+    assert(sitemap.includes('<loc>' + production + path + '</loc>'), 'Missing sitemap entry for ' + path);
+    const body = await (await get(path)).text();
+    assert(body.includes('<main class="market-page">') && body.includes('<h1>'), 'Missing Market content on ' + path);
+    assert(!/squarespace/i.test(body), 'Legacy host in ' + path);
+  }
+  // Inspect redirects only. Never follow a product QR into checkout during a release check.
+  const storePaths = ['/store', '/cart', '/store/p/cornwall-music-bowl', '/store/p/cornwall-music-bowl-fan-club',
+    '/store/p/cornwall-music-bowl-booster-club-1', '/store/p/eu1e5jpwyk9u48w5lz8cc7megoqhbt'];
+  for (const path of storePaths) {
+    const query = '?utm_source=market%20flyer&ref=qr';
+    const response = await fetch(origin + path + '/' + query, { redirect: 'manual', signal: AbortSignal.timeout(20_000) });
+    assert.equal(response.status, 307, 'Expected a store redirect on ' + path);
+    assert.equal(response.headers.get('location'), 'https://cuboid-algae-fadn.squarespace.com' + path + query);
+    await response.body?.cancel();
+  }
+  const editor = await fetch(origin + '/api/market-editor', { redirect: 'manual', signal: AbortSignal.timeout(20_000) });
+  assert.equal(editor.status, 404, 'The public reader must not expose the editor');
+  await editor.body?.cancel();
+  const catering = await (await get('/catering')).text();
+  assert(!/squarespace/i.test(home + sitemap + catering), 'Legacy host in Market navigation');
+  const orderForm = '/market/catering-order-form.pdf';
+  assert(catering.includes('href="' + orderForm + '"'), 'Missing printable catering form');
+  const pdf = await get(orderForm, 'application/pdf');
+  assert.equal(Buffer.from(await pdf.arrayBuffer()).toString('ascii', 0, 5), '%PDF-');
   const [calendar, feed, preview] = await Promise.all([
     json('/api/calendar'), get('/api/calendar?format=ics', 'text/calendar'), get('/dispatch?frame=1'),
   ]);
@@ -172,5 +201,6 @@ async function verifySurfaces() {
   for (const archetype of Object.keys(targets)) await display(archetype, '/dispatch?archetype=' + archetype);
   console.log({ generated, lead, slot: market.slot, poster: state.archetype,
     identicalDisplayResponses: true, checkedPosters: Object.keys(targets), qrOrigin: production, homepage: true, readerJson: true,
+    marketPages: marketPages.length, storeRedirects: storePaths.length, editorPrivate: true,
     calendarEvents: page.events.length, subscription: true, preview: true });
 }
