@@ -169,6 +169,25 @@ it('redirects editor bookmarks without query data and keeps campaign parameters 
   }
 });
 
+it('links both signup buttons to the Squarespace newsletter without passing visitor data', async () => {
+  const get = reader();
+  for (const path of ['/', '/menus', '/menus-1', '/breakfast', '/lunch', '/pastries', '/pastries-1', '/contact', '/cornwall-music-bowl']) {
+    const { body } = await get(path);
+    expect(body.match(/href="\/mailing-list">Join the mailing list/g), path).toHaveLength(2);
+    expect(body).not.toMatch(/mailing list by email|mailto:[^"]*mailing%20list/i);
+  }
+  for (const path of ['/mailing-list', '/mailing-list/?email=private&next=https://example.com']) {
+    for (const method of ['GET', 'HEAD']) {
+      const response = await get(path, method);
+      expect(response.status).toBe(307);
+      expect(response.headers.get('location')).toBe('https://cuboid-algae-fadn.squarespace.com/mailing-list');
+      expect(response.headers.get('cache-control')).toContain('no-store');
+    }
+  }
+  expect((await get('/mailing-list', 'POST')).status).toBe(405);
+  expect((await get('/mailing-list/extra')).status).toBe(404);
+});
+
 it('keeps the original Squarespace store, cart and product QR destinations intact', async () => {
   const get = reader();
   const sitemap = (await get('/sitemap.xml')).body;
@@ -263,4 +282,34 @@ it('reads published Market edits alongside the edition without exposing raw file
   const broken = await get('/contact');
   expect(broken.status).toBe(503);
   expect(broken.body).not.toContain(dir);
+});
+
+it('reads the current Market banner on each display request, independently of the edition', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2026-12-23T04:59:59Z'));
+  await writeFile(file, JSON.stringify(publication));
+  const market = join(dir, 'market.json');
+  const get = reader();
+  const path = '/dispatch?archetype=broadsheet';
+  const plain = await get(path);
+  const withNotice = { announcement: 'Cider & pie', announcementThrough: '2026-12-22', draft: 'UNPUBLISHED' };
+  await writeFile(market, JSON.stringify(withNotice));
+  const marketPoster = await get(path);
+  expect(marketPoster.body).toContain('Cider &amp; pie');
+  expect(marketPoster.body).not.toContain('UNPUBLISHED');
+  expect(marketPoster.headers.get('cache-control')).toContain('no-store');
+  expect((await get(path)).body).toBe(marketPoster.body);
+  await writeFile(market, JSON.stringify({ ...withNotice, announcement: 'Sold out' }));
+  for (const url of [path, path + '&frame=1', '/api/index?archetype=broadsheet']) {
+    const response = await get(url);
+    expect(response.body).toContain('Sold out');
+    expect(response.body).not.toContain('Cider &amp; pie');
+    expect(response.headers.get('x-dispatch-generated')).toBe(generatedAt);
+  }
+  for (const invalid of ['{}', '{"announcement":"No end"}', '{']) {
+    await writeFile(market, invalid);
+    expect((await get(path)).body).toBe(plain.body);
+  }
+  await writeFile(market, JSON.stringify(withNotice));
+  vi.setSystemTime(new Date('2026-12-23T05:00:00Z'));
+  expect((await get(path)).body).not.toContain('Cider &amp; pie');
 });

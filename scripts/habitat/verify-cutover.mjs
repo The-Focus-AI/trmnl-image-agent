@@ -129,6 +129,14 @@ async function verifySurfaces() {
   check(root, '/');
   const home = await root.text();
   assert(home.includes('Cornwall Market') && home.includes('class="headline" href="/whats-on#' + lead + '"'));
+  const checkSignup = body => assert.equal((body.match(/href="\/mailing-list"/g) ?? []).length, 2,
+    'Expected signup links in the Market header and footer');
+  checkSignup(home);
+  const signup = await fetch(origin + '/mailing-list', { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+  const formUrl = 'https://cuboid-algae-fadn.squarespace.com/mailing-list';
+  assert.equal(signup.status, 307);
+  assert.equal(signup.headers.get('location'), formUrl);
+  await signup.body?.cancel();
   for (const path of ['/catering', '/menus', '/pastries', '/lunch', '/contact', '/cornwall-music-bowl',
     '/store', '/cart', '/whats-on#calendar', '/whats-on#weather', '/dispatch?frame=1']) {
     assert(home.includes('href="' + path + '"'), 'Missing homepage link to ' + path);
@@ -139,6 +147,7 @@ async function verifySurfaces() {
   for (const path of marketPages) {
     assert(sitemap.includes('<loc>' + production + path + '</loc>'), 'Missing sitemap entry for ' + path);
     const body = await (await get(path)).text();
+    checkSignup(body);
     assert(body.includes('<main class="market-page">') && body.includes('<h1>'), 'Missing Market content on ' + path);
     assert(!/squarespace/i.test(body), 'Legacy host in ' + path);
   }
@@ -166,7 +175,18 @@ async function verifySurfaces() {
   ]);
   check(feed, '/api/calendar?format=ics');
   check(preview, '/dispatch?frame=1');
-  assert((await preview.text()).includes('class="preview-toolbar"'), 'Missing preview controls');
+  const previewHtml = await preview.text();
+  assert(previewHtml.includes('class="preview-toolbar"'), 'Missing preview controls');
+  const deadline = html => html.match(/const remaining = (\d+) - Date\.now\(\)/)?.[1];
+  const banner = deadline(home)
+    ? home.match(/<div class="ribbon">([\s\S]*?)<\/div>/)?.[1].replaceAll('<br>', ' ').replace(/\s+/g, ' ').trim()
+    : undefined;
+  function checkNotice(html) {
+    assert.equal(deadline(html), deadline(home), 'Market and display have different banner deadlines');
+    assert.equal(html.match(/class="market-notice"[^>]*><strong>.*?<\/strong><span>(.*?)<\/span>/)?.[1],
+      banner, 'Display notice differs from the Market banner');
+  }
+  checkNotice(previewHtml);
   assert.deepEqual(calendar.events, page.events, 'Calendar and reader listings differ');
   const ics = await feed.text();
   assert(ics.startsWith('BEGIN:VCALENDAR') && ics.trimEnd().endsWith('END:VCALENDAR'));
@@ -181,6 +201,7 @@ async function verifySurfaces() {
     const body = await res.text();
     assert(body.includes('content="width=800,') && /width:\s*800px;\s*height:\s*480px;/.test(body));
     assert(body.includes('data-archetype="' + archetype + '"') && !body.includes('class="preview-toolbar"'));
+    checkNotice(body);
     for (const [, id] of body.matchAll(/href="\/whats-on#([^"]+)"/g)) {
       assert(['weather', 'almanac', 'calendar'].includes(id) || current.has(id), 'Missing link #' + id);
     }
@@ -199,8 +220,14 @@ async function verifySurfaces() {
   assert.equal(market.slot, cafe.slot, 'Different rotation slots');
   assert(market.body === cafe.body, 'Different raw posters within a slot');
   for (const archetype of Object.keys(targets)) await display(archetype, '/dispatch?archetype=' + archetype);
+  // Only load the public page. A successful redirect alone can lead to a 404
+  // or to a regular contact page that never records a subscription.
+  const form = await fetch(formUrl, { redirect: 'error', signal: AbortSignal.timeout(15_000) });
+  assert.equal(form.status, 200, 'Squarespace signup page is unavailable');
+  assert.match(await form.text(), /class="[^"]*\b(?:newsletter-form|sqs-block-newsletter)\b/i,
+    'Missing Squarespace newsletter block');
   console.log({ generated, lead, slot: market.slot, poster: state.archetype,
     identicalDisplayResponses: true, checkedPosters: Object.keys(targets), qrOrigin: production, homepage: true, readerJson: true,
-    marketPages: marketPages.length, storeRedirects: storePaths.length, editorPrivate: true,
+    marketPages: marketPages.length, mailingList: true, activeBanner: !!banner, storeRedirects: storePaths.length, editorPrivate: true,
     calendarEvents: page.events.length, subscription: true, preview: true });
 }

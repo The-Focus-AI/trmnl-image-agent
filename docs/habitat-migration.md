@@ -35,7 +35,9 @@ The server defaults to 127.0.0.1 port 7461. Set `HABITAT_PORT` to change it. Kee
 | [Field notes](http://127.0.0.1:7461/whats-on#field-notes) | See dated Cornwall observations, Trust outings and Mohawk reports under Weather & almanac |
 | [Edition JSON](http://127.0.0.1:7461/api/dispatch/edition) | Inspect the local edition. Habitat owns `/api/state`. |
 
-The [Market home page](../src/render/market.ts) serves the wordmark and illustrated map from the [design preview](https://headless-mjqdoeiyopw-theelmiran-140a.wix-site-host.com/). The map links to directions. Menus, catering, contact and the Music Bowl use local pages. **Order ahead** opens Toast. The store, cart, product links and printed tea QR continue to use the existing Squarespace store and checkout. The catering form includes the printable order pad. Catering, contact and mailing list requests open a draft in the visitor’s email app. No reservations or payments are recorded by these forms. Loading the page never starts a refresh. The Dispatch section links to the reader before an edition exists, then adds the lead story using its original QR fragment.
+The [Market home page](../src/render/market.ts) serves the wordmark and illustrated map from the [design preview](https://headless-mjqdoeiyopw-theelmiran-140a.wix-site-host.com/). The map links to directions. Menus, catering, contact and the Music Bowl use local pages. **Order ahead** opens Toast. The store, cart, product links and printed tea QR continue to use the existing Squarespace store and checkout. The catering form includes the printable order pad. Catering and contact requests open a draft in the visitor’s email app. No reservations or payments are recorded by these forms. Loading the page never starts a refresh. The Dispatch section links to the reader before an edition exists, then adds the lead story using its original QR fragment.
+
+The header and footer link to `/mailing-list`. Before deploying, publish a Squarespace page at that path with a Newsletter block connected to **Cornwall Market Newsletter**. Both buttons redirect to that form without forwarding query parameters. Squarespace collects the address and manages opt-in. The release check loads the public form without submitting an address.
 
 Old Habitat preview bookmarks such as `/?frame=1` still work. The standalone server and the public reader redirect those bookmarks to `/dispatch` with the same controls.
 
@@ -152,6 +154,8 @@ Open the [production shell](https://cornwall-dispatch.gaia.thefocus.ai/shell/) w
 The [one-page guide for editors](publishing-runbook.md) starts at **Edit website** in the shell. The protected editor at `/api/market-editor` requires an editor or administrator session on the managed worker. Previews expire after ten minutes and belong to the user who requested them.
 
 Every banner needs a last day. The preview suggests today in Cornwall or a date from the notice. Check **Last day to show this banner** before publishing. The regular header returns at midnight after that day, including in open tabs. **Clear the banner** removes the notice early.
+
+The Market and Cafe signs show the same notice along the bottom of all five posters on their next screenshot refresh. Check the [1-bit preview](https://cornwallmarket.com/dispatch?frame=1) for fit. If the notice needs more than two lines at 14 px, the signs point readers to the full notice at cornwallmarket.com. The notice leaves the poster rotation, alerts and story QR codes unchanged.
 
 A confirmation saves plain-text Market changes to `public/market.json` alongside the edition. Mount the whole publication directory read-only in the reader so it sees atomic replacements. Menu text changes do not affect Toast inventory or checkout. Calendar and story decisions use the existing editorial stores. A weekly request saves a draft in Weekly email. Use Squarespace Email Campaigns for subscribers and delivery.
 

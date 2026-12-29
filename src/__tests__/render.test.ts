@@ -346,6 +346,23 @@ describe('800x480 Room-Readable Single-Focus Posters (ADR 0002)', () => {
       expect(html).toContain(mustInclude);
       expect(html).not.toContain('preview-mode"');
     });
+
+    it(`keeps the Market notice, advisory and QR separate on ${arch} and its simulator`, () => {
+      const ed = { ...makeFixtureEdition(arch), alertBanner: 'FLOOD WATCH' };
+      const market = { announcement: 'Bread & pie\n<today> "only"', announcementThrough: '2099-01-01' };
+      const original = renderEditionHtml(ed);
+      for (const previewFrame of [false, true]) {
+        const html = renderEditionHtml(ed, { previewFrame, market });
+        expect(html).toContain('<span>Bread &amp; pie &lt;today&gt; &quot;only&quot;</span></a></main>');
+        expect(html).not.toContain('<today>');
+        expect(html.match(/class="market-notice"/g)).toHaveLength(1);
+        expect(html.match(/<a class="scan-link"[\s\S]*?<\/a>/)?.[0]).toBe(original.match(/<a class="scan-link"[\s\S]*?<\/a>/)?.[0]);
+        if (arch === 'poster') expect(html).toContain('▲ FLOOD WATCH');
+      }
+      for (const announcementThrough of ['', 'invalid', '2000-01-01']) {
+        expect(renderEditionHtml(ed, { market: { ...market, announcementThrough } })).toBe(original);
+      }
+    });
   }
 
   it.each([0, 1, 2, 3])('keeps %i story briefs and fills only vacant Town Bulletin columns with events', count => {

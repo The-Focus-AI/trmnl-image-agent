@@ -1,12 +1,29 @@
 import { runInNewContext } from 'node:vm';
 import { afterEach, expect, it, vi } from 'vitest';
 import { marketDefaults } from '../market-content.js';
+import { bannerTimer } from '../render/banner.js';
 import { marketHome, marketPages, renderMarketPage } from '../render/market.js';
 
 const notice = { ...marketDefaults, announcement: 'Closing at 3 <today>', announcementThrough: '2027-03-14' };
 const midnight = Date.parse('2027-03-15T04:00:00Z'); // Cornwall's first midnight after springing forward.
 
 afterEach(() => vi.useRealTimers());
+
+it('removes the display strip and refits the poster when an open simulator reaches midnight', () => {
+  vi.useFakeTimers().setSystemTime(midnight - 1000);
+  const fitCopy = vi.fn();
+  const ribbon = { isConnected: true, remove: vi.fn(() => { ribbon.isConnected = false; }) };
+  const querySelector = (selector: string) => selector === '.market-notice' ? ribbon : null;
+  runInNewContext(bannerTimer(midnight, 'display').slice('<script>'.length, -'</script>'.length), {
+    document: { querySelector, addEventListener() {} }, window: { addEventListener() {} },
+    Date, setTimeout, clearTimeout, fitCopy,
+  });
+  vi.advanceTimersByTime(999);
+  expect(ribbon.remove).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(ribbon.remove).toHaveBeenCalledOnce();
+  expect(fitCopy).toHaveBeenCalledOnce();
+});
 
 it('shows a notice on all Market pages only through its last local day', () => {
   vi.useFakeTimers().setSystemTime(midnight - 1);

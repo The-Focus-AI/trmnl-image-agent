@@ -1,4 +1,6 @@
 import { DISPATCH_NAME } from '../brand.js';
+import { activeBanner, type MarketBanner } from '../market-content.js';
+import { bannerTimer } from './banner.js';
 import { renderSVG } from 'uqr';
 import { CORNWALL_TZ, getCornwallClock } from '../seasonal.js';
 import { storyPath } from '../stories.js';
@@ -77,8 +79,7 @@ function renderSkyAndRiverPoster(ed: Edition): string {
   const { weather, weatherCallout } = ed;
   const outlook = [...new Set([weatherCallout.summaryLine, weatherCallout.lookaheadLine])];
 
-  return `<main class="screen card-sky">
-    ${renderTopBar(ed, false)}
+  return `${renderTopBar(ed, false)}
     <section class="conditions">
       ${renderWeatherGlyphSvg(weather.conditions, 74)}
       <div class="temperature">${weather.currentTempF}°</div>
@@ -98,8 +99,7 @@ function renderSkyAndRiverPoster(ed: Edition): string {
     </section>
     <footer class="outlook" data-fit>
       ${outlook.filter(Boolean).map((line) => `<p>${escapeHtml(line)}</p>`).join('')}
-    </footer>
-  </main>`;
+    </footer>`;
 }
 
 // Keep the original story indices. Calendar listings are display-only and
@@ -148,8 +148,7 @@ function bulletinItems(ed: Edition, slotStart: string) {
 
 function renderTownBulletinPoster(ed: Edition, slotStart: string) {
   const items = bulletinItems(ed, slotStart);
-  return `<main class="screen card-town">
-    ${renderTopBar(ed)}
+  return `${renderTopBar(ed)}
     <section class="town-lead with-scan">
       <div class="lead-copy" data-fit>
         <div class="story-meta">
@@ -169,13 +168,11 @@ function renderTownBulletinPoster(ed: Edition, slotStart: string) {
         <h2>${headline(d.headline, d.path)}</h2>
         <p>${escapeHtml(d.body)}</p>
       </article>`).join('')}
-    </section>` : ''}
-  </main>`;
+    </section>` : ''}`;
 }
 
 function renderEventsPoster(ed: Edition): string {
-  return `<main class="screen card-events">
-    ${renderTopBar(ed)}
+  return `${renderTopBar(ed)}
     <div class="calendar-heading">
       <h1>COMING UP IN CORNWALL</h1>
       <span>TOWN &amp; CHRONICLE CALENDAR</span>
@@ -191,13 +188,11 @@ function renderEventsPoster(ed: Edition): string {
         </article>`).join('')}
       </div>
       ${scanLink(CALENDAR, 'Calendar')}
-    </section>
-  </main>`;
+    </section>`;
 }
 
 function renderAlmanacPoster(ed: Edition): string {
-  return `<main class="screen card-almanac">
-    ${renderTopBar(ed)}
+  return `${renderTopBar(ed)}
     <section class="celestial">
       ${renderMoonMedallionSvg(ed.almanac.moonPhaseFraction, 116)}
       <div>
@@ -230,16 +225,14 @@ function renderAlmanacPoster(ed: Edition): string {
         <h2>${headline(ed.almanacFeature.title, CALENDAR)}</h2>
         <p>${escapeHtml(ed.almanacFeature.note)}</p>
       </article>
-    </section>
-  </main>`;
+    </section>`;
 }
 
 function renderSpecialPoster(ed: Edition): string {
   const { leadStory, weather, river } = ed;
   const banner = ed.alertBanner || `${leadStory.kicker} • SPECIAL DISPATCH`;
 
-  return `<main class="screen card-poster">
-    <div class="hazard-stripe"></div>
+  return `<div class="hazard-stripe"></div>
     <header class="top-bar">
       ${MASTHEAD}
       <div class="top-date">${escapeHtml(ed.dateLabel)} &bull; ${escapeHtml(ed.editionLabel)}</div>
@@ -269,8 +262,7 @@ function renderSpecialPoster(ed: Edition): string {
           : `HOUSATONIC<strong>${river.dischargeCfs.toLocaleString('en-US')} CFS</strong>`}
       </div>
     </footer>
-    <div class="hazard-stripe"></div>
-  </main>`;
+    <div class="hazard-stripe"></div>`;
 }
 
 const ARCHETYPE_LABELS: Record<ArchetypeId, string> = {
@@ -351,6 +343,16 @@ const FIT_COPY = `<script>
   }
 
   function fitCopy() {
+    const notice = document.querySelector('.market-notice span');
+    if (notice) {
+      // Use complete wording or point to the full notice. Never cut off a
+      // closing time, date or exception to make a message fit.
+      notice.textContent = notice.parentElement.title;
+      if (!fitBlock(notice, 14)) {
+        notice.textContent = 'Read today’s notice at cornwallmarket.com';
+        notice.style.removeProperty('font-size');
+      }
+    }
     const extra = document.querySelector('[data-extra]');
     if (extra) extra.hidden = false;
     const blocks = document.querySelectorAll('[data-fit]');
@@ -370,28 +372,36 @@ const FIT_COPY = `<script>
 
 export function renderEditionHtml(
   edition: Edition,
-  options?: { previewFrame?: boolean; einkSim?: boolean; slotStart?: string },
+  options?: { previewFrame?: boolean; einkSim?: boolean; slotStart?: string; market?: MarketBanner },
 ): string {
   const previewFrame = Boolean(options?.previewFrame);
   const einkSim = options?.einkSim ?? true;
 
+  const banner = activeBanner(options?.market);
+  const text = banner ? escapeHtml(banner.text.replace(/\s+/g, ' ').trim()) : '';
+  const notice = banner
+    ? `<a class="market-notice" href="/" title="${text}"><strong>At the Market</strong><span>${text}</span></a>`
+    : '';
+  const screen = (card: string, content: string) =>
+    `<main class="screen card-${card}">${content}${notice}</main>`;
+
   let screenMarkup: string;
   switch (edition.archetype) {
     case 'dispatch':
-      screenMarkup = renderSkyAndRiverPoster(edition);
+      screenMarkup = screen('sky', renderSkyAndRiverPoster(edition));
       break;
     case 'handbill':
-      screenMarkup = renderEventsPoster(edition);
+      screenMarkup = screen('events', renderEventsPoster(edition));
       break;
     case 'almanac':
-      screenMarkup = renderAlmanacPoster(edition);
+      screenMarkup = screen('almanac', renderAlmanacPoster(edition));
       break;
     case 'poster':
-      screenMarkup = renderSpecialPoster(edition);
+      screenMarkup = screen('poster', renderSpecialPoster(edition));
       break;
     case 'broadsheet':
     default:
-      screenMarkup = renderTownBulletinPoster(edition, options?.slotStart ?? edition.generatedAt);
+      screenMarkup = screen('town', renderTownBulletinPoster(edition, options?.slotStart ?? edition.generatedAt));
       break;
   }
 
@@ -446,6 +456,7 @@ export function renderEditionHtml(
 <body class="${bodyClasses}" data-archetype="${escapeHtml(edition.archetype)}" data-daypart="${escapeHtml(edition.daypart)}">
   ${bodyContent}
   ${FIT_COPY}
+  ${banner ? bannerTimer(banner.expires, 'display') : ''}
 </body>
 </html>`;
 }

@@ -34,6 +34,14 @@ export function bannerExpiresAt(through: string): number {
   return noon.getTime() + ((24 - hour) * 60 - minute) * 60_000;
 }
 
+export type MarketBanner = Pick<MarketContent, 'announcement' | 'announcementThrough'>;
+
+export function activeBanner(data?: MarketBanner) {
+  if (!data?.announcement.trim()) return;
+  const expires = bannerExpiresAt(data.announcementThrough);
+  if (expires > Date.now()) return { text: data.announcement, expires };
+}
+
 export function validMarketValue(key: string, value: unknown): value is string {
   if (!Object.hasOwn(copyDefaults, key) || typeof value !== 'string') return false;
   if (/[^\S\n]{12}|[\u0000-\u0009\u000b-\u001f\u007f]/.test(value)) return false;
@@ -64,10 +72,10 @@ export async function readMarket(file = marketFile()): Promise<MarketContent> {
     }
   }
   // Old, malformed or expired notices must never be revived by another edit.
-  if (result.announcement && bannerExpiresAt(overrides.announcementThrough) > Date.now()) {
-    result.announcementThrough = overrides.announcementThrough;
-  } else {
+  result.announcementThrough = overrides.announcementThrough;
+  if (!activeBanner(result)) {
     result.announcement = '';
+    result.announcementThrough = '';
   }
   return result;
 }

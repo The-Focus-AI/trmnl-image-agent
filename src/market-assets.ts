@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
 import { readMarket } from './market-content.js';
 import { isMarketPage, marketSitemap, renderMarketPage } from './render/market.js';
+import { MAILING_LIST_PATH } from './render/navigation.js';
 import { escapeHtml } from './render/svg.js';
 
 // Only these files are shared by the Market reader and the Habitat preview.
@@ -25,16 +26,19 @@ function assetPath(path: string) {
   return path === '/catering' || path === '/catering/' ? '/market/catering.html' : path;
 }
 
-// Keep cart sessions, product QR codes and payments with the existing store.
+// Signup happens on Squarespace. Never forward visitor-supplied email addresses
+// or redirect parameters to the form. Keep the existing store queries intact.
 const storePath = /^\/(?:cart|store(?:\/p\/[\w-]+)?)\/?$/;
+const isSignup = (path: string) => path === MAILING_LIST_PATH || path === MAILING_LIST_PATH + '/';
 
 export function isMarketAsset(path: string): boolean {
-  return storePath.test(path) || assets.has(assetPath(path)) || path === '/sitemap.xml' || isMarketPage(path);
+  return isSignup(path) || storePath.test(path) || assets.has(assetPath(path)) || path === '/sitemap.xml' || isMarketPage(path);
 }
 
 export async function serveMarketAsset(path: string, res: ServerResponse, search = ''): Promise<boolean> {
-  if (storePath.test(path)) {
-    const location = 'https://cuboid-algae-fadn.squarespace.com' + path.replace(/\/$/, '') + search;
+  if (isSignup(path) || storePath.test(path)) {
+    const destination = isSignup(path) ? MAILING_LIST_PATH : path.replace(/\/$/, '') + search;
+    const location = 'https://cuboid-algae-fadn.squarespace.com' + destination;
     res.writeHead(307, { Location: location, 'Cache-Control': 'private, no-store' });
     res.end();
     return true;

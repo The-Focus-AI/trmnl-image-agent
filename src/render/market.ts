@@ -1,10 +1,11 @@
-import { bannerExpiresAt, marketDefaults, type MarketContent } from '../market-content.js';
+import { activeBanner, marketDefaults, type MarketContent } from '../market-content.js';
+import { bannerTimer } from './banner.js';
 import { defaultMenu, menuPage, orderUrl } from './market-menus.js';
 import { musicBowlPage } from './market-shop.js';
 import { DISPATCH_NAME } from '../brand.js';
 import { storyPath } from '../stories.js';
 import type { Edition } from '../types.js';
-import { PREVIEW_PATH } from './navigation.js';
+import { MAILING_LIST_PATH, PREVIEW_PATH } from './navigation.js';
 import { escapeHtml } from './svg.js';
 
 // Keep pre-migration poster bookmarks working without treating campaign links as previews.
@@ -15,7 +16,6 @@ export function hasDisplayParams(params: URLSearchParams): boolean {
 const directions = 'https://www.google.com/maps/search/?api=1&amp;query=25+Kent+Rd+S+Cornwall+Bridge+CT+06754';
 const instagram = 'https://www.instagram.com/cornwallmarket/';
 const mail = 'mailto:info@cornwallmarket.com';
-const mailingList = mail + '?subject=Please%20add%20me%20to%20the%20Cornwall%20Market%20mailing%20list';
 const marketLinks = `
   <a class="blue" href="${orderUrl}">Order ahead</a>
   <a href="/catering">Catering</a>
@@ -67,29 +67,12 @@ const lines = (text: string) => escapeHtml(text).replaceAll('\n', '<br>');
 function marketRibbon(data: MarketContent) {
   const hours = data.hours === marketDefaults.hours ? 'Open 7 days a week' : '<a href="#contact">See hours ↓</a>';
   const normal = `<div class="ribbon">Cornwall Market · Cornwall, Connecticut <span>·</span> ${hours}</div>`;
-  const expires = data.announcement && bannerExpiresAt(data.announcementThrough);
-  if (!expires || expires <= Date.now()) return normal;
+  const banner = activeBanner(data);
+  if (!banner) return normal;
 
-  // Recheck the absolute deadline when a tab resumes. Browser timers can
-  // be suspended in the background and have a signed 32-bit delay limit.
-  return `<div class="ribbon">${lines(data.announcement)}</div>
+  return `<div class="ribbon">${lines(banner.text)}</div>
   <template id="normal-ribbon">${normal}</template>
-  <script>
-  (() => {
-    const ribbon = document.querySelector('.ribbon');
-    let timer;
-    function check() {
-      clearTimeout(timer);
-      if (!ribbon.isConnected) return;
-      const remaining = ${expires} - Date.now();
-      if (remaining <= 0) ribbon.replaceWith(document.getElementById('normal-ribbon').content);
-      else timer = setTimeout(check, Math.min(remaining, 2147483647));
-    }
-    window.addEventListener('pageshow', check);
-    document.addEventListener('visibilitychange', check);
-    check();
-  })();
-  </script>`;
+  ${bannerTimer(banner.expires, 'site')}`;
 }
 
 function marketLayout(data: MarketContent, title: string, content: string, style?: 'menus' | 'shop' | 'contact') {
@@ -116,7 +99,7 @@ function marketLayout(data: MarketContent, title: string, content: string, style
     </address>
     <div class="offerings">
       <p>${lines(data.offerings)}</p>
-      <a class="mail" href="${mailingList}" aria-label="Request to join the mailing list by email">Join mailing list <span aria-hidden="true">›</span></a>
+      <a class="mail" href="${MAILING_LIST_PATH}">Join the mailing list <span aria-hidden="true">›</span></a>
     </div>
     <nav aria-label="Main navigation">
       ${marketLinks}
@@ -145,7 +128,7 @@ function marketLayout(data: MarketContent, title: string, content: string, style
       <a href="/lunch">Breakfast &amp; lunch</a>
       <a href="/cart">Cart</a>
       <a href="${instagram}">Instagram</a>
-      <a href="${mailingList}">Join mailing list by email</a>
+      <a href="${MAILING_LIST_PATH}">Join the mailing list</a>
     </nav>
     <div class="fine">© Cornwall Market</div>
   </footer>

@@ -3,3 +3,4 @@
 export const DISPLAY_PATH = '/dispatch';
 export const PREVIEW_PATH = `${DISPLAY_PATH}?frame=1`;
 export const PUBLIC_ORIGIN = 'https://cornwallmarket.com';
+export const MAILING_LIST_PATH = '/mailing-list';

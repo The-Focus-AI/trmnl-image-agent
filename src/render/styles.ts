@@ -255,7 +255,7 @@ export const DISPATCH_STYLES = `
   .bulletins article.bulletin-event { font-size: 20px; gap: 8px; }
   .bulletin-event .tag-inv { font-size: 16px; }
   .bulletin-event p { font-family: var(--font-sans); font-weight: 600; }
-  .town-lead:last-child { border-bottom: none; }
+  .town-lead:last-of-type { border-bottom: none; }
 
   .bulletins article, .almanac-notes article {
     justify-content: flex-start;
@@ -353,6 +353,42 @@ export const DISPATCH_STYLES = `
   }
   .readings > div + div { border-left: 2px solid #000; padding-left: 12px; }
   .readings strong { display: block; font: 800 23px/1.2 var(--font-sans); }
+
+  /* Reclaim the outer margins for a two-line notice. The chart and QR
+     retain their native sizes, including on the 1-bit simulator. */
+  .screen:has(.market-notice):not(.card-poster) { padding-block: 9px 0; }
+  .screen:has(.market-notice) .top-bar { padding-bottom: 5px; }
+  .card-sky:has(.market-notice) .conditions { margin-top: 6px; }
+  .card-poster:has(.market-notice) .hazard-stripe { flex-basis: 8px; }
+  .card-poster:has(.market-notice) .readings { margin-bottom: 6px; }
+  .screen .market-notice {
+    flex: 0 0 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 5px -22px 0;
+    padding-inline: 22px;
+    gap: 14px;
+    background: #000;
+    color: #fff;
+  }
+  .market-notice strong {
+    flex: none;
+    padding-right: 14px;
+    border-right: 3px solid;
+    font: 800 14px/1.25 var(--font-sans);
+    text-transform: uppercase;
+    letter-spacing: .06em;
+  }
+  .market-notice span {
+    display: flex;
+    flex-direction: column;
+    justify-content: safe center;
+    height: 34px;
+    overflow: hidden;
+    font: 800 20px/1.1 var(--font-sans);
+    text-wrap: balance;
+  }
 `;
 
 // Injected only on /dispatch?frame=1. Do not apply notebook styling to the
