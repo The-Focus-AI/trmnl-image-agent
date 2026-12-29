@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { marketDefaults, marketFields, readMarket, validMarketValue } from '../src/market-content.ts';
+import { bannerExpiresAt, marketDefaults, marketFields, readMarket, validMarketValue } from '../src/market-content.ts';
+import { getCornwallClock } from '../src/seasonal.ts';
 import { parallelChatJson } from '../src/sources/parallel.ts';
 import { eventTime } from '../src/calendar/listings.ts';
 import { decide } from './editorial.mjs';
 import { marketEditorPage } from './market-editor-page.mjs';
-import { eventProposal } from './market-event.mjs';
+import { dateFromRequest, eventProposal } from './market-event.mjs';
 import { weeklyProposal } from './market-weekly.mjs';
 
 const sections = {
@@ -78,6 +79,28 @@ async function copyChanges(request, current) {
   return result?.changes;
 }
 
+// Suggest a last day from the actual notice. Ambiguous copy defaults to
+// tonight. An editor can always choose a different date in the preview.
+function bannerDay(text, clock) {
+  const end = text.split(/\b(?:through|thru|until)\b/i).at(-1);
+  const weekday = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday|this weekend)\b/i.exec(end);
+  const offset = daysAhead => new Date(Date.UTC(clock.year, clock.month - 1, clock.day + daysAhead)).toISOString().slice(0, 10);
+  if (/\btomorrow\b/i.test(end)) return offset(1);
+  if (/\b(today|tonight)\b/i.test(end)) return clock.dateIso;
+  if (end !== text || /\b\d{4}-\d{2}-\d{2}\b/.test(end)) {
+    try {
+      const date = dateFromRequest(end, clock);
+      return date >= clock.dateIso ? date : clock.dateIso;
+    } catch { /* A weekday or weekend has no explicit calendar date. */ }
+  }
+  if (weekday) {
+    const day = weekday[0].toLowerCase();
+    const target = day === 'this weekend' ? 0 : (days.findIndex(d => day.startsWith(d.toLowerCase())) + 1) % 7;
+    return offset((target - clock.weekday + 7) % 7);
+  }
+  return clock.dateIso;
+}
+
 async function siteProposal(file, request) {
   const original = await readMarket(file);
   const changes = await copyChanges(request, original);
@@ -88,17 +111,32 @@ async function siteProposal(file, request) {
     const { field, value } = change ?? {};
     if (!marketFields.includes(field) || fields.has(field) || !validMarketValue(field, value) || /[<>]/.test(value))
       throw new EditorError(invalid);
-    if (value.trim() === original[field]) continue;
+    if (value.trim() === original[field] && !(field === 'announcement' && original.announcement)) continue;
     fields.add(field);
     next[field] = value.trim();
   }
   if (!fields.size) throw new EditorError('No change found. ' + invalid);
+  let banner;
+  if (fields.has('announcement')) {
+    if (next.announcement) {
+      const clock = getCornwallClock();
+      banner = { today: clock.dateIso, through: original.announcement === next.announcement
+        ? original.announcementThrough : bannerDay(next.announcement, clock) };
+    } else {
+      next.announcementThrough = '';
+    }
+  }
   const describe = copy => [...fields].map(key => sections[key][0] + '\n' + (copy[key] || 'No notice')).join('\n\n');
   return {
-    before: describe(original), after: describe(next), path: sections[[...fields][0]][1],
-    async apply() {
+    before: describe(original), after: describe(next), path: sections[[...fields][0]][1], banner,
+    async apply(through = banner?.through) {
       if (JSON.stringify(original) !== JSON.stringify(await readMarket(file))) throw new EditorError(conflict);
+      if (banner) {
+        if (bannerExpiresAt(through) <= Date.now()) throw new EditorError('Choose today or a later date for the banner in Cornwall.');
+        next.announcementThrough = through;
+      }
       const overrides = Object.fromEntries(marketFields.filter(key => next[key] !== marketDefaults[key]).map(key => [key, next[key]]));
+      if (next.announcement) overrides.announcementThrough = next.announcementThrough;
       await mkdir(dirname(file), { recursive: true, mode: 0o755 });
       const tmp = file + '.next';
       await writeFile(tmp, JSON.stringify(overrides) + '\n', { flush: true, mode: 0o644 });
@@ -155,8 +193,8 @@ function identity(headers, managed) {
       typeof user === 'string' && user !== 'operator' && /^[a-zA-Z0-9_-]{1,128}$/.test(user)) return user;
 }
 
-// The browser receives a single-use handle. It cannot edit the proposal or
-// choose files, recipients or data to write when approving the preview.
+// The browser receives a single-use handle. Only a banner's last visible
+// day can be adjusted when approving the preview.
 export function createMarketEditor({ dir, managed, today, changed, readOnly }) {
   const pending = new Map();
   let writing = false;
@@ -183,10 +221,11 @@ export function createMarketEditor({ dir, managed, today, changed, readOnly }) {
         pending.delete(input.token);
         const { change } = entry;
         writing = true;
-        try { await change.apply(); } finally { writing = false; }
+        try { await change.apply(change.banner ? input.through : undefined); } finally { writing = false; }
         if (change.refresh) changed();
         const url = (managed && !change.draft ? 'https://cornwallmarket.com' : '') + change.path;
-        return send(200, { url, draft: !!change.draft, refresh: !!change.refresh });
+        return send(200, { url, draft: !!change.draft, refresh: !!change.refresh,
+          through: change.banner ? (input.through ?? change.banner.through) : undefined });
       }
       if (typeof input?.request !== 'string' || !input.request.trim() || input.request.length > 2000)
         return send(400, { error: 'Describe one change in 2,000 characters or fewer.' });
@@ -194,7 +233,7 @@ export function createMarketEditor({ dir, managed, today, changed, readOnly }) {
       const token = randomUUID();
       if (pending.size >= 100) pending.delete(pending.keys().next().value);
       pending.set(token, { owner, change, expires: Date.now() + 600000 });
-      return send(200, { token, before: change.before, after: change.after, draft: !!change.draft });
+      return send(200, { token, before: change.before, after: change.after, draft: !!change.draft, banner: change.banner });
     } catch (error) {
       if (error instanceof EditorError || /^(?:This event |Include one event |Give one |Choose a future |Use one complete |This week’s draft |That week has already )/.test(error.message))
         return send(422, { error: error.message });

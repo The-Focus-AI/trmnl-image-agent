@@ -224,11 +224,12 @@ it('serves native Market pages even without an edition', async () => {
 });
 
 it('reads published Market edits alongside the edition without exposing raw files or drafts', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2027-01-09T19:00:00Z'));
   const get = reader();
   const market = join(dir, 'market.json');
   await writeFile(file, JSON.stringify(publication));
   await writeFile(market, JSON.stringify({
-    announcement: 'Closed <today>', hours: 'Wednesday 8–3', offerings: 'Bread & coffee',
+    announcement: 'Closed <today>', announcementThrough: '2027-01-09', hours: 'Wednesday 8–3', offerings: 'Bread & coffee',
     pastries: 'Plum tart', breads: 'Seeded rye', breakfast: 'Baked eggs', lunch: 'Soup | Carrot & ginger',
     salads: 'Winter slaw', contactNote: 'Call for pickup', cateringNotice: 'Order by <Friday>',
     musicBowlNotice: 'Music & dancing', draft: 'PRIVATE_DRAFT',
@@ -248,6 +249,12 @@ it('reads published Market edits alongside the edition without exposing raw file
   }
   for (const path of ['/market.json', '/market/market.json', '/public/market.json', '/api/dispatch/market']) {
     expect((await get(path)).status, path).toBe(404);
+  }
+  vi.setSystemTime(new Date('2027-01-10T05:00:00Z'));
+  for (const path of ['/', '/menus', '/contact']) {
+    const page = await get(path);
+    expect(page.body).not.toContain('Closed &lt;today&gt;');
+    expect(page.body).toContain('See hours');
   }
   await writeFile(market, JSON.stringify({ pastries: 'Cherry tart' }));
   expect((await get('/pastries-1')).body).toContain('Cherry tart');

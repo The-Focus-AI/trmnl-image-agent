@@ -1,4 +1,4 @@
-import { marketDefaults, type MarketContent } from '../market-content.js';
+import { bannerExpiresAt, marketDefaults, type MarketContent } from '../market-content.js';
 import { defaultMenu, menuPage, orderUrl } from './market-menus.js';
 import { musicBowlPage } from './market-shop.js';
 import { DISPATCH_NAME } from '../brand.js';
@@ -64,6 +64,34 @@ export function marketHome(edition?: Edition, data = marketDefaults) {
 
 const lines = (text: string) => escapeHtml(text).replaceAll('\n', '<br>');
 
+function marketRibbon(data: MarketContent) {
+  const hours = data.hours === marketDefaults.hours ? 'Open 7 days a week' : '<a href="#contact">See hours ↓</a>';
+  const normal = `<div class="ribbon">Cornwall Market · Cornwall, Connecticut <span>·</span> ${hours}</div>`;
+  const expires = data.announcement && bannerExpiresAt(data.announcementThrough);
+  if (!expires || expires <= Date.now()) return normal;
+
+  // Recheck the absolute deadline when a tab resumes. Browser timers can
+  // be suspended in the background and have a signed 32-bit delay limit.
+  return `<div class="ribbon">${lines(data.announcement)}</div>
+  <template id="normal-ribbon">${normal}</template>
+  <script>
+  (() => {
+    const ribbon = document.querySelector('.ribbon');
+    let timer;
+    function check() {
+      clearTimeout(timer);
+      if (!ribbon.isConnected) return;
+      const remaining = ${expires} - Date.now();
+      if (remaining <= 0) ribbon.replaceWith(document.getElementById('normal-ribbon').content);
+      else timer = setTimeout(check, Math.min(remaining, 2147483647));
+    }
+    window.addEventListener('pageshow', check);
+    document.addEventListener('visibilitychange', check);
+    check();
+  })();
+  </script>`;
+}
+
 function marketLayout(data: MarketContent, title: string, content: string, style?: 'menus' | 'shop' | 'contact') {
   const logo = style ? 'div' : 'h1';
   return `<!doctype html>
@@ -78,8 +106,7 @@ function marketLayout(data: MarketContent, title: string, content: string, style
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;800;900&amp;display=swap">
 </head>
 <body>
-  <div class="ribbon">${data.announcement ? lines(data.announcement) : 'Cornwall Market · Cornwall, Connecticut <span>·</span> ' +
-    (data.hours === marketDefaults.hours ? 'Open 7 days a week' : '<a href="#contact">See hours ↓</a>')}</div>
+  ${marketRibbon(data)}
   <header>
     <${logo} class="brand"><a href="/" aria-label="Cornwall Market home"><img src="/market/logo.png" alt="Cornwall Market" width="682" height="257"></a></${logo}>
     <address>

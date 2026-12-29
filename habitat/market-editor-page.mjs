@@ -20,6 +20,9 @@ textarea{display:block;width:100%;min-height:9rem;resize:vertical;margin:.6rem 0
 button{cursor:pointer;background:#204e3e;color:white;font-weight:600;border:0}
 button:disabled{opacity:.6;cursor:wait}
 #adjust{background:none;color:#204e3e;text-decoration:underline}
+#timing{margin:1.3rem 0 1.5rem}
+#through{display:block;background:white;color:inherit;max-width:100%;border:1px solid #76796d;border-radius:.4rem;font:inherit;padding:.45rem .65rem;margin:.4rem 0}
+#deadline,#ends{color:#315344;font-size:1rem}
 pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:.7rem 0 1rem;padding:1.1rem;background:white;border-left:3px solid #204e3e}
 summary{cursor:pointer;color:#315344}
 #status{color:#873515}
@@ -43,10 +46,16 @@ summary{cursor:pointer;color:#315344}
 <h2 tabindex="-1" id="heading">Review your change</h2>
 <details><summary>Show what’s there now</summary><pre id="before"></pre></details>
 <pre id="after"></pre>
+<div id="timing" hidden>
+  <label for="through">Last day to show this banner</label>
+  <input type="date" id="through" required aria-describedby="deadline">
+  <div id="deadline" aria-live="polite"></div>
+</div>
 <button id="confirm">Publish change</button><button id="adjust">Edit request</button>
 </section>
 <section id="saved" hidden>
 <h2 id="result" tabindex="-1"></h2>
+<p id="ends" hidden></p>
 <p><a id="view"></a></p>
 <p id="delivery" hidden>In Weekly email, choose Plain text and Copy text. Paste it into Squarespace Email Campaigns and send a test before sending to the list.</p>
 <button id="again">Make another change</button>
@@ -66,6 +75,16 @@ summary{cursor:pointer;color:#315344}
 </main><script>
 const byId=id=>document.getElementById(id);
 const request=byId('request');
+const through=byId('through');
+function endTime(day){
+  const next=new Date(day+'T12:00:00Z');
+  next.setUTCDate(next.getUTCDate()+1);
+  return 'The banner comes down at 12:00 am on '+next.toLocaleDateString('en-US',
+    {timeZone:'UTC',weekday:'long',month:'long',day:'numeric',year:'numeric'})+' (Cornwall time).';
+}
+through.oninput=()=>{
+  byId('deadline').textContent=through.validity.valid ? endTime(through.value) : 'Choose today or a later date.';
+};
 const prefill=new URLSearchParams(location.hash.slice(1)).get('request');
 if(prefill){
   history.replaceState(null,'',location.pathname);
@@ -81,7 +100,7 @@ function show(panel,focus){
 async function submit(body){
   const saving=!!body.token;
   byId('status').textContent=saving?'Saving…':'Preparing your preview…';
-  document.querySelectorAll('button,textarea').forEach(x=>x.disabled=true);
+  document.querySelectorAll('button,textarea,input').forEach(x=>x.disabled=true);
   try{
     const res=await fetch('/api/market-editor',{method:'POST',headers:{'Content-Type':'application/json','x-dispatch-local':'1'},body:JSON.stringify(body)});
     if(!res.headers.get('Content-Type')?.includes('application/json'))throw new Error('Please sign in again.');
@@ -91,11 +110,19 @@ async function submit(body){
       token=data.token;
       byId('before').textContent=data.before;
       byId('after').textContent=data.after;
+      byId('timing').hidden=!data.banner;
+      if(data.banner){
+        through.min=data.banner.today;
+        through.value=data.banner.through;
+        byId('deadline').textContent=endTime(through.value);
+      }
       byId('confirm').textContent=data.draft?'Save draft':'Publish change';
       document.querySelector('details').open=false;
       show('review','heading');
     }else{
       byId('result').textContent=data.draft?'Draft saved. No email sent.':data.refresh?'Saved. The Dispatch will update shortly.':'Change published.';
+      byId('ends').hidden=!data.through;
+      if(data.through)byId('ends').textContent=endTime(data.through);
       byId('view').href=data.url;
       byId('view').textContent=data.draft?'Open Weekly email':'View the page';
       byId('delivery').hidden=!data.draft;
@@ -105,11 +132,14 @@ async function submit(body){
     if(saving)show('edit','request');
     byId('status').textContent=err.message;
   }finally{
-    document.querySelectorAll('button,textarea').forEach(x=>x.disabled=false);
+    document.querySelectorAll('button,textarea,input').forEach(x=>x.disabled=false);
   }
 }
 byId('edit').onsubmit=e=>{e.preventDefault();submit({request:request.value})};
-byId('confirm').onclick=()=>submit({token});
+byId('confirm').onclick=()=>{
+  if(byId('timing').hidden)return submit({token});
+  if(through.reportValidity())submit({token,through:through.value});
+};
 byId('adjust').onclick=()=>show('edit','request');
 byId('again').onclick=()=>{request.value='';show('edit','request')};
 document.querySelectorAll('#examples button').forEach(btn=>btn.onclick=()=>{

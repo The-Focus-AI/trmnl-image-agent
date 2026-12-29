@@ -21,7 +21,7 @@ let saving = false;
 
 // Derive the date from the editor's words independently of the model. A
 // month and day without a year refer to their next occurrence in Cornwall.
-function dateFromRequest(request, clock) {
+export function dateFromRequest(request, clock) {
   const dates = [...request.matchAll(calendarDates)];
   if (dates.length !== 1) throw new Error(dateHint);
   const [[literal, month, day, year]] = dates;

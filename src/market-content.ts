@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { defaultMenu } from './render/market-menus.js';
+import { getCornwallClock } from './seasonal.js';
 
 // Only these plain-text fields cross from the authenticated editor to the
 // read-only public site. Keep approvals, prompts and draft text private.
-export const marketDefaults = {
+const copyDefaults = {
   announcement: '',
   hours: 'Open 7 days a week\nMon – Fri 7 am – 5 pm\nSat 8 am – 6 pm\nSun 8 am – 4 pm',
   offerings: 'Breakfast\nLunch\nPastries & Bread',
@@ -17,12 +18,24 @@ export const marketDefaults = {
   musicBowlNotice: '',
   contactNote: '',
 };
+// The model can revise copy, but only the editor can choose the last day.
+export const marketDefaults = { ...copyDefaults, announcementThrough: '' };
 export type MarketContent = typeof marketDefaults;
-export type MarketField = keyof MarketContent;
-export const marketFields = Object.keys(marketDefaults) as MarketField[];
+export type MarketField = keyof typeof copyDefaults;
+export const marketFields = Object.keys(copyDefaults) as MarketField[];
+
+// Midnight after the last visible day in Connecticut. At noon UTC that day's
+// daylight-saving transition, if any, is over. Never add 24h to local midnight.
+export function bannerExpiresAt(through: string): number {
+  if (typeof through !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(through)) return 0;
+  const noon = new Date(through + 'T12:00:00Z');
+  if (!Number.isFinite(noon.getTime()) || noon.toISOString().slice(0, 10) !== through) return 0;
+  const { hour, minute } = getCornwallClock(noon);
+  return noon.getTime() + ((24 - hour) * 60 - minute) * 60_000;
+}
 
 export function validMarketValue(key: string, value: unknown): value is string {
-  if (!Object.hasOwn(marketDefaults, key) || typeof value !== 'string') return false;
+  if (!Object.hasOwn(copyDefaults, key) || typeof value !== 'string') return false;
   if (/[^\S\n]{12}|[\u0000-\u0009\u000b-\u001f\u007f]/.test(value)) return false;
   if (key === 'hours' || key === 'offerings') return !!value.trim() && value.length <= 360;
   if (Object.hasOwn(defaultMenu, key)) return value.length <= 4000 && value.split('\n').every(line => line.length <= 360);
@@ -49,6 +62,12 @@ export async function readMarket(file = marketFile()): Promise<MarketContent> {
       if (!validMarketValue(key, overrides[key])) throw new Error('Invalid Market content');
       result[key] = overrides[key];
     }
+  }
+  // Old, malformed or expired notices must never be revived by another edit.
+  if (result.announcement && bannerExpiresAt(overrides.announcementThrough) > Date.now()) {
+    result.announcementThrough = overrides.announcementThrough;
+  } else {
+    result.announcement = '';
   }
   return result;
 }

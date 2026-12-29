@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { marketDefaults, readMarket } from '../src/market-content.ts';
+import { bannerExpiresAt, marketDefaults, readMarket } from '../src/market-content.ts';
 import { marketHome, renderMarketPage } from '../src/render/market.ts';
 import { configureHabitatTransport } from '../src/sources/parallel.ts';
 import { createMarketEditor } from './market-editor.mjs';
@@ -26,6 +26,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   configureHabitatTransport();
   vi.restoreAllMocks();
   await rm(dir, { recursive: true, force: true });
@@ -53,7 +54,8 @@ it('keeps previews private, accepts only the approved text once and rejects stal
   expect((await call({ token: preview.token }, { 'x-gaia-user-id': 'two' })).code).toBe(409);
   expect(await readMarket(file)).toEqual(marketDefaults);
   expect((await call({ token: preview.token, value: 'Tampered' })).url).toBe('https://cornwallmarket.com/');
-  expect(JSON.parse(await readFile(file,'utf8'))).toEqual({ announcement: 'Closing at 3 pm this Friday.' });
+  expect(JSON.parse(await readFile(file,'utf8'))).toEqual({ announcement: 'Closing at 3 pm this Friday.',
+    announcementThrough: preview.banner.through });
   expect((await call({ token: preview.token })).code).toBe(409);
   expect((await call({ token: other.token })).code).toBe(422);
   const clear = await call({ request: 'Clear the banner.' });
@@ -134,4 +136,51 @@ it('passes a shell request into the editor without a model call, saving only aft
   expect((await call({ token: preview.token })).code).toBe(200);
   expect((await readMarket(file)).announcement).toBe('Fresh rolls (today) & coffee!');
   expect(provider).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['Hot cider at the counter.', '2026-12-28'],
+  ['Closing at 3 today.', '2026-12-28'],
+  ['Closing early tomorrow.', '2026-12-29'],
+  ['Closing at 3 pm this Friday.', '2027-01-01'],
+  ['Fresh apple pies this weekend.', '2027-01-03'],
+  ['Closed for vacation through January 8.', '2027-01-08'],
+])('uses a finite, previewed Cornwall date for “%s”', async (message, through) => {
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2026-12-29T03:00:00Z'));
+  const preview = await call({ request: 'Set the banner to “' + message + '”' });
+  expect(preview.banner).toEqual({ today: '2026-12-28', through });
+  const saved = await call({ token: preview.token });
+  expect(saved.through).toBe(through);
+  expect((await readMarket(file)).announcementThrough).toBe(through);
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it('preserves the chosen last day during other edits and expires across the fall clock change', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2027-11-06T12:00:00Z'));
+  const { token } = await call({ request: 'Set the banner to “Cider donuts”' });
+  expect((await call({ token, through: '2027-11-07' })).through).toBe('2027-11-07');
+  const menu = await call({ request: 'Add apple turnovers to pastries.' });
+  expect(menu.banner).toBeUndefined();
+  await call({ token: menu.token, through: '2027-11-12' });
+  vi.setSystemTime(new Date('2027-11-08T04:59:59.999Z'));
+  expect((await readMarket(file)).announcement).toBe('Cider donuts');
+  vi.setSystemTime(new Date('2027-11-08T05:00:00Z'));
+  expect(await readMarket(file)).toMatchObject({ announcement: '', announcementThrough: '', pastries: expect.stringContaining('Apple turnovers') });
+  expect(bannerExpiresAt('2027-03-13')).toBe(Date.parse('2027-03-14T05:00:00Z'));
+  expect(bannerExpiresAt('2027-11-06')).toBe(Date.parse('2027-11-07T04:00:00Z'));
+});
+
+it('applies the timeout to model suggestions and rejects past, invalid and missing deadlines', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2027-01-02T04:59:00Z'));
+  modelResponse = { changes: [{ field: 'announcement', value: 'New soup!' }] };
+  const request = 'Put a note about our soup on the homepage.';
+  for (const through of ['2026-12-31', '2027-02-30', 'never', '', null, 55]) {
+    const { token } = await call({ request });
+    expect((await call({ token, through })).code).toBe(422);
+  }
+  const proposal = await call({ request });
+  expect(proposal.banner.through).toBe('2027-01-01');
+  vi.setSystemTime(new Date('2027-01-02T05:00:00Z'));
+  expect((await call({ token: proposal.token })).code).toBe(422);
+  expect(await readMarket(file)).toEqual(marketDefaults);
 });
