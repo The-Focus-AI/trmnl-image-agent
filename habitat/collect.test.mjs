@@ -11,6 +11,9 @@ const feeds = createDefaultFollowedFeeds();
 const profiles = feeds.filter(feed => feed.type === 'instagram');
 const town = feeds.find(feed => feed.id === 'feed-web-cornwall-gov');
 const library = feeds.find(feed => feed.id === 'feed-web-cornwall-library');
+const websites = count => Array.from({ length: count }, (_, i) => ({
+  ...town, id: 'site-' + i, url: 'https://site-' + i + '.example.org/',
+}));
 
 describe('Dispatch Habitat source collection', () => {
   it('prioritizes the town and library, deduplicates URLs and keeps IDs stable until copy changes', async () => {
@@ -25,7 +28,7 @@ describe('Dispatch Habitat source collection', () => {
           { url: 'https://user@cornwalllibrary.org/', excerpts: ['Unexpected URL'] },
         ],
     }));
-    const run = () => collect({ feeds: [...feeds].reverse(), proxyFetch });
+    const run = () => collect({ feeds: [...feeds].reverse(), proxyFetch, websiteLimit: 6 });
     const first = await run();
     expect(first.observations).toHaveLength(2);
     expect(first.checks).toHaveLength(6);
@@ -42,14 +45,69 @@ describe('Dispatch Habitat source collection', () => {
     expect((await run()).observations.map(item => item.id)).not.toContain(original.id);
   });
 
-  it('caps a full pass at two extract batches and one search', async () => {
-    const proxyFetch = vi.fn(async () => Response.json({ results: [] }));
-    const pass = await collect({ feeds, proxyFetch, websiteLimit: 100 });
-    expect(proxyFetch).toHaveBeenCalledTimes(3);
-    const batches = proxyFetch.mock.calls.filter(([url]) => url.endsWith('/extract'));
-    expect(batches.map(([, init]) => JSON.parse(init.body).urls.length)).toEqual([8, 7]);
-    expect(pass.checks).toHaveLength(15);
-    expect(pass.checks.every(check => check.status === 'empty')).toBe(true);
+  it('checks every enabled site with bounded requests, even if an earlier group fails', async () => {
+    const sites = websites(35);
+    sites[34].policy = 'monitor';
+    let inFlight = 0, peak = 0;
+    const extracts = [], searches = [];
+    const proxyFetch = async (url, init) => {
+      peak = Math.max(peak, ++inFlight);
+      await Promise.resolve();
+      inFlight--;
+      const { urls, advanced_settings } = JSON.parse(init.body);
+      if (url.endsWith('/search')) {
+        searches.push(advanced_settings.source_policy.include_domains);
+        return Response.json({ results: [] });
+      }
+      extracts.push(urls);
+      if (urls.includes(sites[0].url)) return new Response(null, { status: 503 });
+      return Response.json({ results: urls.map(url => ({ url, excerpts: ['Open house'] })) });
+    };
+    const pass = await collect({ feeds: [...sites, { ...library, enabled: false }], proxyFetch });
+    expect(peak).toBe(3);
+    expect(extracts.map(batch => batch.length)).toEqual([8, 8, 8, 8, 3]);
+    expect(extracts.flat()).toEqual(sites.map(site => site.url));
+    expect(searches.map(batch => batch.length)).toEqual([16, 16, 3]);
+    expect(searches.flat()).toEqual(sites.map(site => new URL(site.url).hostname));
+    expect(pass.checks.map(row => row.sourceId)).toEqual(sites.map(site => site.id));
+    expect(pass.checks.slice(0, 8).every(row => row.status === 'error')).toBe(true);
+    expect(pass.observations.map(row => row.sourceId)).toEqual(sites.slice(8).map(site => site.id));
+  });
+
+  it('keeps departments on one domain separate across groups and respects an explicit limit', async () => {
+    const sites = websites(18);
+    sites[0].url = 'https://www.cornwall.example.org/';
+    sites[1].url = 'https://cornwall.example.org/parks/';
+    sites[16].url = 'https://cornwall.example.org/parks/swimming';
+    const proxyFetch = vi.fn(async url => Response.json(url.endsWith('/search') ? {
+      results: [
+        { url: 'https://cornwall.example.org/parkside', excerpts: ['Town'] },
+        { url: 'https://cornwall.example.org/parks/hikes', excerpts: ['Hikes'] },
+        { url: 'https://www.cornwall.example.org/parks/swimming/lessons', excerpts: ['Lessons'] },
+      ],
+    } : { results: [], failed_results: [{ url: sites[1].url }] }));
+    const pass = await collect({ feeds: sites, proxyFetch, websiteLimit: 17 });
+    expect(pass.checks).toHaveLength(17);
+    expect(pass.observations.map(row => [row.sourceId, row.text])).toEqual([
+      ['site-0', 'Town'], ['site-1', 'Hikes'], ['site-16', 'Lessons'],
+    ]);
+    expect(pass.checks.filter(row => row.detail).map(row => row.sourceId)).toEqual(['site-1']);
+    const firstSearch = JSON.parse(proxyFetch.mock.calls[0][1].body);
+    expect(firstSearch.advanced_settings.source_policy.include_domains).toHaveLength(15);
+    proxyFetch.mockClear();
+    await collect({ feeds: sites, proxyFetch, websiteLimit: 0 });
+    expect(proxyFetch).not.toHaveBeenCalled();
+  });
+
+  it('never credits disabled or monitored department pages to an enabled parent', async () => {
+    const parks = { ...town, id: 'parks', url: town.url + 'parks/', policy: 'monitor' };
+    const pool = { ...town, id: 'pool', url: parks.url + 'pool/', enabled: false };
+    const proxyFetch = vi.fn(async () => Response.json({ results: [town, parks, pool].map(feed =>
+      ({ url: feed.url + 'hours', excerpts: ['Weekend schedule'] })) }));
+    const pass = await collect({ feeds: [town, parks, pool], proxyFetch });
+    expect(pass.observations.map(row => [row.sourceId, row.url])).toEqual([
+      [town.id, town.url + 'hours'], [parks.id, parks.url + 'hours'],
+    ]);
   });
 
   it('preserves successful pages while reporting per-feed failures without vendor errors', async () => {

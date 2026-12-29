@@ -44,8 +44,13 @@ for (const [asset, type] of [['logo.png','image/png'], ['map-preview.jpg','image
 }
 const shell = await get('/shell/');
 assert(shell.headers.get('content-type').includes('text/html'));
+const { cards } = await (await get('/api/shell-home')).json();
+assert.equal(cards[0].href, '/api/market-editor');
+assert.equal(cards[1].title, 'View website');
+assert.equal(cards[1].href, '/', 'Local shell must link to the local Market homepage');
 const editor = await (await get('/api/market-editor')).text();
 assert(editor.includes('Edit website') && editor.includes('Preview change'));
+assert(editor.includes('href="/" target="_blank" rel="noopener noreferrer">View website'));
 const { authProxy, capabilities } = await (await get('/api/introspect')).json();
 assert(capabilities.plugins.includes('dispatch'));
 const status = await (await get('/api/dispatch/status')).json();

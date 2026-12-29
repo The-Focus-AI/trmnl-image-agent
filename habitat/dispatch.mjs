@@ -233,7 +233,7 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
           new Set(handles.map(f => f.url)).size !== requestedUrls.length)) throw new Error('Instagram registry changed');
       if (social && !handles.length) throw new Error('No enabled Instagram feeds');
       if (social) status = { phase: 'Collecting Instagram posts and photos' };
-      const data = await collect({ proxyFetch, readPhoto, feeds: social ? handles : feeds, websiteLimit: social ? 0 : 15,
+      const data = await collect({ proxyFetch, readPhoto, feeds: social ? handles : feeds,
         dataDir: dir, instagramDatasetId: dataset, instagramPostsPerHandle: requestedUrls ? 2 : 3,
         instagramLimit: social ? handles.length : 0, runInstagram: mode === 'instagram' });
       if (social) {

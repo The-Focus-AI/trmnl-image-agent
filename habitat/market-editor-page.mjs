@@ -1,4 +1,4 @@
-export const marketEditorPage = `<!doctype html>
+export const marketEditorPage = siteOrigin => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -34,7 +34,12 @@ summary{cursor:pointer;color:#315344}
 @media(max-width:480px){nav a:first-child{width:100%}}
 </style></head>
 <body><main>
-<nav><a href="/shell/">← Cornwall Market</a><a href="/api/admin#review">Today’s Dispatch</a><a href="/api/admin#newsletter">Weekly email</a></nav>
+<nav>
+  <a href="/shell/">← Market shell</a>
+  <a href="${siteOrigin}/" target="_blank" rel="noopener noreferrer">View website ↗</a>
+  <a href="/api/admin#review">Today’s Dispatch</a>
+  <a href="/api/admin#newsletter">Weekly email</a>
+</nav>
 <h1>Edit website</h1>
 <form id="edit">
 <label for="request">What would you like to change?</label>

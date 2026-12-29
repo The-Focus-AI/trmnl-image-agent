@@ -196,12 +196,14 @@ function identity(headers, managed) {
 // The browser receives a single-use handle. Only a banner's last visible
 // day can be adjusted when approving the preview.
 export function createMarketEditor({ dir, managed, today, changed, readOnly }) {
+  const siteOrigin = managed ? 'https://cornwallmarket.com' : '';
+  const page = marketEditorPage(siteOrigin);
   const pending = new Map();
   let writing = false;
   return async (req, send) => {
     const owner = identity(req.headers, managed);
     if (!owner) return send(403, { error: 'Sign in as a Market editor.' });
-    if (req.method === 'GET') return send(200, marketEditorPage, 'text/html');
+    if (req.method === 'GET') return send(200, page, 'text/html');
     if (req.method !== 'POST') return send(405, {});
     if (readOnly || req.headers['x-dispatch-local'] !== '1' || req.headers['sec-fetch-site'] === 'cross-site' ||
         req.headers['content-type']?.split(';')[0] !== 'application/json')
@@ -223,7 +225,7 @@ export function createMarketEditor({ dir, managed, today, changed, readOnly }) {
         writing = true;
         try { await change.apply(change.banner ? input.through : undefined); } finally { writing = false; }
         if (change.refresh) changed();
-        const url = (managed && !change.draft ? 'https://cornwallmarket.com' : '') + change.path;
+        const url = (change.draft ? '' : siteOrigin) + change.path;
         return send(200, { url, draft: !!change.draft, refresh: !!change.refresh,
           through: change.banner ? (input.through ?? change.banner.through) : undefined });
       }

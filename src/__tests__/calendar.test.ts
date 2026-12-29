@@ -622,6 +622,26 @@ describe('Calendar backend, auth, ingest, newsletter, and API routes', () => {
       expect(delRes.status).toBe(200);
     });
 
+    it('keeps department policies independent from a trusted parent website', async () => {
+      process.env.PARALLEL_API_KEY = 'test-key';
+      const town = (await listFollowedFeeds()).find(feed => feed.id === 'feed-web-cornwall-gov')!;
+      const parks = { ...town, id: 'parks', name: 'Parks', url: town.url + 'parks/', autoApprove: false };
+      await saveFollowedFeeds([
+        town, parks,
+        { ...parks, id: 'pool', name: 'Pool', url: parks.url + 'pool/', policy: 'monitor' },
+        { ...parks, id: 'trails', name: 'Trails', url: parks.url + 'trails/', enabled: false },
+      ]);
+      mockPostParallelJson.mockResolvedValue({ results: [{ url: town.url, excerpts: ['Community events'] }] });
+      mockParallelChatJson.mockResolvedValue({ events: ['town', 'parks', 'parks/pool', 'parks/trails'].map(title => ({
+        title, date: '2026-11-29', time: '2:00 PM', location: 'Cornwall', sourceType: 'parallel-search',
+        url: town.url.replace('www.', '') + title + '/calendar', sourceLabel: town.name,
+      })) });
+      const result = await ingestWeeklyCalendar({ now: new Date('2026-11-25T15:00:00Z') });
+      expect(Object.fromEntries(result.events.map(event => [event.title, event.status]))).toEqual({
+        town: 'approved', parks: 'pending',
+      });
+    });
+
     it('excludes suppressed feeds from ingestWeeklyCalendar and respects autoApprove trust', async () => {
       process.env.PARALLEL_API_KEY = 'test-key';
       const feeds = await listFollowedFeeds();

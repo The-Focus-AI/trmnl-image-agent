@@ -1,5 +1,6 @@
 import { eventTime, isRoutineMeeting } from './listings.js';
 import { instagramHandle } from './default-sources.js';
+import { domain, websiteMatcher } from './website-source.js';
 import { getCornwallClock } from '../seasonal.js';
 import { getChronicleDigestWithMeta } from '../sources/chronicle.js';
 import {
@@ -100,24 +101,18 @@ function chunkArray<T>(items: T[], size: number): T[][] {
   return chunks;
 }
 
-function normalizeHost(urlStr: string): string {
-  try {
-    return new URL(urlStr).hostname.replace(/^www\./, '').toLowerCase();
-  } catch {
-    return '';
-  }
-}
-
 function matchFeedForCandidate(
   ev: { url?: string; sourceLabel?: string; sourceType?: string },
   feeds: FollowedFeedRecord[],
+  matchWebsite: ReturnType<typeof websiteMatcher>,
 ): FollowedFeedRecord | undefined {
-  const evUrl = (ev.url ?? '').trim().toLowerCase();
-  const evHost = evUrl ? normalizeHost(evUrl) : '';
+  const evUrl = (ev.url ?? '').trim();
+  const link = URL.parse(evUrl);
+  const evHost = domain(link);
   const evLabel = (ev.sourceLabel ?? '').toLowerCase();
   // A regional post can mention a trusted local publication or event host.
   // Its title and URL slug convey no publishing authority.
-  const candidates = feeds.filter(feed => !evHost || normalizeHost(feed.url) === evHost);
+  const candidates = feeds.filter(feed => !evHost || domain(URL.parse(feed.url)) === evHost);
   if (evHost === 'instagram.com' || ev.sourceType === 'instagram') {
     const profiles = candidates.filter(f => f.type === 'instagram');
     const handle = instagramHandle(evUrl) ?? instagramHandle(evLabel) ??
@@ -127,9 +122,9 @@ function matchFeedForCandidate(
   }
   if (evHost === 'facebook.com' || ev.sourceType === 'facebook') {
     return candidates.find(f => f.type === 'facebook' &&
-      (f.name.toLowerCase() === evLabel || evUrl === f.url.toLowerCase()));
+      (f.name.toLowerCase() === evLabel || evUrl.toLowerCase() === f.url.toLowerCase()));
   }
-  return candidates.find(f => f.type === 'website' && (evHost || f.name.toLowerCase() === evLabel));
+  return evHost ? matchWebsite(link) : candidates.find(f => f.type === 'website' && f.name.toLowerCase() === evLabel);
 }
 
 function buildSocialSearchQueries(
@@ -350,12 +345,13 @@ async function gatherParallelCalendarCandidates(
   }
 
   const candidates: ExtractedEventCandidate[] = [];
+  const matchWebsite = websiteMatcher(feeds);
   for (const ev of structured.events) {
     if (!isIsoDate(ev.date) || !ev.title?.trim()) continue;
     const trimmedDate = ev.date.trim();
     if (trimmedDate < dateIso) continue;
 
-    const matchedFeed = matchFeedForCandidate(ev, feeds);
+    const matchedFeed = matchFeedForCandidate(ev, feeds, matchWebsite);
     // Parallel search can rediscover a suppressed or monitored site.
     if (matchedFeed && (!matchedFeed.enabled || matchedFeed.policy === 'monitor')) continue;
     let source: CalendarEventSource = 'parallel-extract';

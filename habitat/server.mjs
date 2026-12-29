@@ -68,6 +68,8 @@ async function main() {
   const manifest = JSON.parse(await readFile(join(root, 'habitat.json'), 'utf8'));
   delete manifest.plugin;
   manifest.frontDoorModel = 'mycel:' + model;
+  const homeCard = manifest.shellHome.cards.find(card => card.id === 'market-home');
+  if (homeCard) Object.assign(homeCard, { href: '/', eyebrow: 'LOCAL SITE', subtitle: 'Open the local homepage in a new tab.' });
   await writeFile(join(workspaceDir, 'habitat.json'), JSON.stringify(manifest));
   const port = once ? 0 : Number(process.env.HABITAT_PORT ?? 7461);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid Habitat port');

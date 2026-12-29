@@ -37,6 +37,22 @@ async function call(input, extra = {}, method = 'POST') {
   return handler(req, (code, body) => ({ code, ...typeof body === 'string' ? { html: body } : body }));
 }
 
+it('puts the public homepage beside Edit website and keeps the editor open when viewing it', async () => {
+  const { shellHome } = JSON.parse(await readFile(new URL('../habitat.json', import.meta.url), 'utf8'));
+  const [edit, view] = shellHome.cards;
+  expect(edit.href).toBe('/api/market-editor');
+  expect(view).toMatchObject({ id: 'market-home', title: 'View website', href: 'https://cornwallmarket.com/' });
+  const { html } = await call({}, {}, 'GET');
+  expect(html).toContain('href="/shell/"');
+  expect(html).toContain(`href="${view.href}" target="_blank" rel="noopener noreferrer">View website`);
+});
+
+it('opens the local homepage from the local editor', async () => {
+  handler = createMarketEditor({ dir, managed: false, changed });
+  const { html } = await call({}, {}, 'GET');
+  expect(html).toContain('href="/" target="_blank" rel="noopener noreferrer">View website');
+});
+
 it('requires a personal editor session and same-site writes', async () => {
   expect((await call({}, {}, 'GET')).html).toContain('Preview change');
   for (const change of [{ 'x-gaia-surface': 'frontDoor' }, { 'x-gaia-habitat-id': 'other' },

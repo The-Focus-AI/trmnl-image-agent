@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
+import { domain, websiteMatcher } from '../src/calendar/website-source.ts';
 import { archivePosts, postBytes, rememberDataset } from './instagram-media.mjs';
 
 const PARALLEL = 'https://api.parallel.ai/v1';
 const APIFY = 'https://api.apify.com/v2';
 const POSTS_PER_HANDLE = 3;
+const EXTRACT_SIZE = 8;
+const WEB_BATCH_SIZE = 2 * EXTRACT_SIZE;
 
 // Only the Habitat proxy supplies credentials. Never persist vendor error bodies.
 async function request(proxyFetch, url, body, timeoutMs) {
@@ -28,10 +31,6 @@ function publicUrl(value) {
   return url;
 }
 
-function domain(url) {
-  return url?.hostname.replace(/^www\./, '');
-}
-
 function observe(feed, url, title, text, nativeId, publishedAt) {
   const id = createHash('sha256')
     .update(JSON.stringify([feed.id, nativeId ?? url, title, text]))
@@ -49,8 +48,16 @@ function result(feed, observations, detail, skipped = false) {
   return { observations, check: { sourceId: feed.id, status, count, ...(detail && { detail }) } };
 }
 
-async function websites(proxyFetch, feeds) {
-  if (!feeds.length) return [];
+async function websites(proxyFetch, feeds, owner) {
+  // Run one search and at most two extracts concurrently, even for large registries.
+  const results = [];
+  for (let i = 0; i < feeds.length; i += WEB_BATCH_SIZE) {
+    results.push(...await websiteBatch(proxyFetch, feeds.slice(i, i + WEB_BATCH_SIZE), owner));
+  }
+  return results;
+}
+
+async function websiteBatch(proxyFetch, feeds, owner) {
   const sites = feeds.map(feed => ({ feed, url: publicUrl(feed.url) }));
   const valid = sites.filter(site => site.url);
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
@@ -60,11 +67,11 @@ async function websites(proxyFetch, feeds) {
     objective, search_queries: searches, mode: 'fast',
     advanced_settings: {
       max_results: 8,
-      source_policy: { include_domains: valid.map(site => domain(site.url)) },
+      source_policy: { include_domains: [...new Set(valid.map(site => domain(site.url)))] },
     },
   }, 10_000);
-  for (let i = 0; i < valid.length; i += 8) {
-    const batch = valid.slice(i, i + 8);
+  for (let i = 0; i < valid.length; i += EXTRACT_SIZE) {
+    const batch = valid.slice(i, i + EXTRACT_SIZE);
     const extract = request(proxyFetch, `${PARALLEL}/extract`, {
       urls: batch.map(site => site.url.href), objective, search_queries: searches,
       advanced_settings: {
@@ -86,12 +93,12 @@ async function websites(proxyFetch, feeds) {
         continue;
       }
       const failures = response.data.errors ?? response.data.failed_results;
-      if (Array.isArray(failures) && failures.some(row => domain(publicUrl(row?.url)) === domain(url))) {
+      if (Array.isArray(failures) && failures.some(row => owner(publicUrl(row?.url)) === feed)) {
         errors.push(`${label} failed for source`);
       }
       for (const row of response.data.results.slice(0, 8)) {
         const link = publicUrl(row?.url);
-        if (domain(link) !== domain(url) || pages.has(link.href)) continue;
+        if (owner(link) !== feed || pages.has(link.href)) continue;
         const excerpts = Array.isArray(row.excerpts) ? row.excerpts.filter(s => typeof s === 'string') : [];
         const text = (excerpts.join('\n').trim() || (typeof row.full_content === 'string' ? row.full_content.trim() : '')).slice(0, 3000);
         if (!text) continue;
@@ -223,17 +230,17 @@ async function instagram(proxyFetch, feeds, dataset, launch, dataDir, readPhoto,
 
 /** Collect public evidence only. The caller handles Chronicle and editorial decisions. */
 export async function collect({
-  proxyFetch, feeds, websiteLimit = 6, instagramLimit = 0, instagramDatasetId, runInstagram = false,
+  proxyFetch, feeds, websiteLimit = feeds.length, instagramLimit = 0, instagramDatasetId, runInstagram = false,
   dataDir, readPhoto, instagramPostsPerHandle,
 }) {
   const enabled = feeds.filter(feed => feed.enabled);
   const limit = (n, max) => Number.isInteger(n) ? Math.max(0, Math.min(n, max)) : 0;
   const priority = feed => ['feed-web-cornwall-gov', 'feed-web-cornwall-library'].includes(feed.id);
   const web = enabled.filter(feed => feed.type === 'website')
-    .sort((a, b) => Number(priority(b)) - Number(priority(a))).slice(0, limit(websiteLimit, 15));
+    .sort((a, b) => Number(priority(b)) - Number(priority(a))).slice(0, limit(websiteLimit, enabled.length));
   const social = enabled.filter(feed => feed.type === 'instagram').slice(0, limit(instagramLimit, enabled.length));
   const results = (await Promise.all([
-    websites(proxyFetch, web),
+    websites(proxyFetch, web, websiteMatcher(feeds)),
     instagram(proxyFetch, social, instagramDatasetId, runInstagram, dataDir, readPhoto, undefined, instagramPostsPerHandle),
   ])).flat();
   return { observations: results.flatMap(item => item.observations), checks: results.map(item => item.check) };
