@@ -11,7 +11,7 @@ import { retainPublishedPhotos, weeklyPhotoBytes } from '../src/editorial-photos
 import { checkPublication, readPublication } from '../src/publication.ts';
 import { storyAnchor, storyPath } from '../src/stories.ts';
 import { startDispatch } from './dispatch.mjs';
-import { composeEditorial, decisions, editorialId } from './editorial.mjs';
+import { composeEditorial, decide, decisions, editorialId, editorialState } from './editorial.mjs';
 import { reporting } from './pipeline.mjs';
 import { candidates } from './front-photo.mjs';
 
@@ -85,6 +85,54 @@ async function request(input, headers = { 'x-dispatch-local': '1' }) {
   });
   return response;
 }
+
+it('edits only written headlines, rejects stale saves and restores without changing moderation', async () => {
+  dispatch = await open();
+  const id = 'post-library';
+  const headline = 'Library closed on New Year’s Day';
+  const expectedHeadline = 'library headline';
+  const change = { id, action: 'headline', expectedHeadline, headline };
+  const stale = (await request()).data;
+  expect((await request(change, {})).code).toBe(403);
+  expect((await request({ ...change, id: 'post-other', expectedHeadline: 'lakevillejournal' })).code).toBe(422);
+  for (const bad of [undefined, 42, [], ' ', 'a\nb', '<img>', 'a'.repeat(101)])
+    expect((await request({ ...change, headline: bad })).code).toBe(422);
+  const before = (await request({ id, action: 'promote' })).data;
+  const saved = await request({ ...change, headline: '  ' + headline + '  ' });
+  expect(saved.code).toBe(200);
+  expect(saved.data.editionIds).toEqual(before.editionIds);
+  expect(saved.data.stories[0]).toMatchObject({ id, title: headline, originalTitle: expectedHeadline, status: 'promoted' });
+  expect(decide(dir, stale, { ...change, headline: 'Old tab' })).toMatch(/has changed/);
+  expect((await request({ ...change, headline: null })).code).toBe(422);
+  await dispatch.stop();
+  dispatch = await open();
+  expect((await getNewsletterChoices()).stories[0].title).toBe(headline);
+  const edited = await dispatch.preview();
+  expect(edited.headlineByAnchor).toEqual({ [storyAnchor(generatedAt)]: headline });
+  expect(edited.readings).toEqual(readings);
+  await writeFile(path, JSON.stringify(edited));
+  vi.stubEnv('CORNWALL_PUBLICATION_FILE', path);
+  const view = (await readPublication()).fullView;
+  expect(view.edition.leadStory.headline).toBe(headline);
+  expect(storyPath(view.edition)).toBe('/whats-on#' + storyAnchor(generatedAt));
+  expect(view.readerStories[0]).toEqual({ ...story('library'), headline });
+  await request({ id, action: 'hold' });
+  expect((await dispatch.preview()).headlineByAnchor).toEqual(edited.headlineByAnchor);
+  const restored = await request({ ...change, expectedHeadline: headline, headline: null });
+  const item = restored.data.stories.find(s => s.id === id);
+  expect(item).toMatchObject({ status: 'held', title: expectedHeadline });
+  expect(item).not.toHaveProperty('originalTitle');
+  expect((await dispatch.preview()).headlineByAnchor).toBeUndefined();
+});
+
+it('identifies the original story across editions without renaming another story from the same source', () => {
+  const repeated = [{ generatedAt: otherDate, stories: [{ ...story('library'), headline: 'Earlier copy' }] }, readings[1]];
+  const queue = () => composeEditorial({ feeds, observations, readings: repeated, capturedAt: generatedAt, ...editorialState(dir) });
+  const headline = 'Library closed Friday';
+  expect(decide(dir, queue().queue, { id: 'post-library', action: 'headline', expectedHeadline: 'library headline', headline })).toBeUndefined();
+  expect(queue().headlineByAnchor).toEqual({ [storyAnchor(generatedAt)]: headline, [storyAnchor(otherDate)]: headline });
+  expect(repeated[0].stories[0].headline).toBe('Earlier copy');
+});
 
 it('enforces explicit Cornwall confirmation and persists holds across restarts without changing any old QR', async () => {
   dispatch = await open();

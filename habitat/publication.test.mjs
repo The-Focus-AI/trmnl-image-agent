@@ -56,6 +56,33 @@ const outing = {
   url: 'https://cornwallconservationtrust.org/event/walk/', evidence: 'Meet at the trailhead.',
 };
 
+it('applies headline corrections to the sign and QR without rewriting the archive or extending a story’s life', async () => {
+  const pub = copy();
+  const anchor = storyAnchor(generated);
+  const headline = 'Library closed on Friday';
+  for (const bad of [null, [], { unknown: headline }, { [anchor]: '' }, { [anchor]: '<script>' }])
+    expect(() => checkPublication({ ...pub, publishedAt: generated, headlineByAnchor: bad }, false)).toThrow(/headline/);
+  const dir = await mkdtemp(join(tmpdir(), 'dispatch-headline-'));
+  try {
+    vi.stubEnv('CORNWALL_PUBLICATION_FILE', join(dir, 'public/edition.json'));
+    await publishLocal(dir, pub);
+    vi.advanceTimersByTime(1000);
+    await publishLocal(dir, { ...pub, headlineByAnchor: { [anchor]: headline } });
+    const { fullView, readings } = await readPublication();
+    expect(fullView.edition.storyAnchors).toBeUndefined();
+    expect(fullView.edition.leadStory.headline).toBe(headline);
+    expect(fullView.readerStories[0]).toEqual({ ...story, headline });
+    expect(readings[1].stories[0].headline).toBe(headline);
+    expect(readings[0].stories[0].headline).toBe(story.headline);
+    vi.advanceTimersByTime(48 * 3600000);
+    const expired = await readPublication();
+    expect(expired.fullView.edition.storyAnchors).toEqual([]);
+    expect(expired.readings[1].stories[0].headline).toBe(headline);
+    await publishLocal(dir, pub);
+    expect((await readPublication()).readings[1].stories[0].headline).toBe(story.headline);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 it('projects only public field attributes and keeps calendar decisions private', () => {
   const rich = { ...sighting, artifact: 'private', batch: 'private', path: 'private', observer: 'private',
     coordinates: [41.8, -73.3], fetched: 'private' };

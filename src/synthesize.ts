@@ -643,7 +643,7 @@ export async function buildStorefrontFullView(options?: {
    - The Broadsheet shows just kicker, headline and deck. The headline and deck MUST stand on their own with essential qualifiers, even when the reader does not open the article.
    - Prefer current ${clock.year} Cornwall civic developments and upcoming town events over retrospective essays (isRetrospective: true). NEVER frame a prior-year election turnout, award, or statistic (e.g. 2024 or 2025) as current ${clock.year} news — whenever citing a prior-year figure or honor in leadStory or dispatches, state that exact 4-digit year directly in headline or deck.
 
-8. HEADLINE EDIT: Use present tense, names and strong verbs. For a change in leadership, name who replaces whom and the job. For an event use the event's proper name followed by the action and the day. Use "returns Sunday" instead of "is set to take place". No vague "announces", "sees transition" or "from roles". Do not repeat the headline in the deck. Each line adds information.
+8. HEADLINE EDIT: Use present tense, names and strong verbs. For a temporary closure, include the affected day, date or holiday in the headline. Never imply a permanent shutdown or a reopening date without evidence. For a change in leadership, name who replaces whom and the job. For an event use the event's proper name followed by the action and the day. Use "returns Sunday" instead of "is set to take place". No vague "announces", "sees transition" or "from roles". Do not repeat the headline in the deck. Each line adds information.
 9. In more, include ONLY new concrete details such as a street address, related program with its time, or who can sign up. No closing summary. If a source is only one sentence long, leave more empty.
 
 SOURCE CONTEXT JSON:

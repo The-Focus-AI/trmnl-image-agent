@@ -410,6 +410,10 @@ describe('/admin page, /api/admin JSON, and persistent cloud history', () => {
     expect(html).toContain('<h1>Today’s Dispatch</h1>');
     expect(html).toContain('id="story-desk" hidden');
     expect(html).toContain('hidden id="today-review"');
+    expect(html).toContain('<label for="headline-input">Headline');
+    expect(html).toContain('type="submit">Save headline</button>');
+    expect(html).toContain('id="headline-cancel">Cancel</button>');
+    expect(html).toContain('id="headline-restore">Restore original</button>');
     expect(html).toContain('<label for="nl-intro">A note from the Market</label>');
     expect(html).toContain('<details id="nl-extras">');
     expect(html).toContain('id="nl-summary"');

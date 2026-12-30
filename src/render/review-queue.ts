@@ -3,6 +3,17 @@
 export const REVIEW_QUEUE = `
   <section id="tab-review" class="tab-panel active">
     <div id="review-feedback" role="status" class="desk-feedback"></div>
+    <form id="headline-editor" class="form-field" hidden>
+      <label for="headline-input">Headline <span id="headline-count"></span></label>
+      <textarea id="headline-input" rows="3" required aria-describedby="headline-count headline-hint headline-error"></textarea>
+      <span id="headline-hint" class="review-hint">Saving updates the headline wherever this story appears, including QR pages and signs.</span>
+      <div id="headline-error" role="alert"></div>
+      <div class="desk-tools">
+        <button class="btn btn-primary" type="submit">Save headline</button>
+        <button class="btn" type="button" id="headline-cancel">Cancel</button>
+        <button class="text-btn" type="button" id="headline-restore">Restore original</button>
+      </div>
+    </form>
     <div id="today-view">
       <div class="desk-head">
         <h1>Today’s Dispatch</h1>
@@ -55,6 +66,80 @@ function reviewQueue() {
   if (Object.hasOwn(policies, initialPolicy)) policy.value = initialPolicy;
   let stories = [], photos = new Map(), selected, filter = 'all', busy = false, version = 0, limit = 40;
   let view = policy.value ? 'archive' : 'today';
+  // Move one form to the selected story, whether opened on Today or in All stories.
+  const tab = byId('tab-review'), editor = byId('headline-editor'), headline = byId('headline-input');
+  const restore = byId('headline-restore'), save = editor.querySelector('[type=submit]');
+  const headlineError = byId('headline-error');
+  let editing;
+  const headlineButton = s => s.kind === 'story' ?
+    '<button class="text-btn" data-edit-headline="' + esc(s.id) + '" aria-label="Edit headline for ' + esc(s.title) + '">Edit headline</button>' : '';
+  const headlineText = () => headline.value.trim().replace(/[\r\n]+/g,' ');
+  const dirty = () => editing && headlineText() !== editing.story.title;
+  function validateHeadline() {
+    const text = headlineText();
+    const length = Array.from(text).length;
+    byId('headline-count').textContent = length + ' / 100';
+    const error = !length ? 'Enter a headline.' : length > 100 && text !== editing.story.originalTitle ?
+      'Shorten the headline to 100 characters or fewer.' : '';
+    headlineError.textContent = error;
+    headline.setAttribute('aria-invalid', String(Boolean(error)));
+    restore.disabled = text === editing.story.originalTitle;
+    save.disabled = !dirty() || Boolean(error);
+  }
+  function openHeadline(button) {
+    const story = stories.find(s => s.id === button.dataset.editHeadline && s.kind === 'story');
+    if (!story || busy) return;
+    ++version; // A pending tab refresh must not replace the open editor.
+    feedback.textContent = '';
+    const title = button.closest('article').querySelector('h2');
+    editing = {story, button, title};
+    title.after(editor);
+    title.hidden = button.hidden = true;
+    search.disabled = policy.disabled = true;
+    editor.hidden = false;
+    restore.hidden = !story.originalTitle;
+    headline.value = story.title;
+    validateHeadline();
+    headline.focus();
+  }
+  function closeHeadline(focus) {
+    editor.hidden = true;
+    tab.append(editor);
+    editing.title.hidden = editing.button.hidden = false;
+    search.disabled = policy.disabled = false;
+    if (focus) editing.button.focus();
+    editing = null;
+  }
+  headline.oninput = validateHeadline;
+  byId('headline-cancel').onclick = () => closeHeadline(true);
+  restore.onclick = () => {
+    headline.value = editing.story.originalTitle;
+    validateHeadline();
+    headline.focus();
+  };
+  editor.onsubmit = event => {
+    event.preventDefault();
+    validateHeadline();
+    if (save.disabled) return;
+    const story = editing.story, text = headlineText();
+    refresh({id:story.id, action:'headline', headline:text === story.originalTitle ? null : text, expectedHeadline:story.title});
+  };
+  tab.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button || editor.contains(button)) return;
+    if (editing) {
+      if (dirty() && !confirm('Discard your headline changes?')) {
+        event.stopPropagation();
+        headline.focus();
+        return;
+      }
+      closeHeadline(false);
+    }
+    if (button.dataset.editHeadline) openHeadline(button);
+  }, true);
+  window.addEventListener('beforeunload', event => {
+    if (dirty()) { event.preventDefault(); event.returnValue = ''; }
+  });
   const matches = (s, key) => key === 'all' ? s.status !== 'dismissed' :
     key === 'current' ? s.inEdition : key === 'pending' ? needsReview(s) : s.status === key;
   const date = new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric', timeZone:'America/New_York'});
@@ -83,7 +168,8 @@ function reviewQueue() {
       return '<article class="' + (lead ? 'today-lead' : 'today-brief') + '">' + picture +
         '<div class="today-copy"><span>' + stamp(s) + '</span><h2><a href="' + href + '">' + esc(s.title) + '</a></h2>' +
         (lead && s.summary ? '<p>' + esc(s.summary) + '</p>' : '') +
-        '<button class="text-btn" data-manage="' + esc(s.id) + '" aria-label="Manage ' + esc(s.title) + '">Manage</button></div></article>';
+        '<div class="desk-tools">' + headlineButton(s) +
+        '<button class="text-btn" data-manage="' + esc(s.id) + '" aria-label="Manage ' + esc(s.title) + '">Manage</button></div></div></article>';
     };
     const others = edition.slice(1).concat(town);
     todayStories.innerHTML = (edition.length ? storyCard(edition[0],true) :
@@ -109,7 +195,7 @@ function reviewQueue() {
     byId('desk-title').textContent = exceptions ? 'Needs review' : 'All stories';
     const query = search.value.trim().toLowerCase();
     const pool = stories.filter(s => (!policy.value || s.policy === policy.value) &&
-      [s.title,s.summary,s.source,s.url].join(' ').toLowerCase().includes(query));
+      [s.title,s.originalTitle,s.summary,s.source,s.url].join(' ').toLowerCase().includes(query));
     filters.innerHTML = Object.entries(labels).map(([key,label]) =>
       '<button data-filter="' + key + '" aria-pressed="' + (key === filter) + '">' + label + ' <span>' +
       pool.filter(s => matches(s, key)).length + '</span></button>').join('');
@@ -150,7 +236,7 @@ function reviewQueue() {
       '<div class="review-body"><button class="text-btn review-back" data-back>← Back to stories</button>' +
       '<div class="review-line">' + badge(s) + '<span>' + esc(policies[s.policy]) + ' · ' +
         visibleStatus + '</span></div>' +
-      '<h2>' + esc(s.title) + '</h2>' +
+      '<h2>' + esc(s.title) + '</h2>' + headlineButton(s) +
       '<div class="review-line"><span>' + stamp(s) + '</span>' + originalLink(s.url) + '</div>' +
       (photo ? '<figure><img src="' + deskImage(photo.url) + '" alt="' + esc(photo.alt) + '"><figcaption>' + esc(photo.credit) + '</figcaption></figure>' : '') +
       (s.summary && s.summary !== s.title ? '<p class="story-summary">' + esc(s.summary) + '</p>' : '') +
@@ -165,22 +251,24 @@ function reviewQueue() {
     details.scrollTop = 0;
   }
   async function refresh(change) {
-    if (busy) return;
+    const savingHeadline = change?.action === 'headline';
+    if (busy || (editing && !savingHeadline)) return;
     const request = ++version;
     feedback.textContent = change ? 'Saving…' : '';
     if (change) {
       busy = true;
-      layout.inert = true;
+      home.inert = desk.inert = true;
     }
     try {
       const result = await deskRequest('/api/dispatch/editorial', change);
       if (request !== version) return;
       stories = result.stories;
       photos = new Map(result.photos.map(p => [p.id,p]));
+      if (savingHeadline) closeHeadline(false);
       renderToday(result);
       if (view === 'exceptions' && needs.hidden) view = 'today';
       render();
-      feedback.textContent = change ? 'Decision saved.' : '';
+      feedback.textContent = savingHeadline ? 'Headline saved.' : change ? 'Decision saved.' : '';
       if (change) {
         setTimeout(() => { if (version === request) feedback.textContent = ''; },2500);
         weekly.invalidate();
@@ -188,13 +276,19 @@ function reviewQueue() {
       }
     } catch (error) {
       if (request !== version) return;
-      feedback.textContent = error.message;
+      feedback.textContent = '';
+      if (savingHeadline) headlineError.textContent = error.message;
+      else feedback.textContent = error.message;
       if (!stories.length) {
         const retry = '<button class="btn" data-retry>Retry</button>';
         list.innerHTML = todayStories.innerHTML = retry;
       }
     } finally {
-      if (change) { busy = false; layout.inert = false; }
+      if (change) { busy = false; home.inert = desk.inert = false; }
+      if (savingHeadline) {
+        if (editing) headline.focus();
+        else (home.hidden ? details : home).querySelector('[data-edit-headline="' + CSS.escape(change.id) + '"]')?.focus({preventScroll:true});
+      }
     }
   }
   function resetList() {
@@ -220,7 +314,7 @@ function reviewQueue() {
     }
     if (next === 'today') byId('today-archive').focus({preventScroll:true});
     else byId('back-today').focus({preventScroll:true});
-    if (byId('tab-review').getBoundingClientRect().top < 0) byId('tab-review').scrollIntoView();
+    if (tab.getBoundingClientRect().top < 0) tab.scrollIntoView();
   }
   byId('back-today').onclick = () => show('today');
   byId('today-archive').onclick = () => show('archive');
@@ -261,6 +355,6 @@ function reviewQueue() {
     }
     if (button.dataset.decision) refresh({id:selected,action:button.dataset.decision,cornwallRelevant:byId('confirm-cornwall')?.checked});
   });
-  return {refresh, today(){show('today');}};
+  return {refresh, today(){if (!editing && !busy) show('today');}};
 }
 `;

@@ -72,8 +72,19 @@ export const PRESSROOM_STYLES = `
   .today-event span span { display:block; color:var(--muted); font-size:13px; line-height:1.45; margin-top:5px }
   .today-photo { display:block; overflow:hidden }
   .today-photo img { display:block; width:100%; height:100%; object-fit:cover }
+  .today-copy { min-width:0 }
   .today-copy > span { display:block; margin-bottom:10px; color:var(--muted); font-size:13px }
   .today-copy .text-btn { margin-top:8px }
+  #review-article [data-edit-headline] { margin-bottom:6px }
+  #headline-editor { min-width:0; margin:12px 0; gap:8px }
+  #headline-editor textarea {
+    width:100%; field-sizing:content; min-height:4em; resize:vertical; font:700 20px/1.2 var(--serif); letter-spacing:-.015em;
+    background:var(--print); border-color:var(--accent);
+  }
+  #headline-editor .desk-tools { gap:8px 12px }
+  #headline-editor .text-btn { margin:0 }
+  #headline-error { font-size:14px; color:var(--alert) }
+  #headline-error:empty { display:none }
   .today-lead,.today-empty { padding:22px 0 }
   .today-lead { display:flex; gap:clamp(15px,2vw,32px); align-items:center }
   .today-lead .today-photo { flex:0 0 41%; aspect-ratio:1 }

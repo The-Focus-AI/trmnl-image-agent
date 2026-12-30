@@ -3,6 +3,38 @@ import { storyAnchor } from './stories.js';
 
 type Reading = { generatedAt: string; stories: PublishedStory[] };
 
+export function validHeadline(value: unknown): value is string {
+  return typeof value === 'string' && value === value.trim() && /[\p{L}\p{N}]/u.test(value) &&
+    !/[<>\p{Cc}\p{Zl}\p{Zp}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(value) && [...value].length <= 100;
+}
+
+// The signed archive keeps the original copy. Apply the same correction to
+// the sign, article and every earlier QR placement only at read time.
+export function projectEditorial<T extends { edition: Edition; readerStories?: PublishedStory[] }>(
+  view: T, archive: Reading[], order?: string[], headlines?: Record<string, string>,
+) {
+  if (!headlines) return { view: applyDisplayOrder(view, archive, order), readings: archive };
+  const readings = archive.map(({ generatedAt, stories }) => ({
+    generatedAt, stories: stories.map((story, i) => {
+      const headline = headlines[storyAnchor(generatedAt, i)];
+      return headline ? { ...story, headline } : story;
+    }),
+  }));
+  if (order !== undefined) return { view: applyDisplayOrder(view, readings, order), readings };
+
+  // No explicit order means no promotions. Preserve the printed body and
+  // kickers, which can differ from the longer article associated with a QR.
+  const { edition } = view;
+  const correct = <S extends { headline: string }>(story: S, i: number) => {
+    const headline = headlines[storyAnchor(edition.generatedAt, i)];
+    return headline ? { ...story, headline } : story;
+  };
+  return { readings, view: { ...view, readerStories: view.readerStories?.map(correct), edition: {
+    ...edition, leadStory: correct(edition.leadStory, 0),
+    dispatches: edition.dispatches.map((story, i) => correct(story, i + 1)),
+  } } };
+}
+
 // Store only verified QR references in the public display order. Every old
 // placement remains immutable and scannable even if its position changes.
 export function applyDisplayOrder<T extends { edition: Edition }>(

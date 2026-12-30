@@ -29,9 +29,9 @@ import { frontPhotoBytes } from '../src/front-photo.ts';
 import { createSchedule, calendarDue } from './schedule.mjs';
 import { createPublisher, publicCopy, publishLocal } from './publication.mjs';
 import { linkedReadings, originalSources } from './coverage.mjs';
-import { composeEditorial, decide, decisions, editorialId, withEditorial } from './editorial.mjs';
+import { composeEditorial, decide, editorialState, editorialId, withEditorial } from './editorial.mjs';
 import { configureEditorialQueue } from '../src/editorial.ts';
-import { applyDisplayOrder } from '../src/editorial-order.ts';
+import { projectEditorial } from '../src/editorial-order.ts';
 import { currentSign } from '../src/current-edition.ts';
 import { fieldPreview } from '../src/render/field-notes.ts';
 import { syncTownCalendar } from './town-calendar.mjs';
@@ -80,14 +80,14 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     const [feeds, batch, listings] = await Promise.all([
       listFollowedFeeds(), load(incoming), editorialPreview ? undefined : readerListings(now),
     ]);
-    const reviews = decisions(dir);
+    const { reviews, headlines } = editorialState(dir);
     const { photo, storyPhotos = [], mode } = editorialPreview
       ? { photo: editorialPreview.frontPhoto, storyPhotos: editorialPreview.storyPhotos }
       : await front.current(snapshot, feeds, undefined, reviews);
     const photos = [photo, ...storyPhotos].filter(Boolean);
     const readings = editorialPreview?.readings ?? snapshot?.readings ?? [];
     const result = composeEditorial({
-      feeds, photos, readings, reviews, observations: batch?.observations, pinned: mode === 'pin',
+      feeds, photos, readings, reviews, headlines, observations: batch?.observations, pinned: mode === 'pin',
       calendar: listings?.events, now,
       links: editorialPreview ? {} : snapshot?.links, sourceIds: snapshot?.sourceIds,
       capturedAt: editorialPreview?.fullView.capturedAt ?? snapshot?.view?.capturedAt,
@@ -103,10 +103,11 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     const snapshot = active;
     const result = await editorial(snapshot);
     const events = result.listings?.events ?? await listCalendarEvents({ status: 'approved' });
-    const { readings, displayOrder, frontPhoto, storyPhotos, queue } = result;
+    const { frontPhoto, storyPhotos, queue } = result;
     const view = editorialPreview?.fullView ?? snapshot?.view;
-    const townIds = view ? selectTownStories({
-      edition: applyDisplayOrder(view, readings, displayOrder).edition, readings, frontPhoto, storyPhotos,
+    const projected = view && projectEditorial(view, result.readings, result.displayOrder, result.headlineByAnchor);
+    const townIds = projected ? selectTownStories({
+      edition: projected.view.edition, readings: projected.readings, frontPhoto, storyPhotos,
     }).map(({ photo }) => editorialId(photo.url)) : [];
     const upcoming = suggestedEvents(events).slice(0, 5).map(event => ({
       id: event.id, date: event.date, title: eventTitle(event), time: event.time,
@@ -119,27 +120,32 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     const events = await listCalendarEvents({ status: 'approved' });
     return withEditorial({ ...editorialPreview, events }, await editorial());
   }
-  function project(view, result) {
-    const ordered = applyDisplayOrder(view, result.readings, result.displayOrder);
-    return result.listings
+  function project(view, result, archive = result.readings) {
+    const { view: ordered, readings } = projectEditorial(view, archive, result.displayOrder, result.headlineByAnchor);
+    const fullView = result.listings
       ? { ...ordered, edition: currentSign(ordered.edition, result.listings.events, result.now) }
       : ordered;
+    return { fullView, readings };
   }
   async function displayedView(snapshot) {
     const [view, result] = await Promise.all([withCurrentConditions(snapshot.view), editorial(snapshot)]);
-    return project(view, result);
+    return project(view, result).fullView;
   }
 
+  async function publication(snapshot = active, view = snapshot.view) {
+    const result = await editorial(snapshot);
+    const copy = publicCopy(snapshot, result.listings.calendar, view,
+      result.frontPhoto, result.storyPhotos, result.listings.fieldNotes);
+    if (result.displayOrder) copy.displayOrder = result.displayOrder;
+    if (result.headlineByAnchor) copy.headlineByAnchor = result.headlineByAnchor;
+    return copy;
+  }
   const publisher = scheduled ? createPublisher({
     publish: copy => publishLocal(dir, copy),
     async copy() {
       const snapshot = active;
       if (!snapshot?.view || job) return;
-      const result = await editorial(snapshot);
-      const copy = publicCopy(snapshot, result.listings.calendar, await withCurrentConditions(snapshot.view),
-        result.frontPhoto, result.storyPhotos, result.listings.fieldNotes);
-      if (result.displayOrder) copy.displayOrder = result.displayOrder;
-      return copy;
+      return publication(snapshot, await withCurrentConditions(snapshot.view));
     },
   }) : null;
 
@@ -349,7 +355,7 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
         const snapshot = active;
         const page = await readMarket();
         if (!snapshot?.view) return send(200, marketHome(undefined, page), 'text/html');
-        return send(200, marketHome(project(snapshot.view, await editorial(snapshot)).edition, page), 'text/html');
+        return send(200, marketHome(project(snapshot.view, await editorial(snapshot)).fullView.edition, page), 'text/html');
       }
       url.pathname = DISPLAY_PATH;
     }
@@ -447,13 +453,13 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
       const snapshot = active;
       const [view, result] = await Promise.all([withCurrentConditions(snapshot.view), editorial(snapshot)]);
       const events = result.listings?.events ?? await listCalendarEvents({ status: 'approved' });
-      const fullView = project(view, result);
+      const resolveSource = originalSources(snapshot.view.parallel.snippetsSentToSynthesis, events);
+      const { fullView, readings } = project(view, result, linkedReadings(snapshot, resolveSource));
       const props = { fullView, events, generatedAt: fullView.edition.generatedAt };
       if (url.searchParams.get('format') === 'json') return send(200, props);
-      const resolveSource = originalSources(snapshot.view.parallel.snippetsSentToSynthesis, events);
       const { frontPhoto, storyPhotos } = result;
       return send(200, renderWhatsOnHtml({ ...props, frontPhoto, storyPhotos, fieldNotes: result.listings?.fieldNotes,
-        readings: linkedReadings(snapshot, resolveSource) }), 'text/html');
+        readings }), 'text/html');
     }
     if (!routes.has(pathname)
         && !pathname.startsWith('/mockups/') && !pathname.startsWith('/mockup-assets/')) return false;
@@ -494,7 +500,7 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     publisher?.start();
     void schedule.start();
   }
-  return { handle, summary, run, preview, async stop() {
+  return { handle, summary, run, preview, publication, async stop() {
     await schedule.stop();
     await job?.catch(() => {});
     await publisher?.stop();

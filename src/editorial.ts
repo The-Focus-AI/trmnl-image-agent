@@ -4,6 +4,7 @@ export interface EditorialStory {
   id: string;
   anchor?: string;
   title: string;
+  originalTitle?: string;
   summary: string;
   url: string;
   source: string;

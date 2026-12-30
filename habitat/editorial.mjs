@@ -6,6 +6,7 @@ import { feedPolicy, instagramHandle } from '../src/calendar/default-sources.ts'
 import { instagramPostCode, MAX_STORY_PHOTOS, validFrontPhoto } from '../src/front-photo.ts';
 import { sourceLink, storyAnchor } from '../src/stories.ts';
 import { currentDisplayOrder } from '../src/current-edition.ts';
+import { validHeadline } from '../src/editorial-order.ts';
 
 // Decisions stay in the private data directory across collections and restarts.
 // A decision targets the original post (never its whole account), a captured
@@ -19,20 +20,44 @@ export function editorialId(url, title, recordId) {
 
 const database = dir => join(dir, 'editorial.sqlite');
 
-export function decisions(dir) {
+export function editorialState(dir) {
   const path = database(dir);
-  if (!existsSync(path)) return new Map();
+  if (!existsSync(path)) return { reviews: new Map(), headlines: new Map() };
   const db = new DatabaseSync(path, { readOnly: true });
   try {
-    return new Map(db.prepare('SELECT * FROM decisions').all().map(row => [row.id, row]));
+    const reviews = new Map(db.prepare('SELECT * FROM decisions').all().map(row => [row.id, row]));
+    const edits = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='headline_edits'").get()
+      ? db.prepare('SELECT id, headline FROM headline_edits').all() : [];
+    return { reviews, headlines: new Map(edits.map(row => [row.id, row.headline])) };
   } finally { db.close(); }
+}
+
+export function decisions(dir) {
+  return editorialState(dir).reviews;
+}
+
+function editHeadline(db, item, { expectedHeadline, headline }) {
+  if (item.kind !== 'story') return 'Only written stories have editable headlines.';
+  const original = item.originalTitle ?? item.title;
+  const title = typeof headline === 'string' ? headline.trim() : headline;
+  if (title !== null && !validHeadline(title)) return 'Use a single line of plain text, up to 100 characters.';
+  db.exec('CREATE TABLE IF NOT EXISTS headline_edits (id TEXT PRIMARY KEY, headline TEXT NOT NULL, at INTEGER NOT NULL)');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const current = db.prepare('SELECT headline FROM headline_edits WHERE id = ?').get(item.id)?.headline ?? original;
+    if (current !== expectedHeadline) return 'This headline has changed. Reload the page before editing again.';
+    if (title === null || title === original) db.prepare('DELETE FROM headline_edits WHERE id = ?').run(item.id);
+    else db.prepare('INSERT OR REPLACE INTO headline_edits (id, headline, at) VALUES (?, ?, ?)')
+      .run(item.id, title, Date.now());
+    db.exec('COMMIT');
+  } finally { if (db.isTransaction) db.exec('ROLLBACK'); }
 }
 
 export function decide(dir, queue, input) {
   const item = queue.stories.find(s => s.id === input?.id);
   if (!item) return 'Choose a story from the review queue.';
   const { action, cornwallRelevant } = input;
-  if (!['promote', 'hold', 'dismiss', 'reset'].includes(action)) return 'Unknown editorial decision.';
+  if (!['promote', 'hold', 'dismiss', 'reset', 'headline'].includes(action)) return 'Unknown editorial decision.';
   if (action === 'promote') {
     if (!item.enabled) return 'Enable this feed first.';
     if (item.policy === 'regional' && cornwallRelevant !== true)
@@ -43,6 +68,7 @@ export function decide(dir, queue, input) {
     db.exec('CREATE TABLE IF NOT EXISTS decisions (id TEXT PRIMARY KEY, action TEXT NOT NULL, relevant INTEGER, at INTEGER, owner TEXT)');
     if (!db.prepare('PRAGMA table_info(decisions)').all().some(c => c.name === 'owner'))
       db.exec('ALTER TABLE decisions ADD COLUMN owner TEXT');
+    if (action === 'headline') return editHeadline(db, item, input);
     if (action === 'reset') db.prepare('DELETE FROM decisions WHERE id = ?').run(item.id);
     else db.prepare('INSERT OR REPLACE INTO decisions (id,action,relevant,at,owner) VALUES (?,?,?,?,?)')
       .run(item.id, action, Number(action === 'promote' && cornwallRelevant === true), Date.now(), item.sourceId);
@@ -96,9 +122,10 @@ function profiles(feeds, observations, photos, sourceIds) {
 // Observations without a verified placement can be selected for the next
 // synthesis, but their raw captions never cross into a public edition.
 export function composeEditorial({ readings, capturedAt, calendar, now, links = {}, sourceIds = {}, observations = [],
-    feeds, photos = [], reviews = new Map(), pinned = false }) {
+    feeds, photos = [], reviews = new Map(), headlines = new Map(), pinned = false }) {
   const owner = profiles(feeds, observations, photos, sourceIds);
   const printed = [];
+  const headlineByAnchor = {};
   const rows = new Map();
   const add = (id, feed, metadata) => {
     const review = reviews.get(id);
@@ -117,10 +144,14 @@ export function composeEditorial({ readings, capturedAt, calendar, now, links = 
       const anchor = storyAnchor(generatedAt, slot);
       const record = links[anchor];
       const id = editorialId(link.url, story.headline, record);
+      const edited = headlines.get(id);
+      // A single post can appear in several editions with different QR codes.
+      if (edited) headlineByAnchor[anchor] = edited;
       if (generatedAt === capturedAt) printed.push({ id, anchor });
       if (rows.has(id)) return;
       add(id, owner(link.url, record), {
-        anchor, title: story.headline, summary: story.deck, url: link.url, source: link.label,
+        anchor, title: edited ?? story.headline, ...(edited && { originalTitle: story.headline }),
+        summary: story.deck, url: link.url, source: link.label,
         kind: 'story', publishedAt: generatedAt,
       });
     });
@@ -187,10 +218,11 @@ export function composeEditorial({ readings, capturedAt, calendar, now, links = 
   const frontPhoto = preferred ?? publicPhotos[0];
   const storyPhotos = publicPhotos.filter(p => p !== frontPhoto && rows.get(editorialId(p.url))?.anchor).slice(0, MAX_STORY_PHOTOS);
   const editionIds = chosen.map(([id]) => id);
-  return { queue: { stories, photos: media, editionIds }, displayOrder, frontPhoto, storyPhotos };
+  return { queue: { stories, photos: media, editionIds }, displayOrder, frontPhoto, storyPhotos,
+    headlineByAnchor: Object.keys(headlineByAnchor).length ? headlineByAnchor : undefined };
 }
 
 export function withEditorial(copy, result) {
-  const { frontPhoto, storyPhotos, displayOrder } = result;
-  return { ...copy, frontPhoto, storyPhotos: storyPhotos.length ? storyPhotos : undefined, displayOrder };
+  const { frontPhoto, storyPhotos, displayOrder, headlineByAnchor } = result;
+  return { ...copy, frontPhoto, storyPhotos: storyPhotos.length ? storyPhotos : undefined, displayOrder, headlineByAnchor };
 }
