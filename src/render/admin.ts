@@ -1665,46 +1665,51 @@ export function renderAdminHtml(
         <div class="section-header">
           <h2 class="section-title">
             Calendar
-            <span id="cal-total-badge" class="badge badge-muted">0 EVENTS</span>
+            <span id="cal-total-badge" role="status" style="font:500 14px var(--sans);letter-spacing:normal;"></span>
           </h2>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            <button type="button" id="btn-run-ingest" class="btn btn-dark">&#x21bb; Import events</button>
-            <button type="button" id="btn-open-add-event" class="btn btn-primary">+ Add Event</button>
+            <button type="button" id="btn-run-ingest" class="btn btn-dark">&#x21bb; Run weekly import</button>
+            <button type="button" id="btn-open-add-event" class="btn btn-primary">+ Add event</button>
           </div>
         </div>
         <div class="section-body">
-          <div id="cal-sources-summary" class="notice-bar" style="background:#f7f4ec;border-color:var(--border);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px;">
-            <span id="cal-sources-summary-text">Loading followed feeds summary…</span>
-            <button type="button" id="btn-jump-sources" class="btn-sm">Manage Followed Feeds &rarr;</button>
+          <div id="cal-sources-summary" class="toolbar-row" style="font-size:14px;line-height:1.65;">
+            <div id="cal-sources-summary-text">Checking calendar updates…</div>
+            <button type="button" id="btn-jump-sources" class="btn-sm">Manage feeds &rarr;</button>
           </div>
-          <details id="cal-chronicle-notes" hidden>
+          <details id="cal-import-notes" class="notice-bar" hidden>
             <summary></summary>
             <ul></ul>
           </details>
           <div class="toolbar-row">
+            <select id="cal-period" class="filter-input" style="width:auto;" aria-label="Event dates">
+              <option value="upcoming">Upcoming</option>
+              <option value="past">Past</option>
+              <option value="all">All dates</option>
+            </select>
             <div style="display:flex;flex-wrap:wrap;gap:6px;" id="cal-filter-pills">
-              <button type="button" class="pill-btn active" data-cal-filter="all">All</button>
+              <button type="button" class="pill-btn active" data-cal-filter="all">All statuses</button>
               <button type="button" class="pill-btn" data-cal-filter="pending">Pending</button>
               <button type="button" class="pill-btn" data-cal-filter="approved">Approved</button>
               <button type="button" class="pill-btn" data-cal-filter="hidden">Suppressed</button>
               <button type="button" class="pill-btn" data-cal-filter="pinned">Pinned to TRMNL</button>
             </div>
-            <input id="cal-search" class="filter-input" style="max-width:300px;" type="search" placeholder="Filter events by title, venue, source…" />
+            <input id="cal-search" class="filter-input" style="max-width:300px;" type="search" aria-label="Search events" placeholder="Search title, venue or source…" />
           </div>
           <div class="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Date &amp; Time</th>
+                  <th>Date and time</th>
                   <th>Event</th>
-                  <th>Category &amp; Source</th>
+                  <th>Category and source</th>
                   <th>Status</th>
                   <th>TRMNL</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody id="cal-table-body">
-                <tr><td colspan="6" style="color:var(--muted);font-family:var(--mono);font-size:12px;">Click "Community Calendar" to load events…</td></tr>
+                <tr><td colspan="6">Loading events…</td></tr>
               </tbody>
             </table>
           </div>
@@ -2023,7 +2028,7 @@ export function renderAdminHtml(
         sources: document.getElementById('tab-sources'),
         newsletter: document.getElementById('tab-newsletter')
       };
-      var calLoaded = false;
+      var calRequest = 0;
       var srcLoaded = false;
       var followedFeeds = [];
       var calEvents = [];
@@ -2052,7 +2057,7 @@ export function renderAdminHtml(
           try { history.replaceState(null, '', '#' + tabId); } catch (e) {}
         }
         if (tabId === 'calendar') {
-          if (!calLoaded) loadCalendarEvents();
+          loadCalendarEvents();
           if (!srcLoaded) loadFollowedFeeds();
         }
         if (tabId === 'sources' && !srcLoaded) loadFollowedFeeds();
@@ -2139,6 +2144,13 @@ export function renderAdminHtml(
       var calToast = document.getElementById('cal-toast');
       var calBody = document.getElementById('cal-table-body');
       var calTotalBadge = document.getElementById('cal-total-badge');
+      var calPeriod = byId('cal-period');
+      var cornwallDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
+      var cornwallStamp = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric',
+        hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
+      });
+      calPeriod.addEventListener('change', renderCalendarTable);
       var jumpSourcesBtn = document.getElementById('btn-jump-sources');
       if (jumpSourcesBtn) {
         jumpSourcesBtn.addEventListener('click', function () { switchTab('sources'); });
@@ -2174,20 +2186,30 @@ export function renderAdminHtml(
 
       function renderSourcesSummaryBar() {
         var el = document.getElementById('cal-sources-summary-text');
-        if (!el) return;
+        if (!el || !calMeta) return;
         var active = followedFeeds.filter(function (f) { return f.enabled; });
         var webC = active.filter(function (f) { return f.type === 'website'; }).length;
         var igC = active.filter(function (f) { return f.type === 'instagram'; }).length;
         var fbC = active.filter(function (f) { return f.type === 'facebook'; }).length;
-        var lastAt = calMeta && calMeta.lastIngestedAt
-          ? new Date(calMeta.lastIngestedAt).toLocaleString()
-          : 'Not ingested yet';
-        el.innerHTML = '<strong>Following:</strong> ' + webC + ' Websites &middot; ' + igC + ' Instagram &middot; ' + fbC + ' Facebook &nbsp;|&nbsp; <strong>Last Ingest:</strong> ' + esc(lastAt);
-        var notes = document.getElementById('cal-chronicle-notes');
-        var gaps = (calMeta?.errors || []).filter(function (note) { return /^chronicle /i.test(note); });
-        notes.hidden = !gaps.length;
-        notes.querySelector('summary').textContent = 'Review Cornwall Chronicle import (' + gaps.length + ')';
-        notes.querySelector('ul').innerHTML = gaps.map(function (note) { return '<li>' + esc(note) + '</li>'; }).join('');
+        function stamp(iso) {
+          return Number.isFinite(Date.parse(iso)) ? cornwallStamp.format(new Date(iso)) : 'No update recorded';
+        }
+        var feeds = srcLoaded && followedFeeds.length
+          ? '<div style="color:var(--muted);">' + webC + ' websites · ' + igC + ' Instagram feeds · ' + fbC + ' Facebook pages</div>' : '';
+        el.innerHTML = '<div><strong>Town calendar</strong> · ' + stamp(calMeta.lastTownSyncAt) + '</div>' +
+          '<div><strong>Weekly import</strong> · ' + stamp(calMeta.lastIngestedAt) + '</div>' + feeds;
+        var notes = byId('cal-import-notes');
+        var warnings = calMeta.errors || [];
+        notes.hidden = !warnings.length;
+        notes.querySelector('summary').textContent = 'Weekly import · ' + warnings.length + (warnings.length === 1 ? ' warning' : ' warnings');
+        var messages = warnings.map(function (warning) {
+          if (/^Chronicle calendar may be missing [0-9]+ listings? on [0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(warning)) return warning;
+          if (/^chronicle /i.test(warning)) return 'Check the Cornwall Chronicle for missing events.';
+          if (/^parallel-extract /i.test(warning)) return 'The website check returned no results.';
+          if (/^parallel-search /i.test(warning)) return 'The web search returned no results.';
+          return 'Some calendar sources could not be processed. Check the original listings.';
+        });
+        notes.querySelector('ul').innerHTML = Array.from(new Set(messages)).map(function (note) { return '<li>' + esc(note) + '</li>'; }).join('');
       }
 
       function showCalToast(msg) {
@@ -2199,7 +2221,11 @@ export function renderAdminHtml(
 
       function renderCalendarTable() {
         if (!calBody) return;
+        var today = cornwallDay.format(new Date());
         var filtered = calEvents.filter(function (ev) {
+          var past = (ev.endDate || ev.date) < today;
+          if (calPeriod.value === 'upcoming' && past) return false;
+          if (calPeriod.value === 'past' && !past) return false;
           if (calFilter === 'pending' && ev.status !== 'pending') return false;
           if (calFilter === 'approved' && ev.status !== 'approved') return false;
           if (calFilter === 'hidden' && ev.status !== 'hidden') return false;
@@ -2211,9 +2237,9 @@ export function renderAdminHtml(
           return true;
         });
 
-        if (calTotalBadge) {
-          calTotalBadge.textContent = calEvents.length + ' EVENTS';
-        }
+        if (calPeriod.value === 'past') filtered.reverse();
+        if (calTotalBadge) calTotalBadge.textContent = filtered.length + ' of ' + calEvents.length +
+          (calEvents.length === 1 ? ' event' : ' events');
 
         if (filtered.length === 0) {
           calBody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);font-family:var(--mono);font-size:12px;">No events match this filter.</td></tr>';
@@ -2233,7 +2259,9 @@ export function renderAdminHtml(
             : '';
 
           return '<tr data-ev-id="' + esc(ev.id) + '">' +
-            '<td style="font-family:var(--mono);font-size:12px;white-space:nowrap;"><strong>' + esc(ev.date) + '</strong><br/><span style="color:var(--muted);">' + esc(ev.time) + '</span></td>' +
+            '<td style="white-space:nowrap;"><strong>' + esc(ev.date) +
+              (ev.endDate && ev.endDate !== ev.date ? '<br/>to ' + esc(ev.endDate) : '') +
+              '</strong><br/><span style="color:var(--muted);">' + esc(ev.time) + '</span></td>' +
             '<td><strong>' + esc(ev.title) + '</strong><div style="font-size:12px;color:var(--muted);">' + esc(ev.location) + '</div>' + overrideNote + '</td>' +
             '<td><span class="badge badge-muted">' + esc(ev.category) + '</span> ' + sourceBadgeHtml(ev) + '</td>' +
             '<td><span class="badge ' + statusCls + '">' + esc(statusText) + '</span></td>' +
@@ -2252,13 +2280,14 @@ export function renderAdminHtml(
       }
 
       function loadCalendarEvents() {
-        calLoaded = true;
+        var request = ++calRequest;
         fetch('/api/calendar?all=1', { headers: { Accept: 'application/json' } })
           .then(function (r) {
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();
           })
           .then(function (data) {
+            if (request !== calRequest) return;
             calEvents = Array.isArray(data) ? data : (data.events || []);
             calMeta = data && data.meta ? data.meta : null;
             renderSourcesSummaryBar();
@@ -2266,6 +2295,7 @@ export function renderAdminHtml(
             weekly.invalidate();
           })
           .catch(function (err) {
+            if (request !== calRequest) return;
             if (calBody) {
               calBody.innerHTML = '<tr><td colspan="6" style="color:var(--alert);font-family:var(--mono);font-size:12px;">Could not load /api/calendar (' + esc(err.message) + ').</td></tr>';
             }
@@ -2331,7 +2361,7 @@ export function renderAdminHtml(
       function runCalendarIngestion(triggerBtn, originalLabel, toastFn) {
         if (triggerBtn) {
           triggerBtn.disabled = true;
-          triggerBtn.textContent = 'Ingesting…';
+          triggerBtn.textContent = 'Importing…';
         }
         fetch('/api/calendar-ingest', { method: 'POST' })
           .then(function (r) {
@@ -2342,13 +2372,13 @@ export function renderAdminHtml(
             var m = res.meta || {};
             var added = m.addedCount != null ? m.addedCount : (res.added != null ? res.added : 0);
             var updated = m.updatedCount != null ? m.updatedCount : (res.updated != null ? res.updated : 0);
-            var warn = m.errors && m.errors.length ? ' (Notes: ' + m.errors.join('; ') + ')' : '';
-            toastFn('Ingestion complete: ' + added + ' added, ' + updated + ' updated.' + warn);
+            var warn = m.errors && m.errors.length ? ' Check the calendar for import warnings.' : '';
+            toastFn('Weekly import finished. ' + added + ' added, ' + updated + ' updated.' + warn);
             loadCalendarEvents();
             loadFollowedFeeds();
           })
           .catch(function (err) {
-            toastFn('Ingestion failed: ' + err.message);
+            toastFn('Weekly import failed. Please try again.');
           })
           .finally(function () {
             if (triggerBtn) {
@@ -2361,7 +2391,7 @@ export function renderAdminHtml(
       var ingestBtn = document.getElementById('btn-run-ingest');
       if (ingestBtn) {
         ingestBtn.addEventListener('click', function () {
-          runCalendarIngestion(ingestBtn, '↻ Import events', showCalToast);
+          runCalendarIngestion(ingestBtn, '↻ Run weekly import', showCalToast);
         });
       }
 

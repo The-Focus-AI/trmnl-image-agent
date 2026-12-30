@@ -10,6 +10,7 @@ import {
 } from '../sources/parallel.js';
 import {
   computeEventId,
+  getCalendarIngestMeta,
   listCalendarEvents,
   listFollowedFeeds,
   saveCalendarEvents,
@@ -586,7 +587,9 @@ export async function ingestWeeklyCalendar(options?: {
   });
   await saveFollowedFeeds(updatedFeeds);
 
+  const { lastTownSyncAt } = await getCalendarIngestMeta();
   const meta: CalendarIngestMeta = {
+    ...(lastTownSyncAt && { lastTownSyncAt }),
     lastIngestedAt: nowIso,
     lastTrigger: trigger,
     chronicleIssue: digest?.issueLabel ?? null,

@@ -23,6 +23,9 @@ export const WEEKLY_EDITOR = `
         </div>
         <div class="review-line nl-agenda-heading">
           <h2>Around town</h2>
+          <button class="text-btn" id="nl-choose-photos" aria-controls="nl-extras">Choose photos</button>
+        </div>
+        <div>
           <button class="text-btn" hidden id="nl-restore">Use suggested events</button>
         </div>
         <div id="nl-summary"></div>
@@ -37,6 +40,7 @@ export const WEEKLY_EDITOR = `
             <input class="filter-input" type="search" placeholder="Search events" id="nl-search" aria-label="Search available items">
             <label><input type="checkbox" id="nl-only"> Selected only</label>
           </div>
+          <p class="review-hint" id="nl-photo-hint" hidden></p>
           <div id="nl-options"></div>
           <div class="review-line">
             <span id="nl-totals"></span>
@@ -60,7 +64,7 @@ export const WEEKLY_EDITOR = `
         <pre id="nl-source-pre" tabindex="0" hidden></pre>
         <div class="review-line">
           <button class="text-btn" id="btn-nl-publish">Mark published</button>
-          <span>Keeps photo links available. No email is sent.</span>
+          <span>Mark published before sending so the photo links work. No email is sent here.</span>
         </div>
       </div>
     </div>
@@ -99,31 +103,42 @@ function weeklyEditor() {
         '</small></span><button class="text-btn" data-remove="' + esc(e.id) +
         '" aria-label="Remove ' + esc(e.title) + ' from this email" title="Remove from email">×</button></div>').join('');
   }
-  function renderChoices() {
+  function renderCounts() {
     renderAgenda();
     const kind = category;
-    const names = {stories:'Stories', photos:'Photos', events:'Events'};
-    const query = search.value.trim().toLowerCase();
+    byId('nl-choose-photos').textContent = 'Choose photos (' + data.photos.length + ')';
     groups.querySelectorAll('button').forEach(b => {
       b.setAttribute('aria-pressed',String(b.dataset.kind === kind));
-      b.querySelector('span').textContent = checked[b.dataset.kind].size;
+      const key = b.dataset.kind;
+      b.querySelector('span').textContent = checked[key].size + ' of ' + data[key].length;
     });
     const count = checked[kind].size;
     byId('nl-totals').textContent = count + ' of ' + data[kind].length + ' ' + kind + ' selected';
     byId('nl-clear').textContent = 'Clear ' + kind;
     byId('nl-clear').disabled = !count;
-    search.placeholder = 'Search ' + kind;
+  }
+  const photoDate = new Intl.DateTimeFormat('en-US', {month:'short', day:'numeric', year:'numeric', timeZone:'America/New_York'});
+  function renderChoices() {
+    renderCounts();
+    const kind = category;
+    const names = {stories:'Stories', photos:'Photos', events:'Events'};
+    const query = search.value.trim().toLowerCase();
+    search.placeholder = kind === 'photos' ? 'Search Instagram accounts or photos' : 'Search ' + kind;
+    const hint = byId('nl-photo-hint');
+    hint.hidden = kind !== 'photos';
+    hint.textContent = data.photoWarning || 'Choose Instagram photos independently of stories. The newest photos appear first.';
     choices.dataset.mode = kind;
     choices.setAttribute('aria-label',names[kind]);
     const items = data[kind].filter(item => (!only.checked || checked[kind].has(item.id)) &&
-      [item.title,item.source,item.location,item.summary,item.handle,item.alt].join(' ').toLowerCase().includes(query));
+      [item.title,item.source,item.location,item.summary,item.handle && '@' + item.handle,item.alt].join(' ').toLowerCase().includes(query));
     choices.innerHTML = items.map(item => {
       const selected = checked[kind].has(item.id);
       const checkbox = '<input type="checkbox" value="' + esc(item.id) + '" ' + (selected?'checked':'') + '>';
       if (kind === 'photos') {
         return '<label class="photo-option">' + checkbox + '<img loading="lazy" alt="' + esc(item.alt) +
           '" src="' + deskImage('/api/dispatch/editorial/photo/' + encodeURIComponent(item.id)) + '">' +
-          '<span>@' + esc(item.handle) + '</span></label>';
+          '<span>@' + esc(item.handle) +
+          (item.publishedAt ? ' · ' + photoDate.format(new Date(item.publishedAt)) : '') + '</span></label>';
       }
       const line = kind === 'events' ? [shortDate(item.date),item.time,item.location].filter(Boolean).join(' · ') :
         [(item.status === 'promoted' ? 'Promoted' : ''),item.source,
@@ -142,8 +157,12 @@ function weeklyEditor() {
     if (showEmail) {
       // Only the signed-in preview uses the private rendition. The copied
       // HTML and plain-text links keep the public Cornwall Market origin.
+      let photoIndex = 0;
       const html = (preview?.html || '').replace(/src="https:\/\/cornwallmarket\.com\/whats-on\?photo=([a-f0-9]{64})"/g,
-        'src="/api/dispatch/editorial/photo/$1"');
+        (_, digest) => {
+          const id = preview.status === 'published' ? digest : preview.includedPhotoIds[photoIndex++];
+          return 'src="' + deskImage('/api/dispatch/editorial/photo/' + id) + '"';
+        });
       if (frame.srcdoc !== html) frame.srcdoc = html;
     } else code.textContent = preview?.[mode.value] || '';
   }
@@ -246,7 +265,10 @@ function weeklyEditor() {
       renderPreview();
       if (removed) { dirty = true; setStatus('Unsaved'); }
       notice.textContent = removed ? 'Removed unavailable items. Review and save the updated draft.' : '';
-      await submit('preview');
+      if (!dirty && draft?.status === 'published') {
+        preview = draft;
+        renderPreview();
+      } else await submit('preview');
     } catch(e) {
       if (seq !== version) return;
       notice.textContent = e.message;
@@ -273,22 +295,30 @@ function weeklyEditor() {
     renderChoices();
     edit();
   };
-  groups.addEventListener('click',e => {
-    const b = e.target.closest('button');
-    if (!b || !data) return;
-    category = b.dataset.kind;
+  function selectGroup(kind) {
+    category = kind;
     search.value = '';
     only.checked = false;
     choices.scrollTop = 0;
     renderChoices();
+  }
+  byId('nl-choose-photos').onclick = () => {
+    if (!data) return;
+    byId('nl-extras').open = true;
+    selectGroup('photos');
+    groups.querySelector('[data-kind="photos"]').focus();
+  };
+  groups.addEventListener('click',e => {
+    const b = e.target.closest('button');
+    if (b && data) selectGroup(b.dataset.kind);
   });
   choices.addEventListener('change',e => {
     const box = e.target;
     if (box.checked) checked[category].add(box.value); else checked[category].delete(box.value);
-    const scroll = choices.scrollTop;
-    renderChoices();
-    choices.scrollTop = scroll;
-    Array.from(choices.querySelectorAll('input')).find(input=>input.value === box.value)?.focus({preventScroll:true});
+    // Keep the signed-in thumbnail elements and keyboard focus when checking
+    // a box. Replacing the grid would download each private image again.
+    if (only.checked) renderChoices();
+    else renderCounts();
     edit();
   });
   byId('nl-clear').onclick = () => { checked[category].clear(); renderChoices(); edit(); };

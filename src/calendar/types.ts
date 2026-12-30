@@ -92,6 +92,7 @@ export interface CalendarEventRecord {
 
 export interface CalendarIngestMeta {
   lastIngestedAt: string | null;
+  lastTownSyncAt?: string;
   lastTrigger: 'manual' | 'cron' | 'auto' | null;
   chronicleIssue: string | null;
   totalEvents: number;

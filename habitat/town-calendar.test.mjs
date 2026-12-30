@@ -55,6 +55,7 @@ it('retains human decisions and only reconciles untouched future entries for thi
   expect(merge(s, [row, { ...row, id: 32 }])).toMatchObject({ added: 0, updated: 0, withdrawn: 1 });
   expect(s.events).toEqual(keep);
   expect(s.meta.totalEvents).toBe(keep.length);
+  expect(s.meta.lastTownSyncAt).toBe(now.toISOString());
 });
 
 it('respects the portal policy, rejects invalid dates and prohibits external links', () => {
@@ -86,7 +87,9 @@ it('collects every page under the supplied root before replacing the calendar', 
   expect(await syncTownCalendar(dir, now)).toMatchObject({ added: 1, received: 2 });
   expect(request.mock.calls[1][0]).toContain('page=2');
   expect(await readdir(join(dir, 'town-events'))).toHaveLength(2);
-  expect(JSON.parse(await readFile(path, 'utf8'))).toMatchObject({ meta: { totalEvents: 2 }, newsletters: { draft: {} } });
+  expect(JSON.parse(await readFile(path, 'utf8'))).toMatchObject({
+    meta: { totalEvents: 2, lastTownSyncAt: now.toISOString() }, newsletters: { draft: {} },
+  });
 });
 
 it.each([

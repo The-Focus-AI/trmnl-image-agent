@@ -18,7 +18,7 @@ function permalink(url) {
 
 // Prefer the lead's original source, then a post connected to the current
 // edition through the verified graph. Unrelated photos get their own credit.
-export function candidates(snapshot, graph, feeds, pin, now = Date.now(), reviews = new Map()) {
+export function candidates(snapshot, graph, feeds, pin, now = Date.now(), reviews = new Map(), maxAge = 21 * day) {
   const profiles = new Map(feeds.filter(f => f.enabled && f.type === 'instagram').map(f => [f.id, f]));
   const current = snapshot.readings.find(r => r.generatedAt === snapshot.view.capturedAt);
   const sources = current?.stories.map(s => instagramPostCode(s.source?.url)) ?? [];
@@ -38,7 +38,7 @@ export function candidates(snapshot, graph, feeds, pin, now = Date.now(), review
     if (!permitted(feed, editorialId(post.url), reviews)) continue;
     if (pin && (post.nativeId !== pin.post || slide.artifactId !== pin.image)) continue;
     const time = Date.parse(post.publishedAt);
-    if (!Number.isFinite(time) || time > now || (!pin && now - time > 21 * day)) continue;
+    if (!Number.isFinite(time) || time > now || (!pin && now - time > maxAge)) continue;
     const references = subjects.get(post.observationId)?.filter(p => p.timestamp === snapshot.view.capturedAt);
     let slot = sources.indexOf(post.nativeId);
     if (slot < 0 && references?.length) {
@@ -52,10 +52,23 @@ export function candidates(snapshot, graph, feeds, pin, now = Date.now(), review
     a.slide.position - b.slide.position || a.slide.artifactId.localeCompare(b.slide.artifactId));
 }
 
-async function prepare(dir, { post, slide, rawId, handle, url, rank, slot }) {
+export async function verifiedPost(dir, { post, rawId, handle }) {
   const raw = JSON.parse(await originalBytes(dir, rawId, true));
   if (raw.isPrivate || raw.error || raw.shortCode !== post.nativeId ||
       raw.ownerUsername?.toLowerCase() !== handle.toLowerCase()) return;
+  return raw;
+}
+
+export function photoAlt(raw, { slide, handle }) {
+  const alt = raw.childPosts?.[slide.position]?.alt || (slide.position === 0 && raw.alt);
+  return typeof alt === 'string' && alt.trim() && alt.length <= 240 && !/https?:|www\./i.test(alt)
+    ? alt.trim() : 'Photo from @' + handle + ' on Instagram';
+}
+
+export async function prepare(dir, item) {
+  const raw = await verifiedPost(dir, item);
+  if (!raw) return;
+  const { post, slide, handle, url, rank, slot } = item;
   const bytes = await originalBytes(dir, slide.artifactId);
   if (bytes.length !== slide.byteLength || !imageType(bytes) || imageType(bytes) !== slide.mimeType) return;
   // Decode only a bounded raster, discard metadata, and never publish the
@@ -68,13 +81,11 @@ async function prepare(dir, { post, slide, rawId, handle, url, rank, slot }) {
     const { data: image, info } = await raster.clone().resize({ width: size, height: size, fit: 'inside',
       withoutEnlargement: true }).webp({ quality }).toBuffer({ resolveWithObject: true });
     if (image.length > MAX_FRONT_BYTES) continue;
-    const alt = raw.childPosts?.[slide.position]?.alt || (slide.position === 0 && raw.alt);
     const photo = {
       id: hash(image), webp: image.toString('base64'), handle, url,
       width: info.width, height: info.height, slot,
       publishedAt: post.publishedAt, placement: ['lead','edition','town'][rank],
-      alt: typeof alt === 'string' && alt.trim() && alt.length <= 240 && !/https?:|www\./i.test(alt)
-        ? alt.trim() : 'Photo from @' + handle + ' on Instagram',
+      alt: photoAlt(raw, item),
     };
     if (validFrontPhoto(photo)) return photo;
   }

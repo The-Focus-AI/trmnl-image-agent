@@ -83,6 +83,37 @@ it('applies headline corrections to the sign and QR without rewriting the archiv
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+it('projects only edited story text by verified anchor across reordered and default views', async () => {
+  const pub = copy();
+  const [old, current] = pub.readings;
+  const anchor = storyAnchor(generated);
+  const brief = storyAnchor(generated, 1);
+  const text = { deck: 'Library closes early', paragraphs: ['On Friday.', 'Open Saturday.'] };
+  const short = { deck: 'Different hours', paragraphs: [] };
+  current.stories = [story, { ...story, headline: 'Second story' }];
+  pub.fullView.readerStories = current.stories;
+  pub.fullView.edition.dispatches = [{ headline: 'Second story', body: 'Original summary' }];
+  for (const bad of [null, [], { unknown: text }, { [anchor]: { ...text, source: story.source } },
+    { [anchor]: { ...text, paragraphs: ['<script>'] } }, { [anchor]: { ...text, deck: 2 } }])
+    expect(() => checkPublication({ ...pub, publishedAt: generated, storyByAnchor: bad }, false)).toThrow(/story/);
+  const edited = { ...pub, storyByAnchor: { [anchor]: text, [brief]: short } };
+  await deliver(edited, privateKey, send);
+  const first = await readPublication();
+  expect(first.fullView.edition.leadStory).toMatchObject({ deck: text.deck, body: text.paragraphs[0] });
+  expect(first.fullView.edition.dispatches[0].body).toBe(short.deck);
+  expect(first.fullView.readerStories).toEqual(first.readings[1].stories);
+  expect(first.readings[0]).toEqual(old);
+  vi.advanceTimersByTime(1000);
+  await deliver({ ...edited, displayOrder: [brief, anchor] }, privateKey, send);
+  const next = await readPublication();
+  expect(next.fullView.edition.leadStory).toMatchObject({ deck: short.deck, body: '' });
+  expect(next.fullView.edition.dispatches[0].body).toBe(text.deck);
+  expect(next.fullView.readerStories[1]).toEqual({ ...story, ...text });
+  vi.advanceTimersByTime(1000);
+  await deliver(pub, privateKey, send);
+  expect((await readPublication()).readings).toEqual(pub.readings);
+});
+
 it('projects only public field attributes and keeps calendar decisions private', () => {
   const rich = { ...sighting, artifact: 'private', batch: 'private', path: 'private', observer: 'private',
     coordinates: [41.8, -73.3], fetched: 'private' };

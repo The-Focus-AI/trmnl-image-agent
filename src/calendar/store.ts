@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { get as blobGet, put as blobPut } from '@vercel/blob';
 import { DISPATCH_NAME } from '../brand.js';
 import { createDefaultFollowedFeeds, feedPolicy, instagramHandle } from './default-sources.js';
+import { eventTime } from './listings.js';
 import type {
   CalendarEventCategory,
   CalendarEventRecord,
@@ -259,7 +260,7 @@ function sortEvents<T extends Pick<CalendarEventRecord, 'date' | 'time' | 'title
   return [...events].sort((a, b) => {
     const dateCmp = a.date.localeCompare(b.date);
     if (dateCmp !== 0) return dateCmp;
-    const timeCmp = a.time.localeCompare(b.time);
+    const timeCmp = (eventTime(a.time) ?? 1440) - (eventTime(b.time) ?? 1440);
     if (timeCmp !== 0) return timeCmp;
     return a.title.localeCompare(b.title);
   });
@@ -330,15 +331,9 @@ export async function saveCalendarEvents(events: CalendarEventRecord[]): Promise
     if (ok) return;
   }
 
-  const existing = await readBundleFallback();
-  await writeBundleFallback({
-    events: sorted,
-    meta: memoryMeta ?? existing.meta,
-    newsletters: { ...existing.newsletters, ...memoryNewsletters },
-    ...(memorySources ?? existing.sources
-      ? { sources: memorySources ?? existing.sources }
-      : {}),
-  });
+  // The direct town sync writes the same bundle independently. Preserve the
+  // latest saved fields on each update instead of replaying an older cache.
+  await writeBundleFallback({ ...await readBundleFallback(), events: sorted });
 }
 
 export async function upsertCalendarEvent(
@@ -476,6 +471,13 @@ export async function getCalendarIngestMeta(): Promise<CalendarIngestMeta> {
 
   const bundle = await readBundleFallback();
   memoryMeta = bundle.meta;
+  // Older calendars predate the separate town success marker. Only the direct
+  // importer assigns these IDs. A manually edited date is not evidence of a sync.
+  if (!bundle.meta.lastTownSyncAt) {
+    const lastSeen = bundle.events.filter(ev => ev.source === 'cornwallct' && /^cornwallct-\d+$/.test(ev.id)
+      && !ev.editedByHuman && Number.isFinite(Date.parse(ev.lastSeenAt))).map(ev => ev.lastSeenAt).sort().at(-1);
+    if (lastSeen) return { ...bundle.meta, lastTownSyncAt: lastSeen };
+  }
   return bundle.meta;
 }
 
@@ -490,15 +492,7 @@ export async function saveCalendarIngestMeta(meta: CalendarIngestMeta): Promise<
     if (ok) return;
   }
 
-  const existing = await readBundleFallback();
-  await writeBundleFallback({
-    events: memoryEvents ?? existing.events,
-    meta,
-    newsletters: { ...existing.newsletters, ...memoryNewsletters },
-    ...(memorySources ?? existing.sources
-      ? { sources: memorySources ?? existing.sources }
-      : {}),
-  });
+  await writeBundleFallback({ ...await readBundleFallback(), meta });
 }
 
 export async function getNewsletterDraft(
@@ -539,18 +533,7 @@ export async function saveNewsletterDraft(draft: WeeklyNewsletterDraft): Promise
   }
 
   const existing = await readBundleFallback();
-  await writeBundleFallback({
-    events: memoryEvents ?? existing.events,
-    meta: memoryMeta ?? existing.meta,
-    newsletters: {
-      ...existing.newsletters,
-      ...memoryNewsletters,
-      [draft.weekId]: draft,
-    },
-    ...(memorySources ?? existing.sources
-      ? { sources: memorySources ?? existing.sources }
-      : {}),
-  });
+  await writeBundleFallback({ ...existing, newsletters: { ...existing.newsletters, [draft.weekId]: draft } });
 }
 
 // --- Followed Feeds Store ---
@@ -612,13 +595,7 @@ export async function saveFollowedFeeds(feeds: FollowedFeedRecord[]): Promise<vo
     if (ok) return;
   }
 
-  const existing = await readBundleFallback();
-  await writeBundleFallback({
-    events: memoryEvents ?? existing.events,
-    meta: memoryMeta ?? existing.meta,
-    newsletters: { ...existing.newsletters, ...memoryNewsletters },
-    sources: sorted,
-  });
+  await writeBundleFallback({ ...await readBundleFallback(), sources: sorted });
 }
 
 export async function listFollowedFeeds(filter?: {

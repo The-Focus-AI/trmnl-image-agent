@@ -375,6 +375,17 @@ describe('/admin page, /api/admin JSON, and persistent cloud history', () => {
     );
   });
 
+  it('separates the weekly import from town updates and opens the calendar on upcoming dates', async () => {
+    const response = await handleAdminGet(new Request('http://localhost:3000/admin'));
+    const html = await response.text();
+    expect(html).toMatch(/id="cal-period"[^>]*>\s*<option value="upcoming">Upcoming/);
+    expect(html).toContain('<option value="past">Past');
+    expect(html).toContain('<option value="all">All dates');
+    expect(html).toContain('Town calendar</strong>');
+    expect(html).toContain('Weekly import</strong>');
+    expect(html).not.toContain('Last Ingest:');
+  });
+
   it('shows only authenticated Habitat editors the saved Instagram feeds, outcomes and local coverage', async ({ onTestFinished }) => {
     await mkdir('logs/habitat', { recursive: true });
     const dir = await mkdtemp('logs/habitat/test-admin-');
@@ -414,6 +425,12 @@ describe('/admin page, /api/admin JSON, and persistent cloud history', () => {
     expect(html).toContain('type="submit">Save headline</button>');
     expect(html).toContain('id="headline-cancel">Cancel</button>');
     expect(html).toContain('id="headline-restore">Restore original</button>');
+    expect(html).toContain('<dialog id="story-dialog" class="modal-card" aria-labelledby="story-heading">');
+    expect(html).toContain('<label for="story-summary">Summary');
+    expect(html).toContain('<label for="story-body">Story text');
+    expect(html).toContain('type="submit">Save story</button>');
+    expect(html).toContain('id="story-cancel">Cancel</button>');
+    expect(html).toContain('id="story-restore">Restore original</button>');
     expect(html).toContain('<label for="nl-intro">A note from the Market</label>');
     expect(html).toContain('<details id="nl-extras">');
     expect(html).toContain('id="nl-summary"');

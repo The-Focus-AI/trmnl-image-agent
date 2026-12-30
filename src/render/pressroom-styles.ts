@@ -75,7 +75,8 @@ export const PRESSROOM_STYLES = `
   .today-copy { min-width:0 }
   .today-copy > span { display:block; margin-bottom:10px; color:var(--muted); font-size:13px }
   .today-copy .text-btn { margin-top:8px }
-  #review-article [data-edit-headline] { margin-bottom:6px }
+  #review-article .desk-tools { gap:6px 18px; margin-bottom:6px }
+  #today-stories .today-copy > .desk-tools { gap:0 16px }
   #headline-editor { min-width:0; margin:12px 0; gap:8px }
   #headline-editor textarea {
     width:100%; field-sizing:content; min-height:4em; resize:vertical; font:700 20px/1.2 var(--serif); letter-spacing:-.015em;
@@ -83,8 +84,21 @@ export const PRESSROOM_STYLES = `
   }
   #headline-editor .desk-tools { gap:8px 12px }
   #headline-editor .text-btn { margin:0 }
-  #headline-error { font-size:14px; color:var(--alert) }
-  #headline-error:empty { display:none }
+  #headline-error, #story-error { font-size:14px; color:var(--alert) }
+  #headline-error:empty, #story-error:empty { display:none }
+  #story-dialog {
+    margin:auto; width:min(640px,calc(100% - 24px)); max-height:calc(100dvh - 32px); padding:clamp(16px,4vw,26px);
+    color:var(--ink); background:var(--paper); overscroll-behavior:contain; overflow-wrap:anywhere;
+  }
+  #story-dialog::backdrop { background:rgba(30,22,25,.56) }
+  #story-heading { margin:10px 0 20px; font:700 clamp(23px,4vw,30px)/1.1 var(--serif); letter-spacing:-.025em }
+  #story-editor .form-field { gap:7px; margin:0 0 14px }
+  #story-editor label { color:var(--ink); font-size:15px }
+  #story-editor label span,#story-help { color:var(--muted); font:400 13px/1.4 var(--sans) }
+  #story-editor textarea { width:100%; resize:vertical; font:16px/1.4 var(--sans); padding:10px 12px }
+  #story-editor #story-body { height:clamp(144px,26dvh,300px) }
+  #story-editor .review-hint { line-height:1.45; margin-bottom:16px }
+  #story-restore { margin-left:auto }
   .today-lead,.today-empty { padding:22px 0 }
   .today-lead { display:flex; gap:clamp(15px,2vw,32px); align-items:center }
   .today-lead .today-photo { flex:0 0 41%; aspect-ratio:1 }
@@ -151,6 +165,7 @@ export const PRESSROOM_STYLES = `
   #review-article img { display:block; width:100%; height:clamp(150px,22vh,240px); object-fit:contain; background:#eeece3 }
   #review-article figcaption { font:12px var(--mono); color:var(--muted); margin-top:5px }
   .story-summary { font:18px/1.42 var(--serif); margin:14px 0 18px }
+  .story-paragraph { font:16px/1.5 var(--sans); max-width:65ch; margin:0 0 14px }
   .review-hint { color:var(--muted); font-size:13px; margin:12px 0 }
   .decision-actions .relevance { display:flex; flex:0 0 100%; align-items:center; gap:8px; padding:8px 10px; margin:0; font-size:13px; font-weight:600; background:var(--warn-bg) }
   .decision-actions { position:sticky; bottom:0; padding:12px 0; background:var(--card); border-top:1px solid var(--hairline); box-shadow:0 24px var(--card) }

@@ -73,8 +73,8 @@ afterEach(async () => {
 function open() {
   return startDispatch({ dir, proxyFetch, editorialPreview: { ...sample, frontPhoto, storyPhotos: [schoolPhoto] } });
 }
-async function request(input, headers = { 'x-dispatch-local': '1' }) {
-  const req = Readable.from(input ? [JSON.stringify(input)] : []);
+async function request(input, headers = { 'x-dispatch-local': '1' }, chunks) {
+  const req = Readable.from(chunks ?? (input ? [JSON.stringify(input)] : []));
   req.url = '/api/dispatch/editorial';
   req.method = input ? 'POST' : 'GET';
   req.headers = { host: 'localhost', ...headers };
@@ -125,12 +125,57 @@ it('edits only written headlines, rejects stale saves and restores without chang
   expect((await dispatch.preview()).headlineByAnchor).toBeUndefined();
 });
 
+it('edits the summary and paragraphs without changing the headline, original post or publication status', async () => {
+  dispatch = await open();
+  const id = 'post-library', action = 'story';
+  const summary = 'Holiday hours on Friday', paragraphs = ['Hours vary by day.', 'Library staff’s note.'];
+  const change = { id, action, expectedSummary: 'library details', expectedParagraphs: ['More'], summary, paragraphs };
+  const stale = (await request()).data;
+  expect((await request(change, {})).code).toBe(403);
+  expect((await request({ ...change, id: 'post-other' })).code).toBe(422);
+  for (const bad of [{ summary: '' }, { summary: 'A'.repeat(241) }, { paragraphs: ['<script>'] },
+    { paragraphs: ['a\nb'] }, { paragraphs: Array(13).fill('Text') }, { paragraphs: ['x'.repeat(6001)] },
+    { paragraphs: [42] }, { paragraphs: null }, { summary: null }, { expectedParagraphs: ['Changed'] }])
+    expect((await request({ ...change, ...bad })).code).toBe(422);
+  expect((await request({ ...change, paragraphs: ['x'.repeat(65536)] })).code).toBe(413);
+  const payload = Buffer.from(JSON.stringify(change));
+  const split = payload.indexOf('’') + 1;
+  const updated = await request(change, undefined, [payload.subarray(0, split), payload.subarray(split)]);
+  expect(updated.code).toBe(200);
+  expect(updated.data.editionIds).toEqual(stale.editionIds);
+  expect(updated.data.stories[0]).toMatchObject({ title: 'library headline', summary, paragraphs,
+    originalSummary: change.expectedSummary, originalParagraphs: ['More'], url: url('library') });
+  expect(decide(dir, stale, change)).toMatch(/has changed/);
+  await request({ id, action: 'headline', expectedHeadline: 'library headline', headline: 'Library hours' });
+  await dispatch.stop();
+  dispatch = await open();
+  expect((await getNewsletterChoices()).stories[0]).toMatchObject({ summary, title: 'Library hours' });
+  const edited = await dispatch.preview();
+  expect(edited.readings).toEqual(readings);
+  expect(edited.storyByAnchor).toEqual({ [storyAnchor(generatedAt)]: { deck: summary, paragraphs } });
+  await writeFile(path, JSON.stringify(edited));
+  vi.stubEnv('CORNWALL_PUBLICATION_FILE', path);
+  const { fullView } = await readPublication();
+  expect(fullView.edition.leadStory).toMatchObject({ headline: 'Library hours', deck: summary, body: paragraphs[0] });
+  expect(fullView.readerStories[0]).toEqual({ ...story('library'), headline: 'Library hours', deck: summary, paragraphs });
+  const next = { id, action, expectedSummary: summary, expectedParagraphs: paragraphs, summary, paragraphs: ['é'.repeat(6000)] };
+  expect((await request(next)).code).toBe(200);
+  const restored = await request({ ...next, expectedParagraphs: next.paragraphs, summary: null, paragraphs: null });
+  expect(restored.data.stories[0]).toMatchObject({ title: 'Library hours', summary: 'library details', paragraphs: ['More'] });
+  expect(restored.data.stories[0]).not.toHaveProperty('originalParagraphs');
+  expect((await dispatch.preview()).storyByAnchor).toBeUndefined();
+});
+
 it('identifies the original story across editions without renaming another story from the same source', () => {
   const repeated = [{ generatedAt: otherDate, stories: [{ ...story('library'), headline: 'Earlier copy' }] }, readings[1]];
   const queue = () => composeEditorial({ feeds, observations, readings: repeated, capturedAt: generatedAt, ...editorialState(dir) });
   const headline = 'Library closed Friday';
   expect(decide(dir, queue().queue, { id: 'post-library', action: 'headline', expectedHeadline: 'library headline', headline })).toBeUndefined();
   expect(queue().headlineByAnchor).toEqual({ [storyAnchor(generatedAt)]: headline, [storyAnchor(otherDate)]: headline });
+  const text = { deck: 'Friday only', paragraphs: [] };
+  expect(decide(dir, queue().queue, { id: 'post-library', action: 'story', expectedSummary: 'library details',
+    expectedParagraphs: ['More'], summary: text.deck, paragraphs: [] })).toBeUndefined();
+  expect(queue().storyByAnchor).toEqual({ [storyAnchor(generatedAt)]: text, [storyAnchor(otherDate)]: text });
   expect(repeated[0].stories[0].headline).toBe('Earlier copy');
 });
 

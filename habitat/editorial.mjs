@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { isDeepStrictEqual } from 'node:util';
 import { feedPolicy, instagramHandle } from '../src/calendar/default-sources.ts';
 import { instagramPostCode, MAX_STORY_PHOTOS, validFrontPhoto } from '../src/front-photo.ts';
 import { sourceLink, storyAnchor } from '../src/stories.ts';
 import { currentDisplayOrder } from '../src/current-edition.ts';
-import { validHeadline } from '../src/editorial-order.ts';
+import { validHeadline, validStoryText } from '../src/editorial-order.ts';
 
 // Decisions stay in the private data directory across collections and restarts.
 // A decision targets the original post (never its whole account), a captured
@@ -22,13 +23,16 @@ const database = dir => join(dir, 'editorial.sqlite');
 
 export function editorialState(dir) {
   const path = database(dir);
-  if (!existsSync(path)) return { reviews: new Map(), headlines: new Map() };
+  if (!existsSync(path)) return { reviews: new Map(), headlines: new Map(), texts: new Map() };
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     const reviews = new Map(db.prepare('SELECT * FROM decisions').all().map(row => [row.id, row]));
     const edits = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='headline_edits'").get()
       ? db.prepare('SELECT id, headline FROM headline_edits').all() : [];
-    return { reviews, headlines: new Map(edits.map(row => [row.id, row.headline])) };
+    const stories = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='story_edits'").get()
+      ? db.prepare('SELECT id, deck, paragraphs FROM story_edits').all() : [];
+    const texts = new Map(stories.map(row => [row.id, { deck: row.deck, paragraphs: JSON.parse(row.paragraphs) }]));
+    return { reviews, headlines: new Map(edits.map(row => [row.id, row.headline])), texts };
   } finally { db.close(); }
 }
 
@@ -37,7 +41,6 @@ export function decisions(dir) {
 }
 
 function editHeadline(db, item, { expectedHeadline, headline }) {
-  if (item.kind !== 'story') return 'Only written stories have editable headlines.';
   const original = item.originalTitle ?? item.title;
   const title = typeof headline === 'string' ? headline.trim() : headline;
   if (title !== null && !validHeadline(title)) return 'Use a single line of plain text, up to 100 characters.';
@@ -53,11 +56,34 @@ function editHeadline(db, item, { expectedHeadline, headline }) {
   } finally { if (db.isTransaction) db.exec('ROLLBACK'); }
 }
 
+// Keep story copy independent of headline edits, feature choices and source
+// snapshots. Compare the actual saved text inside the write transaction.
+function editStory(db, item, input) {
+  const { summary, paragraphs, expectedSummary, expectedParagraphs } = input;
+  const requested = { deck: typeof summary === 'string' ? summary.trim() : summary, paragraphs };
+  const restore = summary === null && paragraphs === null;
+  if (!restore && !validStoryText(requested)) return 'Use a plain-text summary (up to 240 characters) and up to 12 paragraphs (6,000 characters total).';
+  const original = { deck: item.originalSummary ?? item.summary, paragraphs: item.originalParagraphs ?? item.paragraphs };
+  db.exec('CREATE TABLE IF NOT EXISTS story_edits (id TEXT PRIMARY KEY, deck TEXT NOT NULL, paragraphs TEXT NOT NULL, at INTEGER NOT NULL)');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const saved = db.prepare('SELECT deck, paragraphs FROM story_edits WHERE id = ?').get(item.id);
+    const current = saved ? { deck: saved.deck, paragraphs: JSON.parse(saved.paragraphs) } : original;
+    if (current.deck !== expectedSummary || !isDeepStrictEqual(current.paragraphs, expectedParagraphs))
+      return 'This story has changed. Copy your work and reload the page before editing again.';
+    if (restore || isDeepStrictEqual(requested, original)) db.prepare('DELETE FROM story_edits WHERE id = ?').run(item.id);
+    else db.prepare('INSERT OR REPLACE INTO story_edits (id, deck, paragraphs, at) VALUES (?, ?, ?, ?)')
+      .run(item.id, requested.deck, JSON.stringify(requested.paragraphs), Date.now());
+    db.exec('COMMIT');
+  } finally { if (db.isTransaction) db.exec('ROLLBACK'); }
+}
+
 export function decide(dir, queue, input) {
   const item = queue.stories.find(s => s.id === input?.id);
   if (!item) return 'Choose a story from the review queue.';
   const { action, cornwallRelevant } = input;
-  if (!['promote', 'hold', 'dismiss', 'reset', 'headline'].includes(action)) return 'Unknown editorial decision.';
+  if (!['promote', 'hold', 'dismiss', 'reset', 'headline', 'story'].includes(action)) return 'Unknown editorial decision.';
+  if ((action === 'headline' || action === 'story') && item.kind !== 'story') return 'Only written stories can be edited.';
   if (action === 'promote') {
     if (!item.enabled) return 'Enable this feed first.';
     if (item.policy === 'regional' && cornwallRelevant !== true)
@@ -69,6 +95,7 @@ export function decide(dir, queue, input) {
     if (!db.prepare('PRAGMA table_info(decisions)').all().some(c => c.name === 'owner'))
       db.exec('ALTER TABLE decisions ADD COLUMN owner TEXT');
     if (action === 'headline') return editHeadline(db, item, input);
+    if (action === 'story') return editStory(db, item, input);
     if (action === 'reset') db.prepare('DELETE FROM decisions WHERE id = ?').run(item.id);
     else db.prepare('INSERT OR REPLACE INTO decisions (id,action,relevant,at,owner) VALUES (?,?,?,?,?)')
       .run(item.id, action, Number(action === 'promote' && cornwallRelevant === true), Date.now(), item.sourceId);
@@ -122,10 +149,11 @@ function profiles(feeds, observations, photos, sourceIds) {
 // Observations without a verified placement can be selected for the next
 // synthesis, but their raw captions never cross into a public edition.
 export function composeEditorial({ readings, capturedAt, calendar, now, links = {}, sourceIds = {}, observations = [],
-    feeds, photos = [], reviews = new Map(), headlines = new Map(), pinned = false }) {
+    feeds, photos = [], reviews = new Map(), headlines = new Map(), texts = new Map(), pinned = false }) {
   const owner = profiles(feeds, observations, photos, sourceIds);
   const printed = [];
   const headlineByAnchor = {};
+  const storyByAnchor = {};
   const rows = new Map();
   const add = (id, feed, metadata) => {
     const review = reviews.get(id);
@@ -145,13 +173,17 @@ export function composeEditorial({ readings, capturedAt, calendar, now, links = 
       const record = links[anchor];
       const id = editorialId(link.url, story.headline, record);
       const edited = headlines.get(id);
+      const text = texts.get(id);
       // A single post can appear in several editions with different QR codes.
       if (edited) headlineByAnchor[anchor] = edited;
+      if (text) storyByAnchor[anchor] = text;
       if (generatedAt === capturedAt) printed.push({ id, anchor });
       if (rows.has(id)) return;
       add(id, owner(link.url, record), {
         anchor, title: edited ?? story.headline, ...(edited && { originalTitle: story.headline }),
-        summary: story.deck, url: link.url, source: link.label,
+        summary: text?.deck ?? story.deck, paragraphs: text?.paragraphs ?? story.paragraphs,
+        ...(text && { originalSummary: story.deck, originalParagraphs: story.paragraphs }),
+        url: link.url, source: link.label,
         kind: 'story', publishedAt: generatedAt,
       });
     });
@@ -219,10 +251,11 @@ export function composeEditorial({ readings, capturedAt, calendar, now, links = 
   const storyPhotos = publicPhotos.filter(p => p !== frontPhoto && rows.get(editorialId(p.url))?.anchor).slice(0, MAX_STORY_PHOTOS);
   const editionIds = chosen.map(([id]) => id);
   return { queue: { stories, photos: media, editionIds }, displayOrder, frontPhoto, storyPhotos,
+    storyByAnchor: Object.keys(storyByAnchor).length ? storyByAnchor : undefined,
     headlineByAnchor: Object.keys(headlineByAnchor).length ? headlineByAnchor : undefined };
 }
 
 export function withEditorial(copy, result) {
-  const { frontPhoto, storyPhotos, displayOrder, headlineByAnchor } = result;
-  return { ...copy, frontPhoto, storyPhotos: storyPhotos.length ? storyPhotos : undefined, displayOrder, headlineByAnchor };
+  const { frontPhoto, storyPhotos, displayOrder, headlineByAnchor, storyByAnchor } = result;
+  return { ...copy, frontPhoto, storyPhotos: storyPhotos.length ? storyPhotos : undefined, displayOrder, headlineByAnchor, storyByAnchor };
 }

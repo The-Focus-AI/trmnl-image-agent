@@ -59,8 +59,8 @@ async function propose(request, editor, current, clock) {
     lookup[group] = new Map();
     // The story queue also contains the entire QR archive. Prefer recent
     // coverage and always keep existing selections available to the editor.
-    const items = group === 'stories'
-      ? editor.stories.filter((item, index) => index < 40 || item.inEdition || selected.has(item.id))
+    const items = group === 'stories' || group === 'photos'
+      ? editor[group].filter((item, index) => index < 40 || item.inEdition || selected.has(item.id))
       : editor[group];
     options[group] = items.map((item, index) => {
       const ref = group[0] + (index + 1);

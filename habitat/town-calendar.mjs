@@ -120,6 +120,7 @@ export function mergeEvents(state, rows, now, from, through) {
   }
   state.events = [...byId.values()];
   state.meta.totalEvents = state.events.length;
+  state.meta.lastTownSyncAt = now;
   feed.lastCheckedAt = now;
   feed.lastFoundCount = fresh.size;
   return { from, through, received: fresh.size, added, updated, withdrawn, approved };

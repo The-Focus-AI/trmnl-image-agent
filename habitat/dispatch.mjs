@@ -25,6 +25,7 @@ import { readMarket } from '../src/market-content.ts';
 import { collect, restorePhotos } from './collect.mjs';
 import { claimOnboarding } from './instagram-onboarding.mjs';
 import { createFrontPage } from './front-photo.mjs';
+import { createNewsletterPhotos } from './newsletter-photos.mjs';
 import { frontPhotoBytes } from '../src/front-photo.ts';
 import { createSchedule, calendarDue } from './schedule.mjs';
 import { createPublisher, publicCopy, publishLocal } from './publication.mjs';
@@ -80,14 +81,14 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     const [feeds, batch, listings] = await Promise.all([
       listFollowedFeeds(), load(incoming), editorialPreview ? undefined : readerListings(now),
     ]);
-    const { reviews, headlines } = editorialState(dir);
+    const { reviews, headlines, texts } = editorialState(dir);
     const { photo, storyPhotos = [], mode } = editorialPreview
       ? { photo: editorialPreview.frontPhoto, storyPhotos: editorialPreview.storyPhotos }
       : await front.current(snapshot, feeds, undefined, reviews);
     const photos = [photo, ...storyPhotos].filter(Boolean);
     const readings = editorialPreview?.readings ?? snapshot?.readings ?? [];
     const result = composeEditorial({
-      feeds, photos, readings, reviews, headlines, observations: batch?.observations, pinned: mode === 'pin',
+      feeds, photos, readings, reviews, headlines, texts, observations: batch?.observations, pinned: mode === 'pin',
       calendar: listings?.events, now,
       links: editorialPreview ? {} : snapshot?.links, sourceIds: snapshot?.sourceIds,
       capturedAt: editorialPreview?.fullView.capturedAt ?? snapshot?.view?.capturedAt,
@@ -95,7 +96,9 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     return { ...result, photos, readings, listings, now };
   }
   const publicFile = join(dir, 'public/edition.json');
-  configureEditorialQueue(async () => (await editorial()).queue, ids => retainPublishedPhotos(publicFile, ids));
+  const weekly = createNewsletterPhotos(dir, async () => ({ snapshot: active, feeds: await listFollowedFeeds() }));
+  configureEditorialQueue(async () => (await editorial()).queue,
+    ids => retainPublishedPhotos(publicFile, ids, weekly.photo), weekly.list, weekly.photo);
   // Resolve the same headline order and photo stories as the reader. Keep this
   // private overview separate from the publication and newsletter selection.
   /** @returns {Promise<import('../src/editorial.ts').EditorialOverview>} */
@@ -105,7 +108,7 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     const events = result.listings?.events ?? await listCalendarEvents({ status: 'approved' });
     const { frontPhoto, storyPhotos, queue } = result;
     const view = editorialPreview?.fullView ?? snapshot?.view;
-    const projected = view && projectEditorial(view, result.readings, result.displayOrder, result.headlineByAnchor);
+    const projected = view && projectEditorial(view, result.readings, result);
     const townIds = projected ? selectTownStories({
       edition: projected.view.edition, readings: projected.readings, frontPhoto, storyPhotos,
     }).map(({ photo }) => editorialId(photo.url)) : [];
@@ -121,7 +124,7 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
     return withEditorial({ ...editorialPreview, events }, await editorial());
   }
   function project(view, result, archive = result.readings) {
-    const { view: ordered, readings } = projectEditorial(view, archive, result.displayOrder, result.headlineByAnchor);
+    const { view: ordered, readings } = projectEditorial(view, archive, result);
     const fullView = result.listings
       ? { ...ordered, edition: currentSign(ordered.edition, result.listings.events, result.now) }
       : ordered;
@@ -138,6 +141,7 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
       result.frontPhoto, result.storyPhotos, result.listings.fieldNotes);
     if (result.displayOrder) copy.displayOrder = result.displayOrder;
     if (result.headlineByAnchor) copy.headlineByAnchor = result.headlineByAnchor;
+    if (result.storyByAnchor) copy.storyByAnchor = result.storyByAnchor;
     return copy;
   }
   const publisher = scheduled ? createPublisher({
@@ -368,8 +372,11 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
       if (managed && !editor) return send(403, { error: 'Editor access required' });
       const photoId = /^\/api\/dispatch\/editorial\/photo\/([a-f0-9]{64})$/.exec(pathname)?.[1];
       if (photoId && req.method === 'GET') {
-        const { photos, queue } = await editorial();
-        const bytes = queue.photos.some(p => p.id === photoId) && frontPhotoBytes(photos[0], photoId, photos.slice(1));
+        let bytes = await weekly.bytes(photoId) || await weeklyPhotoBytes(publicFile, photoId);
+        if (!bytes) {
+          const { photos, queue } = await editorial();
+          bytes = queue.photos.some(p => p.id === photoId) && frontPhotoBytes(photos[0], photoId, photos.slice(1));
+        }
         if (!bytes) return send(404, {});
         res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'private, no-store',
           'Cross-Origin-Resource-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff' });
@@ -381,13 +388,18 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
       if (req.method !== 'POST') return send(405, {});
       if (req.headers['x-dispatch-local'] !== '1' || req.headers['sec-fetch-site'] === 'cross-site')
         return send(403, { error: 'Editor request required' });
-      let body = '';
+      // A save includes both the original and replacement text. Decode once
+      // so a UTF-8 character split across request chunks survives intact.
+      const chunks = [];
+      let size = 0;
       for await (const part of req) {
-        body += part;
-        if (body.length > 4096) return send(413, { error: 'Decision too large' });
+        const bytes = Buffer.from(part);
+        size += bytes.length;
+        if (size > 65536) return send(413, { error: 'Decision too large' });
+        chunks.push(bytes);
       }
       let input;
-      try { input = JSON.parse(body); } catch { return send(400, { error: 'Invalid decision' }); }
+      try { input = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return send(400, { error: 'Invalid decision' }); }
       const error = decide(dir, (await editorial()).queue, input);
       if (error) return send(422, { error });
       void publisher?.tick();

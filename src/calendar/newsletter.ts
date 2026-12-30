@@ -3,7 +3,7 @@ import {
   LEDGER_EMAIL_PALETTE,
   sanitizeLedgerText,
 } from '../design/ledger-tokens.js';
-import { getNewsletterChoices, retainNewsletterPhotos, type NewsletterChoices } from '../editorial.js';
+import { getNewsletterChoices, resolveNewsletterPhotos, retainNewsletterPhotos, type NewsletterChoices } from '../editorial.js';
 import { PUBLIC_ORIGIN } from '../render/navigation.js';
 import { getCornwallClock } from '../seasonal.js';
 import { parallelChatJson, requireParallelApiKey } from '../sources/parallel.js';
@@ -484,11 +484,12 @@ export function canGenerateNewsletter(): boolean {
 }
 
 async function newsletterOptions(window: WeekWindow, now: Date) {
-  const [editorial, events, draft] = await Promise.all([
-    getNewsletterChoices(),
+  const [events, draft] = await Promise.all([
     listCalendarEvents({ status: 'approved', fromDate: window.weekStartIso, toDate: window.weekEndIso }),
     getNewsletterDraft(window.weekId),
   ]);
+  const editorial = await getNewsletterChoices(draft?.includedPhotoIds);
+  if (editorial.photoWarning && draft?.includedPhotoIds?.length) throw new NewsletterInputError(editorial.photoWarning);
   const suggestedEventIds = suggestedEvents(events, now).map(event => event.id);
   return { ...editorial, events: [...events].sort(chronological), draft,
     suggestedSubject: subjectForWeek(window), suggestedEventIds };
@@ -532,6 +533,14 @@ function selectedIds(selection: NewsletterSelection) {
   };
 }
 
+async function prepareSelectedPhotos(selection: NewsletterSelection) {
+  try {
+    await resolveNewsletterPhotos(selection.photos);
+  } catch {
+    throw new NewsletterInputError('A selected Instagram photo could not be prepared. Choose a different photo and try again.');
+  }
+}
+
 export async function newsletterEditor(window: WeekWindow, now = new Date()) {
   const { draft, ...choices } = await newsletterOptions(window, now);
   const monday = new Date(window.weekStartIso + 'T12:00:00Z');
@@ -548,8 +557,9 @@ export async function newsletterEditor(window: WeekWindow, now = new Date()) {
   const removedCount = (Object.keys(ids) as Array<keyof typeof ids>).reduce(
     (removed, field) => removed + (draft[field]?.length ?? 0) - ids[field].length, 0,
   );
-  const formats = removedCount || !draft.includedStoryIds || !draft.includedPhotoIds
-    ? renderNewsletterFormats({ ...draft, ...window, ...selection }) : {};
+  const refresh = draft.status === 'draft' || removedCount || !draft.includedStoryIds || !draft.includedPhotoIds;
+  if (refresh) await prepareSelectedPhotos(selection);
+  const formats = refresh ? renderNewsletterFormats({ ...draft, ...window, ...selection }) : {};
   return { ...editor, removedCount, draft: { ...draft, ...window, ...ids, ...formats } };
 }
 
@@ -562,6 +572,7 @@ async function composeNewsletter(
   const { draft: existing, ...pool } = await newsletterOptions(window, now);
   if (mode === 'publish' && !existing) throw new NewsletterInputError('Save a draft before marking it published.');
   const selection = selections(pool, edits, existing);
+  await prepareSelectedPhotos(selection);
   const generating = mode === 'generate';
   let subject = sanitizeLedgerText(edits.subject ?? (generating ? '' : existing?.subject ?? pool.suggestedSubject));
   let introNote = sanitizeLedgerText(edits.introNote ?? (generating ? '' : existing?.introNote ?? ''));

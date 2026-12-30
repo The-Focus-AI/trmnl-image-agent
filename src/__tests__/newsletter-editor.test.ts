@@ -68,6 +68,49 @@ it.each([
   }));
 });
 
+it('opens the photo picker with available and selected counts and keeps the private photo URL out of exported HTML', async () => {
+  const privateId = 'b'.repeat(64);
+  const tab = { dataset: { kind: 'photos' }, count: { textContent: '' }, focus: vi.fn(),
+    setAttribute() {}, querySelector() { return this.count; } };
+  const controls = new Map();
+  const byId = (id: string) => {
+    if (!controls.has(id)) controls.set(id, {
+      value: id === 'nl-mode' ? 'preview' : '', dataset: {}, setAttribute() {},
+      addEventListener() {}, querySelectorAll: () => [tab], querySelector: () => tab,
+    });
+    return controls.get(id);
+  };
+  const html = '<img src="https://cornwallmarket.com/whats-on?photo=' + photoId + '">';
+  const deskRequest = vi.fn().mockResolvedValueOnce({
+    ...parseWeekIdToWindow(weekId), events: [], stories: [], suggestedEventIds: [],
+    photos: [{ id: privateId, alt: 'Snow', handle: 'farm' }], suggestedSubject: 'December', draft: null,
+  }).mockResolvedValueOnce({ draft: {} });
+  const editor = runInNewContext(WEEKLY_SCRIPT + '\nweeklyEditor()', {
+    window: { location: new URL(route), addEventListener() {} },
+    byId, URLSearchParams, deskRequest, clearTimeout, esc: String, deskImage: String,
+  });
+  await editor.load();
+  expect(byId('nl-choose-photos').textContent).toBe('Choose photos (1)');
+  expect(byId('nl-options').innerHTML).not.toContain('<img');
+  byId('nl-only').checked = true;
+  byId('nl-search').value = 'no matches';
+  byId('nl-choose-photos').onclick();
+  expect(byId('nl-extras').open).toBe(true);
+  expect(tab.focus).toHaveBeenCalled();
+  expect(tab.count.textContent).toBe('0 of 1');
+  expect(byId('nl-options').innerHTML).toContain('/api/dispatch/editorial/photo/' + privateId);
+  const draft = { subject: 'December', includedPhotoIds: [privateId], html };
+  deskRequest.mockResolvedValueOnce({
+    ...parseWeekIdToWindow(weekId), events: [], stories: [], suggestedEventIds: [],
+    photos: [{ id: privateId, alt: 'Snow', handle: 'farm' }], draft,
+  }).mockResolvedValueOnce({ draft });
+  editor.invalidate();
+  await editor.load();
+  expect(tab.count.textContent).toBe('1 of 1');
+  expect(byId('nl-preview-iframe').srcdoc).toContain('/api/dispatch/editorial/photo/' + privateId);
+  expect(draft.html).toBe(html);
+});
+
 describe('Weekly email editor', () => {
   let dir: string;
   let story: EditorialStory;
@@ -267,6 +310,23 @@ describe('Weekly email editor', () => {
     const published = await write({ action: 'publish' });
     expect(archive).toHaveBeenLastCalledWith([photoId]);
     expect((await published.json()).draft.status).toBe('published');
+  });
+
+  it('updates corrected copy in drafts, keeps published copy, and omits the private revision history', async () => {
+    await write({ includedStoryIds: [story.id] });
+    story.originalTitle = story.title;
+    story.originalSummary = story.summary;
+    story.originalParagraphs = ['Former body'];
+    story.paragraphs = ['New body'];
+    story.title = 'Updated headline';
+    story.summary = 'Updated summary';
+    const editor = await read();
+    expect(editor.draft.html).toContain('Updated headline');
+    expect(editor.draft.html).toContain('Updated summary');
+    expect(JSON.stringify(editor.stories)).not.toMatch(/Former body|New body|originalTitle|originalSummary/);
+    await write({ action: 'publish' });
+    story.title = 'Later headline';
+    expect((await read()).draft.html).toContain('Updated headline');
   });
 
   it('does not copy untrusted markup or non-web links into an email', async () => {

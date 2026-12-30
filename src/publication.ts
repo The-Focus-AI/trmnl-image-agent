@@ -6,15 +6,13 @@ import { get, head, put } from '@vercel/blob';
 import type { CalendarEventRecord } from './calendar/types.js';
 import type { ReaderView, WhatsOnPageProps } from './render/whats-on.js';
 import { sourceLink, storyAnchor } from './stories.js';
-import { applyDisplayOrder, projectEditorial, validHeadline } from './editorial-order.js';
+import { applyDisplayOrder, projectEditorial, validHeadline, validStoryText, type DisplayEdits } from './editorial-order.js';
 import { currentDisplayOrder, currentSign } from './current-edition.js';
 import { fieldPreview, type FieldNote } from './render/field-notes.js';
 import { instagramPostCode, MAX_STORY_PHOTOS, validFrontPhoto, type FrontPhoto } from './front-photo.js';
 
-export interface Publication {
+export interface Publication extends DisplayEdits {
   fieldNotes?: FieldNote[];
-  displayOrder?: string[];
-  headlineByAnchor?: Record<string, string>;
   frontPhoto?: FrontPhoto;
   storyPhotos?: FrontPhoto[];
   publishedAt: string;
@@ -66,7 +64,7 @@ export async function readPublication(): Promise<Publication & { readerEvents?: 
   const { events, fieldNotes } = fieldPreview(pub.fieldNotes ?? [], pub.events, now);
   const order = currentDisplayOrder(pub.readings, pub.fullView.capturedAt, pub.displayOrder, events,
     now, new Set(pub.displayOrder));
-  const { view, readings } = projectEditorial(pub.fullView, pub.readings, order, pub.headlineByAnchor);
+  const { view, readings } = projectEditorial(pub.fullView, pub.readings, { ...pub, displayOrder: order });
   const edition = view.edition.almanac && view.edition.weather ? currentSign(view.edition, events, now) : view.edition;
   return { ...pub, readings, fullView: { ...view, edition }, ...(pub.fieldNotes && { fieldNotes, readerEvents: events }) };
 }
@@ -125,12 +123,17 @@ export function checkPublication(pub: Publication, requireFresh = true) {
           !sourceLink(s.source?.label ?? '', s.source?.url))) throw new Error('Invalid archive');
     editions.set(generatedAt, stories);
   }
-  if (pub.headlineByAnchor !== undefined) {
-    const edits = pub.headlineByAnchor;
-    if (!edits || typeof edits !== 'object' || Array.isArray(edits)) throw new Error('Invalid headline edits');
+  if (pub.headlineByAnchor !== undefined || pub.storyByAnchor !== undefined) {
     const anchors = new Set(pub.readings.flatMap(r => r.stories.map((_, i) => storyAnchor(r.generatedAt, i))));
-    if (Object.entries(edits).some(([id, title]) => !anchors.has(id) || !validHeadline(title)))
-      throw new Error('Invalid headline edit');
+    for (const [kind, edits, valid] of [
+      ['headline', pub.headlineByAnchor, validHeadline],
+      ['story', pub.storyByAnchor, validStoryText],
+    ] as const) {
+      if (edits === undefined) continue;
+      if (!edits || typeof edits !== 'object' || Array.isArray(edits) ||
+          Object.entries(edits).some(([id, value]) => !anchors.has(id) || !valid(value)))
+        throw new Error('Invalid ' + kind + ' edit');
+    }
   }
   if (pub.storyPhotos !== undefined) {
     if (!pub.frontPhoto || !Array.isArray(pub.storyPhotos) || pub.storyPhotos.length > MAX_STORY_PHOTOS)

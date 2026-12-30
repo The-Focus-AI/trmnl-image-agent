@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
@@ -56,6 +56,7 @@ import {
   deleteCalendarEvent,
   generateIcsFeed,
   getCalendarEvent,
+  getCalendarIngestMeta,
   listCalendarEvents,
   listFollowedFeeds,
   saveFollowedFeeds,
@@ -214,6 +215,31 @@ describe('Calendar backend, auth, ingest, newsletter, and API routes', () => {
   });
 
   describe('src/calendar/ingest.ts', () => {
+    it('shows the last direct town update separately from the weekly import and preserves both across writes', async () => {
+      process.env.PARALLEL_API_KEY = 'test-parallel-key';
+      mockPostParallelJson.mockResolvedValue({ results: [] });
+      const at = '2026-12-30T13:37:47.946Z';
+      const weekly = '2026-12-28T12:33:37.173Z';
+      const row = { source: 'cornwallct', date: '2026-12-30', title: 'Swim', lastSeenAt: at, editedByHuman: false };
+      const events = [
+        { ...row, id: 'cornwallct-1', time: '2 PM' },
+        { ...row, id: 'cornwallct-2', time: '9 AM', lastSeenAt: weekly },
+        { ...row, id: 'cornwallct-3', time: '12 PM', editedByHuman: true, lastSeenAt: '2026-12-30T14:00:00.000Z' },
+      ];
+      const meta = { lastIngestedAt: weekly };
+      await writeFile(TMP_STATE_PATH, JSON.stringify({ events, meta, sources: [] }));
+      expect(await getCalendarIngestMeta()).toMatchObject({ lastTownSyncAt: at, lastIngestedAt: weekly });
+      expect((await listCalendarEvents()).map(e => e.time)).toEqual(['9 AM', '12 PM', '2 PM']);
+      // A direct sync can replace the bundle while older rows are cached.
+      const updated = '2026-12-30T19:37:47.946Z';
+      await writeFile(TMP_STATE_PATH, JSON.stringify({ events: events.slice(1), meta: { ...meta, lastTownSyncAt: updated }, sources: [] }));
+      await saveFollowedFeeds([]);
+      const now = new Date('2027-01-04T12:30:00.000Z');
+      const result = await ingestWeeklyCalendar({ now });
+      expect(result.events).toHaveLength(2);
+      expect(await getCalendarIngestMeta()).toMatchObject({ lastTownSyncAt: updated, lastIngestedAt: now.toISOString() });
+    });
+
     it('keeps separate Chronicle sessions, excludes routine meetings only from the sign, and reports gaps', async () => {
       process.env.PARALLEL_API_KEY = 'test-parallel-key';
       mockPostParallelJson.mockResolvedValue({ results: [] });
