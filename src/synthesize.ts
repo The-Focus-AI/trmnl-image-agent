@@ -133,7 +133,7 @@ export function ensureVisibleYearAttribution(
   };
 }
 
-function editionCopySchema(ids: string[]): Record<string, unknown> {
+function editionCopySchema(ids: string[], featuredId?: string): Record<string, unknown> {
   if (!ids.length) throw new Error('No original sources available for this edition');
   const sourceId = {
     type: 'string',
@@ -145,6 +145,19 @@ function editionCopySchema(ids: string[]): Record<string, unknown> {
     type: 'object',
     additionalProperties: false,
     properties: {
+      ...(featuredId && {
+        featuredArticle: {
+          type: 'object',
+          description: 'Summarize only the editor-selected Web Exclusive with sourceId ' + featuredId +
+            '. The original headline and link will be supplied. Use other subjects for the regular stories.',
+          additionalProperties: false,
+          properties: {
+            deck: { type: 'string', description: 'One specific new fact for the sign, at most 88 characters.' },
+            more: { type: 'string', description: 'One or two short paragraphs for the phone, in your own words. Attribute the reporting to the Cornwall Chronicle. No invented facts.' },
+          },
+          required: ['deck', 'more'],
+        },
+      }),
       alertBanner: {
         type: 'string',
         description:
@@ -273,6 +286,7 @@ function editionCopySchema(ids: string[]): Record<string, unknown> {
       },
     },
     required: [
+      ...(featuredId ? ['featuredArticle'] : []),
       'alertBanner',
       'leadStory',
       'weatherCallout',
@@ -285,6 +299,7 @@ function editionCopySchema(ids: string[]): Record<string, unknown> {
 }
 
 type EditionCopy = Pick<Edition, 'alertBanner' | 'weatherCallout' | 'upcomingEvents' | 'almanacFeature'> & {
+  featuredArticle?: { deck: string; more: string };
   leadStory: Edition['leadStory'] & StoryDetail;
   dispatches: Array<Edition['dispatches'][number] & StoryDetail>;
   seasonalSpotlight: Omit<Edition['seasonalSpotlight'], 'windowId'>;
@@ -391,7 +406,7 @@ export async function buildStorefrontFullView(options?: {
   candidate?: {
     recent: string[];
     excludedBriefs: Set<string>;
-    evidence: Array<WebEvidenceSnippet & { id: string; priority?: 'editor' | 'chronicle' }>;
+    evidence: Array<WebEvidenceSnippet & { id: string; priority?: 'editor' | 'chronicle'; featuredExclusive?: boolean }>;
     briefId: (url: string, brief: ChronicleBrief) => string;
     capture: (entry: DispatchHistoryEntry, records: Array<string | null>) => void;
   };
@@ -694,11 +709,15 @@ SOURCE CONTEXT JSON:
       evidence.set(item.sourceId, JSON.stringify(item));
     }
   }
+  // A preference in the prompt alone can leave every slot filled with repeats.
+  // Reserve one independently sourced brief for a newly featured Web Exclusive.
+  const feature = options?.candidate?.evidence.find(item =>
+    item.featuredExclusive && item.priority === 'editor' && evidence.has(item.id));
   const copyReq = {
     systemPrompt,
     userPrompt: editorialPrompt + serializedContext,
     schemaName: 'edition_copy',
-    schema: editionCopySchema([...evidence.keys()]),
+    schema: editionCopySchema([...evidence.keys()], feature?.id),
     model: 'speed' as const,
     timeoutMs: 32_000,
   };
@@ -743,6 +762,20 @@ SOURCE CONTEXT JSON:
     dispatches: (raw.dispatches ?? []).filter((d) =>
       supportsFigures(`${d.headline} ${d.body}`, cited(d))),
   };
+  if (feature) {
+    const existing = checked.dispatches.find(d => d.sourceId === feature.id);
+    checked.dispatches = checked.dispatches.filter(d => d.sourceId !== feature.id);
+    if (checked.leadStory.sourceId !== feature.id) {
+      const deck = cleanCopy(raw.featuredArticle?.deck);
+      const brief = existing ?? {
+        kicker: 'WEB EXCLUSIVE', headline: feature.title,
+        body: deck && supportsFigures(deck, cited({ sourceId: feature.id }))
+          ? deck : 'Read the full story in the Cornwall Chronicle.',
+        more: raw.featuredArticle?.more ?? '', sourceId: feature.id,
+      };
+      checked.dispatches = [brief, ...checked.dispatches].slice(0, 3);
+    }
+  }
   const details = [checked.leadStory, ...checked.dispatches].map(({ more, sourceId }) => ({
     more: more && supportsFigures(more, cited({ sourceId })) ? more : '',
     sourceId,

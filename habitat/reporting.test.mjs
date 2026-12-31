@@ -52,6 +52,10 @@ it('carries a promoted teaser’s priority to its article, but can still use the
   const reviews = new Map([['post-teaser', { action: 'promote', at: 10 }]]);
   expect(reporting([other, teaser, interview], [web, paper], reviews).map(r => r.id))
     .toEqual([interview.id, other.id]);
+  expect(reporting([other, teaser, interview], [web, paper], reviews).map(r => r.featuredExclusive))
+    .toEqual([true, undefined]);
+  expect(reporting([interview], [web], new Map([['item-' + interview.id, { action: 'promote', at: 1 }]]))[0])
+    .toMatchObject({ featuredExclusive: true, priority: 'editor' });
   expect(reporting([teaser], [paper])[0]).toMatchObject({ id: teaser.id, url: teaser.url });
 });
 

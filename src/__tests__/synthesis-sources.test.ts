@@ -136,6 +136,42 @@ describe('Standalone story sources', () => {
     }), ['article']);
   });
 
+  it('reserves a cited brief when every ordinary slot skips the featured Web Exclusive', async () => {
+    const feature = { id: 'original', priority: 'editor' as const, featuredExclusive: true,
+      source: 'paper', title: 'Town clerk on the record', url: 'https://cornwallchronicle.org/clerk/',
+      excerpt: 'The town clerk discussed the new registration rules and extended hours.' };
+    const other = { id: 'town', source: 'town', title: 'Hours', url: 'https://cornwallct.org/hours/', excerpt: 'Holiday hours' };
+    const capture = vi.fn();
+    const run = () => buildStorefrontFullView({
+      now: new Date('2026-12-21T13:00:00Z'), forceRefresh: true,
+      candidate: { recent: [], excludedBriefs: new Set(), evidence: [feature, other], briefId: () => 'issue1', capture },
+    });
+    const ordinary = { ...copy, leadStory: { ...copy.leadStory, sourceId: other.id },
+      dispatches: copy.dispatches.map(d => ({ ...d, sourceId: other.id })) };
+    chat.mockResolvedValueOnce({ ...ordinary, featuredArticle: {
+      deck: 'The clerk explains new registration rules.', more: 'Hours have been extended.',
+    } });
+    const first = await run();
+    expect(chat.mock.calls[0][0].schema).toMatchObject({ required: expect.arrayContaining(['featuredArticle']) });
+    expect(first.edition.leadStory.headline).toBe(copy.leadStory.headline);
+    expect(first.edition.dispatches[0].headline).toBe(feature.title);
+    expect(first.edition.dispatches).toHaveLength(3);
+    expect(capture.mock.calls[0][1]).toEqual(['town', 'original', 'town', 'town']);
+    expect(capture.mock.calls[0][0].stories[1]).toMatchObject({
+      headline: feature.title, source: { url: feature.url },
+      deck: 'The clerk explains new registration rules.', paragraphs: ['Hours have been extended.'],
+    });
+    chat.mockResolvedValueOnce({ ...ordinary, featuredArticle: { deck: 'Cost is $35.', more: 'Up by 50%.' } });
+    await run();
+    expect(capture.mock.calls[1][0].stories[1]).toMatchObject({
+      deck: 'Read the full story in the Cornwall Chronicle.', paragraphs: [],
+    });
+    chat.mockResolvedValueOnce({ ...ordinary, leadStory: { ...ordinary.leadStory, sourceId: feature.id },
+      dispatches: [{ ...ordinary.dispatches[0], sourceId: feature.id }] });
+    await run();
+    expect(capture.mock.calls[2][1]).toEqual(['original']);
+  });
+
   it('limits lead and brief IDs to supplied evidence and retains each original link in reader order', async () => {
     chat.mockResolvedValueOnce(copy);
     const view = await synthesize();

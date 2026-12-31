@@ -115,6 +115,7 @@ export function reporting(rows, feeds, reviews = new Map(), recentlyUsed = new S
   return selected.map(row => ({ id: row.id, url: row.url, title: row.title,
     source: row.sourceId, publishedAt: row.publishedAt,
     ...(priority(row) ? { priority: 'editor' } : news.has(row) ? { priority: 'chronicle' } : {}),
+    ...(priority(row) && news.has(row) && !row.nativeId ? { featuredExclusive: true } : {}),
     excerpt: row.ocrText ? row.text.slice(0, 550) + '\nPhoto text (OCR, may contain errors)\n' + row.ocrText.slice(0, 550)
       : row.text.slice(0, 1100) }));
 }
