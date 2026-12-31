@@ -59,6 +59,12 @@ export function feedPolicy(feed: { policy?: FeedPolicy; url?: string; handleOrUr
   return handle && REGIONAL_INSTAGRAM.some(f => instagramHandle(f.url) === handle) ? 'regional' : 'local';
 }
 
+export const CHRONICLE_WEB_URL = 'https://cornwallchronicle.org/feed/';
+
+export function isChronicleWebFeed(feed?: { type: string; url: string }): boolean {
+  return feed?.type === 'website' && (feed.url === CHRONICLE_WEB_URL || feed.url === CHRONICLE_WEB_URL.slice(0, -1));
+}
+
 const DEFAULT_FEED_SPECS: SeedFeedSpec[] = [
   // Chronicle (1)
   {
@@ -74,7 +80,22 @@ const DEFAULT_FEED_SPECS: SeedFeedSpec[] = [
     notes: 'Monthly PDF issue & insert calendar digest',
   },
 
-  // Websites (15)
+  // News articles have their own hourly import, separate from the monthly calendar.
+  {
+    id: 'feed-web-chronicle-exclusives',
+    name: 'Cornwall Chronicle Web Exclusives',
+    type: 'website',
+    handleOrUrl: CHRONICLE_WEB_URL,
+    url: CHRONICLE_WEB_URL,
+    town: 'Cornwall',
+    category: 'community',
+    enabled: true,
+    policy: 'local',
+    autoApprove: false,
+    notes: 'Hourly news from the Chronicle’s Web Exclusives. The monthly PDF supplies calendar listings.',
+  },
+
+  // Community websites
   {
     id: 'feed-web-cornwall-gov',
     name: 'Town of Cornwall',

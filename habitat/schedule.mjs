@@ -3,7 +3,9 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const MINUTE = 60_000;
-const intervals = { instagram: 6 * 60 * MINUTE, refresh: 60 * MINUTE };
+const HOUR = 60 * MINUTE;
+// Check the full registry first, and finish collecting before writing the edition.
+const intervals = { instagram: 6 * HOUR, 'chronicle-instagram': HOUR, refresh: HOUR };
 
 // Keep the previous Vercel Monday noon UTC cadence. A persisted marker
 // allows catch-up after downtime without triggering a second weekly job.
@@ -73,6 +75,12 @@ export function createSchedule({ dir, run, now = Date.now }) {
       const due = await update((state, time) => {
         previous = state[mode];
         if (state.busyUntil > time || (previous !== undefined && time - previous < interval)) return false;
+        if (mode === 'chronicle-instagram') {
+          // A full attempt already checks the Chronicle, even when it fails.
+          // Don't start a second actor just before a full run on a late tick.
+          const sinceFull = time - state.instagram;
+          if (sinceFull < interval || sinceFull >= intervals.instagram - 5 * MINUTE) return false;
+        }
         // Commit before calling the actor, including on the first ever tick.
         state[mode] = attempted = time;
         delete state.busyUntil;

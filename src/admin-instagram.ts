@@ -26,10 +26,23 @@ export async function instagramReport(
   previous?: AccountCheck[],
 ) {
   const profiles = feeds.filter(f => f.type === 'instagram');
-  const last = await readOptional(dir, 'instagram-check.json');
+  const [full, hourly] = await Promise.all([
+    readOptional(dir, 'instagram-check.json'),
+    readOptional(join(dir, 'chronicle-instagram'), 'instagram-check.json'),
+  ]);
   const checks = new Map<string, AccountCheck>();
-  for (const c of last?.checks ?? []) {
-    checks.set(c.sourceId, { ...c, checkedAt: last.checkedAt });
+  let checkedAt: string | undefined;
+  // Receipts are stamped in UTC. A newer full pass supersedes the hourly
+  // outcome only for accounts it actually checked.
+  for (const receipt of [full, hourly]) {
+    if (!receipt) continue;
+    if (!checkedAt || receipt.checkedAt > checkedAt) checkedAt = receipt.checkedAt;
+    for (const c of receipt.checks ?? []) {
+      const prior = checks.get(c.sourceId);
+      if (!prior?.checkedAt || receipt.checkedAt > prior.checkedAt) {
+        checks.set(c.sourceId, { ...c, checkedAt: receipt.checkedAt });
+      }
+    }
   }
   if (profiles.some(f => !checks.has(f.id))) {
     const prior: AccountCheck[] = previous ?? (await readOptional(dir, 'active.json'))?.report?.checks ?? [];
@@ -38,7 +51,7 @@ export async function instagramReport(
     }
   }
   return {
-    checkedAt: last?.checkedAt as string | undefined,
+    checkedAt,
     checks: profiles.flatMap(f => checks.get(f.id) ?? []),
   };
 }

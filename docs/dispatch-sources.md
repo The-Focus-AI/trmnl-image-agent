@@ -2,6 +2,8 @@
 
 Production snapshot, December 29, 2026, 4:35 pm Eastern. Open [Feeds](https://cornwall-dispatch.gaia.thefocus.ai/api/admin#sources) after signing in to see the current settings. All 58 entries were enabled. Each entry is a source, so an organization with both a website and an Instagram account appears twice.
 
+**December 31 update.** The Dispatch now checks [Chronicle Web Exclusives](https://cornwallchronicle.org/feed/) and [@cornwallchronicle](https://www.instagram.com/cornwallchronicle/) hourly. When both announce the same interview, the reader gets one story linking to the full article. Other Instagram accounts remain on a six-hour schedule. The tables below describe the December 29 snapshot.
+
 ## What to review first
 
 - **Town coverage.** Of 35 Instagram accounts, 29 are listed in Cornwall, Cornwall Bridge or West Cornwall. The Town of Cornwall Instagram account returned no recent posts in this check. Both town websites returned material. For public notices, check the town or organizer directly.

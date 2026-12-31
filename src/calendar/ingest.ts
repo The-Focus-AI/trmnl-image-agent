@@ -1,5 +1,5 @@
 import { eventTime, isRoutineMeeting } from './listings.js';
-import { instagramHandle } from './default-sources.js';
+import { instagramHandle, isChronicleWebFeed } from './default-sources.js';
 import { domain, websiteMatcher } from './website-source.js';
 import { getCornwallClock } from '../seasonal.js';
 import { getChronicleDigestWithMeta } from '../sources/chronicle.js';
@@ -167,7 +167,7 @@ async function gatherParallelCalendarCandidates(
   const parallelKey = requireParallelApiKey();
 
   const enabledFeeds = feeds.filter(f => f.enabled && f.policy !== 'monitor');
-  const websiteFeeds = enabledFeeds.filter((f) => f.type === 'website');
+  const websiteFeeds = enabledFeeds.filter((f) => f.type === 'website' && !isChronicleWebFeed(f));
   const igFeeds = enabledFeeds.filter((f) => f.type === 'instagram');
   const fbFeeds = enabledFeeds.filter((f) => f.type === 'facebook');
 
@@ -346,7 +346,7 @@ async function gatherParallelCalendarCandidates(
   }
 
   const candidates: ExtractedEventCandidate[] = [];
-  const matchWebsite = websiteMatcher(feeds);
+  const matchWebsite = websiteMatcher(feeds.filter(f => !isChronicleWebFeed(f)));
   for (const ev of structured.events) {
     if (!isIsoDate(ev.date) || !ev.title?.trim()) continue;
     const trimmedDate = ev.date.trim();

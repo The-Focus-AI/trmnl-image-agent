@@ -10,6 +10,7 @@ import { configureHabitatTransport } from '../src/sources/parallel.ts';
 import { createRiverReader } from '../src/sources/river.ts';
 import { createWeatherReader } from '../src/sources/weather.ts';
 import { listCalendarEvents, listFollowedFeeds } from '../src/calendar/store.ts';
+import { instagramHandle } from '../src/calendar/default-sources.ts';
 import { eventTitle } from '../src/calendar/listings.ts';
 import { suggestedEvents } from '../src/calendar/newsletter.ts';
 import { sourceLink } from '../src/stories.ts';
@@ -232,20 +233,31 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
       await save(incoming, batch);
       mode = 'replay';
     }
-    const social = mode === 'instagram' || mode === 'resume';
+    const chronicleOnly = mode === 'chronicle-instagram';
+    const social = chronicleOnly || mode === 'instagram' || mode === 'resume';
     if (mode === 'collect' || social || mode === 'refresh') {
       const receipt = mode === 'resume' ? await load(join(dir, 'instagram-dataset.json')) : undefined;
       const dataset = receipt?.datasetId;
       if (mode === 'resume' && !dataset) throw new Error('No previous dataset to resume');
       const urls = requestedUrls ?? receipt?.urls;
-      const handles = feeds.filter(f => f.enabled && f.type === 'instagram' && (!urls || urls.includes(f.url)));
+      const handles = feeds.filter(f => f.enabled && f.type === 'instagram' && (!urls || urls.includes(f.url)) &&
+        (!chronicleOnly || instagramHandle(f.url) === 'cornwallchronicle'));
+      if (chronicleOnly && !handles.length) {
+        status = { phase: 'ready' };
+        return;
+      }
       if (requestedUrls && (handles.length !== requestedUrls.length ||
           new Set(handles.map(f => f.url)).size !== requestedUrls.length)) throw new Error('Instagram registry changed');
       if (social && !handles.length) throw new Error('No enabled Instagram feeds');
       if (social) status = { phase: 'Collecting Instagram posts and photos' };
+      // Share the evidence lake, but keep the full registry's resumable
+      // dataset and timestamp intact during an hourly single-account pass.
+      const receiptDir = chronicleOnly ? join(dir, 'chronicle-instagram') : dir;
+      if (chronicleOnly) await mkdir(receiptDir, { recursive: true, mode: 0o700 });
       const data = await collect({ proxyFetch, readPhoto, feeds: social ? handles : feeds,
-        dataDir: dir, instagramDatasetId: dataset, instagramPostsPerHandle: requestedUrls ? 2 : 3,
-        instagramLimit: social ? handles.length : 0, runInstagram: mode === 'instagram' });
+        dataDir: dir, instagramReceiptDir: receiptDir, instagramDatasetId: dataset,
+        instagramPostsPerHandle: requestedUrls ? 2 : 3,
+        instagramLimit: social ? handles.length : 0, runInstagram: chronicleOnly || mode === 'instagram' });
       if (social) {
         const photos = data.observations.flatMap(o => o.media ?? []);
         const check = { checkedAt: new Date().toISOString(), profiles: handles.length,
@@ -254,7 +266,7 @@ export async function startDispatch({ proxyFetch, readPhoto, dir = resolve(impor
           failedPhotos: data.observations.reduce((n, o) => n + (o.mediaErrors ?? 0), 0),
           checks: data.checks.map(c => ({ ...c, handle: handles.find(f => f.id === c.sourceId)?.handleOrUrl })),
         };
-        await save(join(dir, 'instagram-check.json'), check);
+        await save(join(receiptDir, 'instagram-check.json'), check);
         console.log('Instagram collection', check);
         if (data.checks.length !== handles.length || data.checks.every(c => c.status === 'error' || c.status === 'skipped')) {
           throw new Error('Instagram unavailable');

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { listCalendarEvents } from '../calendar/store.js';
 import { parallelChatJson } from '../sources/parallel.js';
 import { buildStorefrontFullView } from '../synthesize.js';
 
@@ -20,13 +21,13 @@ vi.mock('../sources/chronicle.js', () => ({
   }),
 }));
 vi.mock('../calendar/store.js', () => ({
-  listCalendarEvents: async () => [
+  listCalendarEvents: vi.fn(async () => [
     { id: 'parade', title: 'Winter parade', date: '2026-12-23', sourceLabel: 'Town',
       url: 'http://cornwallct.gov/Calendar.aspx?EID=482' },
     { id: 'missing', title: 'No link', date: '2026-12-24', sourceLabel: 'Town' },
     { id: 'index', title: 'Event index', date: '2026-12-25', sourceLabel: 'Library',
       url: 'https://cornwalllibrary.org/events/' },
-  ],
+  ]),
 }));
 vi.mock('../history.js', () => ({ recordSynthesisRun: vi.fn() }));
 vi.mock('../sources/parallel.js', () => ({
@@ -86,6 +87,53 @@ describe('Standalone story sources', () => {
     expect(capture).toHaveBeenCalledWith(expect.objectContaining({
       stories: [expect.objectContaining({ source: expect.objectContaining({ url: evidence[12].url }) })],
     }), ['obs12']);
+  });
+
+  it('retains editor picks and distinct Chronicle reporting when the calendar fills the writer budget', async () => {
+    const now = new Date('2026-12-21T13:00:00Z');
+    const stamp = now.toISOString();
+    vi.mocked(listCalendarEvents).mockResolvedValueOnce(Array.from({ length: 12 }, (_, i) => ({
+      id: 'program' + i, title: 'Winter program ' + i, date: '2026-12-23', time: '6pm', location: 'Library',
+      summary: 'Register in advance and bring your own craft materials. '.repeat(18),
+      sourceLabel: 'Library', category: 'library', source: 'manual', status: 'approved',
+      url: 'https://cornwalllibrary.org/events/program-' + i + '/',
+      editedByHuman: false, isMajor: false, pinToTrmnl: false, excludeFromTrmnl: false,
+      createdAt: stamp, updatedAt: stamp, lastSeenAt: stamp,
+    })));
+    const preferred = [
+      { id: 'chosen', priority: 'editor', source: 'town', title: 'Winter parade',
+        url: 'https://cornwallct.gov/Calendar.aspx?EID=482' },
+      { id: 'article', priority: 'chronicle', source: 'paper', title: 'The clerk on the record',
+        url: 'https://cornwallchronicle.org/clerk-interview/' },
+      { id: 'post', priority: 'chronicle', source: 'instagram', title: 'Library director retires',
+        url: 'https://www.instagram.com/p/letter/' },
+    ] as const;
+    const evidence = [
+      ...preferred,
+      ...Array.from({ length: 17 }, (_, i) => ({ id: 'other' + i, source: 'farm' + i, title: 'Local farm',
+        url: 'https://www.instagram.com/p/farm' + i + '/' })),
+    ].map(item => ({ ...item, publishedAt: stamp, excerpt: item.title.repeat(100).slice(0, 1100) }));
+    chat.mockResolvedValueOnce({ ...copy, leadStory: { ...copy.leadStory, sourceId: 'article' }, dispatches: [] });
+    const capture = vi.fn();
+    const view = await buildStorefrontFullView({
+      now, forceRefresh: true,
+      candidate: { recent: ['Previous headline'], excludedBriefs: new Set(), evidence, briefId: () => 'issue1', capture },
+    });
+    const { systemPrompt, userPrompt } = chat.mock.calls[0][0];
+    expect(systemPrompt.length + userPrompt.length).toBeLessThanOrEqual(20_000);
+    expect(userPrompt).toContain('After urgent warnings and closures');
+    const context = JSON.parse(userPrompt.split('SOURCE CONTEXT JSON:\n')[1]);
+    expect(context.upcomingChronicleEvents.length).toBeGreaterThanOrEqual(4);
+    expect(context.recentHeadlines).toEqual(['Previous headline']);
+    expect(context.liveLocalWebDispatches.slice(0, preferred.length)).toEqual(preferred.map(({ id, priority }, i) =>
+      expect.objectContaining({ sourceId: id, priority, excerpt: evidence[i].excerpt })));
+    expect(context.chronicleBriefs).toHaveLength(1);
+    expect(context.liveLocalWebDispatches[preferred.length].sourceId).toBe('other0');
+    expect(view.parallel.snippetsSentToSynthesis.map(item => item.excerpt))
+      .toEqual(context.liveLocalWebDispatches.map((item: { excerpt: string }) => item.excerpt));
+    expect(capture).toHaveBeenCalledWith(expect.objectContaining({
+      stories: [expect.objectContaining({ source: expect.objectContaining({ url: preferred[1].url }) })],
+    }), ['article']);
   });
 
   it('limits lead and brief IDs to supplied evidence and retains each original link in reader order', async () => {

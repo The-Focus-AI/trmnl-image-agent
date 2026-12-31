@@ -47,7 +47,7 @@ await writeFile(join(workspace, '.gitignore'), 'node_modules/\n.devenv*\n.habita
 for (const path of ['api','src','habitat','public','nix','devenv.nix','devenv.lock','devenv.yaml',
   'habitat.json','pnpm-lock.yaml','package.json','pnpm-workspace.yaml','tsconfig.json',
   'scripts/habitat/publish.mjs','scripts/habitat/import-archive.mjs','scripts/habitat/import-approved.mjs',
-  'scripts/habitat/add-cornwall-feeds.mjs'])
+  'scripts/habitat/add-cornwall-feeds.mjs','scripts/habitat/add-chronicle-exclusives.mjs'])
   await cp(path, join(workspace, path), { recursive: true });
 execFileSync('pnpm', ['install', '--offline', '--frozen-lockfile'], { cwd: workspace, stdio: 'inherit' });
 await mkdir(data, { recursive: true, mode: 0o700 });

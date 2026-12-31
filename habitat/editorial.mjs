@@ -3,7 +3,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
-import { feedPolicy, instagramHandle } from '../src/calendar/default-sources.ts';
+import { feedPolicy, instagramHandle, isChronicleWebFeed } from '../src/calendar/default-sources.ts';
+import { chronicleArticleUrl } from './chronicle-web.mjs';
 import { instagramPostCode, MAX_STORY_PHOTOS, validFrontPhoto } from '../src/front-photo.ts';
 import { sourceLink, storyAnchor } from '../src/stories.ts';
 import { currentDisplayOrder } from '../src/current-edition.ts';
@@ -123,7 +124,8 @@ function host(url) {
 function profiles(feeds, observations, photos, sourceIds) {
   const byId = new Map(feeds.map(f => [f.id, f]));
   const byHandle = new Map(feeds.filter(f => f.type === 'instagram').map(f => [instagramHandle(f.url), f]));
-  const bySite = new Map(feeds.filter(f => ['website', 'chronicle'].includes(f.type)).map(f => [host(f.url), f]));
+  const exclusives = feeds.find(isChronicleWebFeed);
+  const bySite = new Map(feeds.filter(f => ['website', 'chronicle'].includes(f.type) && f !== exclusives).map(f => [host(f.url), f]));
   const codes = new Map();
   for (const photo of photos) {
     const handle = photo.handle.toLowerCase();
@@ -138,7 +140,7 @@ function profiles(feeds, observations, photos, sourceIds) {
     const sourceId = records.get(record);
     if (sourceId) return byId.get(sourceId) ?? { id: sourceId, enabled: false };
     const code = instagramPostCode(url);
-    if (!code) return bySite.get(host(url));
+    if (!code) return exclusives && chronicleArticleUrl(url) ? exclusives : bySite.get(host(url));
     // Old public QR archives retain links without account IDs. Do not infer
     // the owner of a post from wording in an article or the account's town.
     return codes.get(code) ?? { name: 'Instagram · unverified account', policy: 'monitor' };

@@ -13,7 +13,7 @@ const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--
   'devenv.lock', 'devenv.nix', 'devenv.yaml', 'nix/omnigraph.nix', 'habitat', 'src', 'api',
   'public', 'scripts/habitat/install-managed.mjs', 'scripts/habitat/publish.mjs',
   'scripts/habitat/import-archive.mjs', 'scripts/habitat/import-approved.mjs',
-  'scripts/habitat/add-cornwall-feeds.mjs',
+  'scripts/habitat/add-cornwall-feeds.mjs', 'scripts/habitat/add-chronicle-exclusives.mjs',
 ], { encoding: 'utf8' }).split('\0').filter(Boolean);
 for (const file of files) {
   assert(!file.split('/').some(p => p.startsWith('.')) && !/\.(env|key|pem|sqlite)$/i.test(file), 'Unexpected release file');

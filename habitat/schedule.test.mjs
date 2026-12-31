@@ -29,7 +29,7 @@ async function setup({ onTestFinished }) {
 }
 
 describe('Habitat scheduled sync', () => {
-  it('persists before invoking either job and honors both intervals across restarts', async context => {
+  it('persists before invoking each job and honors intervals across restarts', async context => {
     const { clock, run, open, modes, read } = await setup(context);
     const records = [];
     run.mockImplementation(async () => { records.push(await read()); });
@@ -40,12 +40,41 @@ describe('Habitat scheduled sync', () => {
     expect(modes()).toEqual(['instagram', 'refresh']);
     clock.time += 1;
     await open().tick();
+    expect(records[2]).toEqual({ instagram: start, refresh: start, 'chronicle-instagram': start + hour });
     clock.time = start + 6 * hour - 1;
     await open().tick();
-    expect(modes()).toEqual(['instagram', 'refresh', 'refresh', 'refresh']);
+    expect(modes()).toEqual(['instagram', 'refresh', 'chronicle-instagram', 'refresh', 'refresh']);
     clock.time += 1;
     await open().tick();
     expect(modes().slice(-1)).toEqual(['instagram']);
+  });
+
+  it('performs one social check per hour, using the full registry every sixth hour', async context => {
+    const { clock, open, modes } = await setup(context);
+    for (let h = 0; h < 24; h++) {
+      clock.time = start + hour * h;
+      await open().tick();
+      await open().tick();
+    }
+    expect(modes()).toEqual(Array.from({ length: 24 }, (_, h) =>
+      [h % 6 === 0 ? 'instagram' : 'chronicle-instagram', 'refresh']).flat());
+  });
+
+  it('adds a Chronicle check to an existing schedule without moving the full or web clocks', async context => {
+    const { clock, path, open, modes, run, read } = await setup(context);
+    const saved = { instagram: start - 4 * hour, refresh: start - 30 * 60_000 };
+    await writeFile(path, JSON.stringify(saved));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    context.onTestFinished(() => warn.mockRestore());
+    run.mockRejectedValueOnce(new Error('actor failed'));
+    await open().tick();
+    expect(await read()).toEqual({ ...saved, 'chronicle-instagram': start });
+    clock.time += 30 * 60_000;
+    await open().tick();
+    expect(modes()).toEqual(['chronicle-instagram', 'refresh']);
+    clock.time += 30 * 60_000;
+    await open().tick();
+    expect(modes()).toEqual(['chronicle-instagram', 'refresh', 'chronicle-instagram']);
   });
 
   it('charges a failed attempt against the interval but still updates web reporting', async context => {
@@ -58,7 +87,7 @@ describe('Habitat scheduled sync', () => {
     await schedule.tick();
     clock.time += hour;
     await open().tick();
-    expect(modes()).toEqual(['instagram', 'refresh', 'refresh']);
+    expect(modes()).toEqual(['instagram', 'refresh', 'chronicle-instagram', 'refresh']);
     expect(warn).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(warn.mock.calls)).not.toContain('detail');
   });
@@ -82,15 +111,15 @@ describe('Habitat scheduled sync', () => {
     clock.time += hour;
     await schedule.record('resume');
     await open().tick();
-    expect(modes()).toEqual(['refresh']);
-    expect(await read()).toEqual({ instagram: start, refresh: start + hour });
+    expect(modes()).toEqual(['chronicle-instagram', 'refresh']);
+    expect(await read()).toEqual({ instagram: start, 'chronicle-instagram': start + hour, refresh: start + hour });
   });
 
   it('reuses the last Instagram check when starting for the first time', async context => {
     const { dir, open, modes } = await setup(context);
     await writeFile(join(dir, 'instagram-check.json'), JSON.stringify({ checkedAt: new Date(start - hour) }));
     await open().tick();
-    expect(modes()).toEqual(['refresh']);
+    expect(modes()).toEqual(['chronicle-instagram', 'refresh']);
   });
 
   it('never starts a paid run when the saved attempt clock is invalid', async context => {

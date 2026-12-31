@@ -569,7 +569,10 @@ describe('Calendar backend, auth, ingest, newsletter, and API routes', () => {
   describe('Followed feeds registry, /api/sources, and feed-driven ingestion', () => {
     it('auto-seeds default Websites, Instagram handles, Facebook pages, and Chronicle', async () => {
       const feeds = await listFollowedFeeds();
-      expect(feeds).toHaveLength(58);
+      expect(feeds).toHaveLength(59);
+      expect(feeds.find(f => f.id === 'feed-web-chronicle-exclusives')).toMatchObject({
+        url: 'https://cornwallchronicle.org/feed/', enabled: true, type: 'website', policy: 'local', autoApprove: false,
+      });
       expect(feeds.filter(f => f.type === 'instagram' && f.enabled)).toHaveLength(35);
       expect(feeds.find(f => f.handleOrUrl === '@lakevillejournal')).toMatchObject({
         name: 'The Lakeville Journal', town: 'Lakeville', policy: 'regional', autoApprove: false,

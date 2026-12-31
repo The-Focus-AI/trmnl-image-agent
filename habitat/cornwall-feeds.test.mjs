@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, onTestFinished } from 'vitest';
-import { CORNWALL_INSTAGRAM, createDefaultFollowedFeeds, instagramHandle } from '../src/calendar/default-sources.ts';
+import { CORNWALL_INSTAGRAM, createDefaultFollowedFeeds, instagramHandle, isChronicleWebFeed } from '../src/calendar/default-sources.ts';
 import directory from '../src/calendar/social-directory.json' with { type: 'json' };
 import { claimOnboarding } from './instagram-onboarding.mjs';
 import { dirname } from 'node:path';
@@ -11,7 +11,7 @@ import { dirname } from 'node:path';
 const selected = new Set(CORNWALL_INSTAGRAM.map(f => f.id));
 const defaults = createDefaultFollowedFeeds('2026-12-20T00:00:00Z');
 // The original migration added 21 Cornwall feeds before regional coverage.
-const original = defaults.filter(f => !selected.has(f.id) && f.policy !== 'regional');
+const original = defaults.filter(f => !selected.has(f.id) && f.policy !== 'regional' && !isChronicleWebFeed(f));
 
 it('adds all 21 local Instagram accounts as unique, review-only feeds', () => {
   const local = directory.filter(row => row.instagram && row.instagramCategory && !row.manual &&
@@ -39,6 +39,23 @@ async function fixture(extra) {
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
   return { initial, path, run, read: async () => JSON.parse(await readFile(path, 'utf8')) };
 }
+
+it('adds Web Exclusives once and preserves the calendar and editor changes during a retry', async () => {
+  const { initial, path, read } = await fixture(defaults.filter(f => !original.includes(f) && !isChronicleWebFeed(f)));
+  const run = (...flags) => execFileSync(process.execPath,
+    ['--import', 'tsx', 'scripts/habitat/add-chronicle-exclusives.mjs', dirname(path), ...flags]);
+  run();
+  expect(await read()).toEqual(initial);
+  run('--apply');
+  const migrated = await read();
+  expect(migrated).toEqual({ ...initial, sources: [...initial.sources, expect.objectContaining({
+    id: 'feed-web-chronicle-exclusives', policy: 'local', enabled: true,
+  })] });
+  Object.assign(migrated.sources.at(-1), { id: 'custom', policy: 'monitor', enabled: false });
+  await writeFile(path, JSON.stringify(migrated));
+  run('--apply');
+  expect(await read()).toEqual(migrated);
+});
 
 it('previews and applies once while preserving prior IDs, editorial fields, old feeds and calendar state', async () => {
   const saved = { ...CORNWALL_INSTAGRAM[0], id: 'saved', enabled: false, notes: 'Keep', handleOrUrl: '@CORNWALL_CT',

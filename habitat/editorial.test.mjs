@@ -284,6 +284,21 @@ it('provides the next five distinct approved activities before any edition has b
   expect(await getNewsletterChoices()).not.toHaveProperty('upcoming');
 });
 
+it('keeps monthly PDFs and Web Exclusives under separate editorial policies on the same host', () => {
+  const origin = 'https://cornwallchronicle.org/';
+  const sources = [
+    { id: 'print', name: 'Monthly', type: 'chronicle', url: origin, policy: 'local', enabled: true },
+    { id: 'web', name: 'Web Exclusives', type: 'website', url: origin + 'feed/', policy: 'monitor', enabled: true },
+  ];
+  const articles = ['issues/december.pdf', 'a-new-interview/'].map(path =>
+    ({ ...story(path), source: { label: 'Chronicle', url: origin + path } }));
+  for (const order of [sources, sources.toReversed()]) {
+    const { queue } = composeEditorial({ readings: [{ generatedAt, stories: articles }], capturedAt: generatedAt, feeds: order });
+    expect(queue.stories.find(s => s.sourceId === 'print')).toMatchObject({ inEdition: true, status: 'eligible' });
+    expect(queue.stories.find(s => s.sourceId === 'web')).toMatchObject({ inEdition: false, status: 'pending' });
+  }
+});
+
 it('requires manual review for orphaned Instagram links and links an empty issue to the calendar', () => {
   const result = composeEditorial({ readings, capturedAt: generatedAt, feeds });
   expect(result.queue.stories.every(s => s.status === 'pending' && s.policy === 'monitor')).toBe(true);

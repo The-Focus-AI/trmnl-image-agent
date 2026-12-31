@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { domain, websiteMatcher } from '../src/calendar/website-source.ts';
+import { isChronicleWebFeed, readChronicleWeb } from './chronicle-web.mjs';
 import { archivePosts, postBytes, rememberDataset } from './instagram-media.mjs';
 
 const PARALLEL = 'https://api.parallel.ai/v1';
@@ -46,6 +47,15 @@ function result(feed, observations, detail, skipped = false) {
   const count = observations.length;
   const status = skipped ? 'skipped' : count ? 'ok' : detail ? 'error' : 'empty';
   return { observations, check: { sourceId: feed.id, status, count, ...(detail && { detail }) } };
+}
+
+async function chronicleWeb(feed) {
+  try {
+    const pages = await readChronicleWeb();
+    return result(feed, pages.map(page => observe(feed, page.url, page.title, page.text, undefined, page.publishedAt)));
+  } catch {
+    return result(feed, [], 'Could not read Chronicle Web Exclusives RSS');
+  }
 }
 
 async function websites(proxyFetch, feeds, owner) {
@@ -132,13 +142,14 @@ export async function restorePhotos({ proxyFetch, feeds, batch, dataDir, readPho
   });
   if (matches?.length !== 1 || !matches[0].defaultDatasetId)
     throw new Error('No unique matching Apify dataset');
-  const rows = await instagram(proxyFetch, profiles, matches[0].defaultDatasetId, false, dataDir, readPhoto, originals);
+  const rows = await instagram(proxyFetch, profiles, matches[0].defaultDatasetId, false, dataDir, readPhoto, { legacy: originals });
   const restored = new Map(rows.flatMap(r => r.observations).map(o => [o.id, o]));
   return { ...batch, observations: batch.observations.map(o => restored.has(o.id)
     ? { ...restored.get(o.id), fetchedAt: o.fetchedAt } : o) };
 }
 
-async function instagram(proxyFetch, feeds, dataset, launch, dataDir, readPhoto, legacy, postsPerHandle = POSTS_PER_HANDLE) {
+async function instagram(proxyFetch, feeds, dataset, launch, dataDir, readPhoto,
+  { legacy, postsPerHandle = POSTS_PER_HANDLE, receiptDir = dataDir } = {}) {
   if (!feeds.length) return [];
   const fail = (detail, skipped) => feeds.map(feed => result(feed, [], detail, skipped));
   const handles = feeds.map(feed => profile(feed.url));
@@ -153,7 +164,7 @@ async function instagram(proxyFetch, feeds, dataset, launch, dataDir, readPhoto,
       throw new RangeError('Invalid Instagram result limit');
     const params = new URLSearchParams({
       waitForFinish: '20', timeout: '90', maxItems: String(valid.length * postsPerHandle),
-      maxTotalChargeUsd: valid.length <= 3 ? '0.10' : '0.15',
+      maxTotalChargeUsd: valid.length === 1 && valid[0] === 'cornwallchronicle' ? '0.01' : valid.length <= 3 ? '0.10' : '0.15',
     });
     let run = await request(proxyFetch, `${APIFY}/acts/apify~instagram-scraper/runs?${params}`, {
       directUrls: valid.map(handle => `https://www.instagram.com/${handle}/`),
@@ -171,7 +182,7 @@ async function instagram(proxyFetch, feeds, dataset, launch, dataDir, readPhoto,
     if (Number.isFinite(run.data.data.usageTotalUsd)) usageTotalUsd = run.data.data.usageTotalUsd;
   }
   if (typeof dataset !== 'string' || !/^[\w-]{1,100}$/.test(dataset)) return fail('Invalid dataset ID');
-  if (startRun && dataDir) await rememberDataset(dataDir, dataset, feeds.map(f => f.url), usageTotalUsd);
+  if (startRun && receiptDir) await rememberDataset(receiptDir, dataset, feeds.map(f => f.url), usageTotalUsd);
   // Fetch complete public posts (including carousels), excluding Apify's
   // hidden fields. A 13-profile pass can return more than 30 records.
   const limit = Math.max(30, valid.length * POSTS_PER_HANDLE);
@@ -180,7 +191,7 @@ async function instagram(proxyFetch, feeds, dataset, launch, dataDir, readPhoto,
   });
   const rows = await request(proxyFetch, `${APIFY}/datasets/${dataset}/items?${params}`, null, 25_000);
   if (!Array.isArray(rows.data)) return fail(rows.error ?? 'Invalid dataset response');
-  if (!startRun && dataDir && !legacy) await rememberDataset(dataDir, dataset, feeds.map(f => f.url));
+  if (!startRun && receiptDir && !legacy) await rememberDataset(receiptDir, dataset, feeds.map(f => f.url));
   const originals = [];
   const results = feeds.map((feed, i) => {
     const handle = handles[i];
@@ -228,10 +239,10 @@ async function instagram(proxyFetch, feeds, dataset, launch, dataDir, readPhoto,
   return results;
 }
 
-/** Collect public evidence only. The caller handles Chronicle and editorial decisions. */
+/** Collect public evidence only. The caller handles the monthly PDF and editorial decisions. */
 export async function collect({
   proxyFetch, feeds, websiteLimit = feeds.length, instagramLimit = 0, instagramDatasetId, runInstagram = false,
-  dataDir, readPhoto, instagramPostsPerHandle,
+  dataDir, readPhoto, instagramPostsPerHandle, instagramReceiptDir,
 }) {
   const enabled = feeds.filter(feed => feed.enabled);
   const limit = (n, max) => Number.isInteger(n) ? Math.max(0, Math.min(n, max)) : 0;
@@ -240,8 +251,10 @@ export async function collect({
     .sort((a, b) => Number(priority(b)) - Number(priority(a))).slice(0, limit(websiteLimit, enabled.length));
   const social = enabled.filter(feed => feed.type === 'instagram').slice(0, limit(instagramLimit, enabled.length));
   const results = (await Promise.all([
-    websites(proxyFetch, web, websiteMatcher(feeds)),
-    instagram(proxyFetch, social, instagramDatasetId, runInstagram, dataDir, readPhoto, undefined, instagramPostsPerHandle),
+    websites(proxyFetch, web.filter(feed => !isChronicleWebFeed(feed)), websiteMatcher(feeds)),
+    ...web.filter(isChronicleWebFeed).map(chronicleWeb),
+    instagram(proxyFetch, social, instagramDatasetId, runInstagram, dataDir, readPhoto,
+      { postsPerHandle: instagramPostsPerHandle, receiptDir: instagramReceiptDir }),
   ])).flat();
   return { observations: results.flatMap(item => item.observations), checks: results.map(item => item.check) };
 }
